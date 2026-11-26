@@ -58,10 +58,14 @@ class HWSizedBox extends HWWidget {
 
   /// Nothing while this box renders nothing: neither the `Spacer` a gap asking
   /// for no room would be nor the modifiers around a child rendering nothing
-  /// are emitted.
+  /// are emitted. Around a choice, those of this box around each widget it
+  /// picks from, as [toKotlin] emits it.
   @override
   Set<String> kotlinImportsIn(HWAxis? enclosingLinearAxis) {
     if (kotlinRendersNothing) return const {};
+    if (_kotlinChoices(null) case final choices?) {
+      return _kotlinImportsOfChoices(choices, enclosingLinearAxis);
+    }
 
     final modifiers = _kotlinModifiers(enclosingLinearAxis);
     final child = _kotlinChild;
@@ -399,6 +403,10 @@ class HWSizedBox extends HWWidget {
     HWEmitContext? context,
   }) {
     if (kotlinRendersNothing) return '';
+    if (_kotlinChoiceAround(indent, dataExpr: dataExpr, context: context)
+        case final choice?) {
+      return choice;
+    }
 
     final modifiers = _kotlinModifiers(context?.enclosingLinearAxis);
     final child = _kotlinChild;
