@@ -565,6 +565,22 @@ Box(modifier = GlanceModifier.fillMaxSize(), contentAlignment = Alignment.TopSta
           );
         });
 
+        test('fills the stack in each slot of an HWAppearanceAdaptive', () {
+          final code = const HWStack(
+            fit: HWStackFit.expand,
+            children: [HWAppearanceAdaptive(light: cover, dark: _a)],
+          ).toKotlin(0, dataExpr: 'data');
+          expect(code, contains('hwIsNight(context)'));
+          expect(code, contains('modifier = GlanceModifier.fillMaxSize(),'));
+          expect(
+            const HWStack(
+              fit: HWStackFit.expand,
+              children: [HWAppearanceAdaptive(light: _a, dark: cover)],
+            ).toKotlin(0, dataExpr: 'data'),
+            contains('modifier = GlanceModifier.fillMaxSize(),'),
+          );
+        });
+
         test('keeps the size it sets itself, placed by the alignment', () {
           expect(
             const HWStack(

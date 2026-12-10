@@ -1450,11 +1450,11 @@ void main() {
         );
       });
 
-      test('imports the axis a size of the child is left sizing', () {
+      test('leaves an icon its size along the axis the box leaves open', () {
         const icon = HWIcon.glyph(0xE87D, font: _materialIcons);
         const night = HWIcon.glyph(0xE3A8, font: _materialIcons);
         const byAppearance = HWAppearanceAdaptive(light: icon, dark: night);
-        for (final (box, context, kept) in [
+        for (final (box, context, open) in [
           (const HWSizedBox(width: 48, child: icon), null, 'height'),
           (const HWSizedBox(height: 48, child: icon), null, 'width'),
           (const HWSizedBox(width: 48, child: byAppearance), null, 'height'),
@@ -1494,10 +1494,17 @@ void main() {
           ),
         ]) {
           final code = box.toKotlin(0, dataExpr: 'data', context: context);
-          expect(code, contains('.$kept(24.dp)'), reason: '$box');
+          expect(
+            code,
+            allOf(
+              contains('GlanceModifier.size(24.dp)'),
+              isNot(contains('.$open(24.dp)')),
+            ),
+            reason: '$box',
+          );
           expect(
             box.kotlinImportsIn(context?.enclosingLinearAxis),
-            contains('import androidx.glance.layout.$kept'),
+            contains('import androidx.glance.layout.size'),
             reason: '$box',
           );
         }
