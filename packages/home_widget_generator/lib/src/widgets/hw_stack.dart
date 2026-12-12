@@ -51,7 +51,8 @@ class HWStack extends HWMultiChildWidget {
     return HWAlign(
       alignment: alignment,
       child: glance
-          ? child._kotlinFilling(width: true, height: true) ?? child
+          ? child._kotlinFilling(width: true, height: true, placing: true) ??
+              child
           : child,
     );
   }

@@ -374,6 +374,7 @@ class HWSizeAdaptive extends HWWidget {
     double? width,
     double? height, {
     required bool glance,
+    bool placing = false,
   }) {
     if (glance ||
         providedSlots.every(

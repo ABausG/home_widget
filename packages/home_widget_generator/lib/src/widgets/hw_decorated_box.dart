@@ -178,8 +178,10 @@ class HWDecoratedBox extends HWSingleChildWidget {
     double? width,
     double? height, {
     required bool glance,
+    bool placing = false,
   }) {
-    final inner = child._sizedInside(width, height, glance: glance);
+    final inner =
+        child._sizedInside(width, height, glance: glance, placing: placing);
     final paints = decoration.color != null || decoration.border != null;
     if (!paints && inner == null) return null;
     if (glance && decoration.border == null) return _wrapping(inner ?? child);
