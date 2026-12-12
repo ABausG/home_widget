@@ -650,6 +650,33 @@ const byPlatform = HWAdaptive(ios: tinted, android: stored);
           ],
         ),
       ),
+      HWStack(
+        fit: HWStackFit.expand,
+        alignment: HWAlignment.bottomEnd,
+        children: [
+          HWBoolConditional(
+            data: HWBool('flag', defaultValue: true),
+            whenTrue: HWPadding(padding: HWEdgeInsets.all(8), child: fixed),
+            whenFalse: HWText(HWString.fixed('-')),
+          ),
+          HWAppearanceAdaptive(
+            light: HWPadding(padding: HWEdgeInsets.all(8), child: tinted),
+            dark: HWColoredBox(
+              color: HWColor.fixed(0xFF90CAF9),
+              child: HWPadding(padding: HWEdgeInsets.all(8), child: stored),
+            ),
+          ),
+          HWDataExists(
+            data: HWString('note'),
+            whenPresent: HWLink(
+              'placed',
+              url: 'cliTest://placed',
+              child: HWPadding(padding: HWEdgeInsets.all(8), child: stored),
+            ),
+            whenAbsent: HWSizedBox(width: 48, height: 48, child: tinted),
+          ),
+        ],
+      ),
       HWRow(
         spacing: 4,
         children: [

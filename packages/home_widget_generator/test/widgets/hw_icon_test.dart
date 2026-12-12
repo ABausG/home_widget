@@ -788,6 +788,30 @@ void main() {
           );
         });
 
+        test('an expanding stack places the padded icon at its alignment', () {
+          expect(
+            const HWStack(
+              fit: HWStackFit.expand,
+              alignment: HWAlignment.topStart,
+              children: [
+                HWBoolConditional(
+                  data: flag,
+                  whenTrue:
+                      HWPadding(padding: HWEdgeInsets.all(8), child: icon),
+                  whenFalse: HWText(HWString.fixed('-')),
+                ),
+              ],
+            ).toKotlin(0, dataExpr: 'data'),
+            contains(
+              'contentAlignment = Alignment.TopStart) {\n'
+              '        if (data.flag == true) {\n'
+              '            Box(modifier = GlanceModifier.$pad) {\n'
+              '                $glyph\n'
+              '            }\n',
+            ),
+          );
+        });
+
         test('imports what each branch needs around it', () {
           expect(
             const HWPadding(padding: HWEdgeInsets.all(8), child: conditional)

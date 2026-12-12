@@ -123,6 +123,7 @@ class HWSizedBox extends HWWidget {
     double? width,
     double? height, {
     required bool glance,
+    bool placing = false,
   }) {
     final child = this.child;
     if (child == null ||
@@ -141,6 +142,7 @@ class HWSizedBox extends HWWidget {
       outerWidth == null ? null : double.infinity,
       outerHeight == null ? null : double.infinity,
       glance: true,
+      placing: placing,
     );
     return inner == null
         ? null

@@ -378,10 +378,16 @@ sealed class HWWidget implements HWGeneratable {
   ///
   /// Whatever answers non-null here is what the size passes through, which
   /// also decides whether [HWPadding] needs a `Box` to keep its gap empty.
+  ///
+  /// With [placing], the size is only the room an expanding [HWStack] fills
+  /// the widget out to before placing it at the stack's alignment: a picture
+  /// or a bordered decoration still fills it, while an icon keeps its own
+  /// bounds for the alignment to place.
   HWWidget? _sizedInside(
     double? width,
     double? height, {
     required bool glance,
+    bool placing = false,
   }) =>
       null;
 
@@ -392,7 +398,14 @@ sealed class HWWidget implements HWGeneratable {
   /// `Image` keeps the size of its bitmap until it is told to fill. The
   /// picture is emitted inside the check for its bitmap, where a size injected
   /// from outside does not reach, so it takes the fill itself.
-  HWWidget? _kotlinFilling({required bool width, required bool height}) => null;
+  ///
+  /// [placing] as [_sizedInside] takes it.
+  HWWidget? _kotlinFilling({
+    required bool width,
+    required bool height,
+    bool placing = false,
+  }) =>
+      null;
 
   /// Whether a padding put on this widget's outermost Glance composable adds
   /// room around what it draws.

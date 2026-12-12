@@ -207,7 +207,11 @@ class HWImage extends HWWidget implements HWDataWidget {
   /// A picture fills each axis it leaves open, the way SwiftUI resizes it to
   /// the frame of the box; an axis it sizes itself stays as it is.
   @override
-  HWWidget? _kotlinFilling({required bool width, required bool height}) {
+  HWWidget? _kotlinFilling({
+    required bool width,
+    required bool height,
+    bool placing = false,
+  }) {
     final fillsWidth = (width || _kotlinFillsWidth) && this.width == null;
     final fillsHeight = (height || _kotlinFillsHeight) && this.height == null;
     if (fillsWidth == _kotlinFillsWidth && fillsHeight == _kotlinFillsHeight) {
@@ -223,6 +227,7 @@ class HWImage extends HWWidget implements HWDataWidget {
     double? width,
     double? height, {
     required bool glance,
+    bool placing = false,
   }) =>
       glance
           ? _kotlinFilling(width: width != null, height: height != null)

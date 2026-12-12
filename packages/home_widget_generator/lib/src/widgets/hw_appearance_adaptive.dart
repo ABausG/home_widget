@@ -137,6 +137,7 @@ class HWAppearanceAdaptive extends HWWidget {
     double? width,
     double? height, {
     required bool glance,
+    bool placing = false,
   }) {
     if (glance) return null;
     if (_swiftSlots.every(
@@ -150,16 +151,22 @@ class HWAppearanceAdaptive extends HWWidget {
     ]);
   }
 
-  /// Each Android slot on its own, while either draws a picture.
+  /// Each Android slot on its own, while either draws a picture, or an icon
+  /// unless [placing].
   @override
-  HWWidget? _kotlinFilling({required bool width, required bool height}) {
+  HWWidget? _kotlinFilling({
+    required bool width,
+    required bool height,
+    bool placing = false,
+  }) {
     HWWidget? filling(HWWidget slot) =>
         slot._sizedInside(
           width ? double.infinity : null,
           height ? double.infinity : null,
           glance: true,
+          placing: placing,
         ) ??
-        slot._kotlinFilling(width: width, height: height);
+        slot._kotlinFilling(width: width, height: height, placing: placing);
     final lightFilling = filling(light);
     final darkFilling = filling(dark);
     if (lightFilling == null && darkFilling == null) return null;

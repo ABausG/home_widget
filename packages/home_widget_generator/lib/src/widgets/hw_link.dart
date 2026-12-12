@@ -74,13 +74,20 @@ class HWLink extends HWSingleChildWidget {
     double? width,
     double? height, {
     required bool glance,
+    bool placing = false,
   }) =>
       _wrapping(
         glance
-            ? child._sizedInside(width, height, glance: true) ??
+            ? child._sizedInside(
+                  width,
+                  height,
+                  glance: true,
+                  placing: placing,
+                ) ??
                 child._kotlinFilling(
                   width: width != null,
                   height: height != null,
+                  placing: placing,
                 ) ??
                 child
             : HWSizedBox(width: width, height: height, child: child),

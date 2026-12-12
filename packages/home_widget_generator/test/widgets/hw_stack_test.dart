@@ -656,6 +656,224 @@ ZStack(alignment: .topLeading) {
           );
         });
       });
+
+      group('an icon under expand', () {
+        const icon = HWIcon.glyph(
+          0xE88A,
+          font: HWIconFont(family: 'MaterialIcons'),
+          size: 32,
+        );
+        const glyph = 'Image(modifier = GlanceModifier.size(32.dp), '
+            'provider = ImageProvider(HomeWidgetFonts.iconBitmap(context, '
+            'R.font.hw_font_home_widget__icons_materialicons, 0xE88A, 32f)), '
+            'contentDescription = null, '
+            'colorFilter = ColorFilter.tint(GlanceTheme.colors.onSurface))';
+        const pad = 'padding(start = 8.0.dp, top = 8.0.dp, '
+            'end = 8.0.dp, bottom = 8.0.dp)';
+        const padded = HWPadding(padding: HWEdgeInsets.all(8), child: icon);
+        const flag = HWBool('flag', defaultValue: true);
+        const context = HWEmitContext(androidLaunchActivity: 'MainActivity');
+
+        String placed(HWWidget child, {HWStackFit fit = HWStackFit.expand}) =>
+            HWStack(
+              fit: fit,
+              alignment: HWAlignment.bottomEnd,
+              children: [child],
+            ).toKotlin(0, dataExpr: 'data', context: context);
+
+        HWBoolConditional branch(HWWidget whenTrue) =>
+            HWBoolConditional(data: flag, whenTrue: whenTrue, whenFalse: _a);
+
+        test('a padded icon in a branch is placed by the alignment', () {
+          expect(
+            placed(branch(padded)),
+            '''
+Box(modifier = GlanceModifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
+    Box(modifier = GlanceModifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
+        if (data.flag == true) {
+            Box(modifier = GlanceModifier.$pad) {
+                $glyph
+            }
+        } else {
+            ${_text('a')}
+        }
+    }
+}''',
+          );
+        });
+
+        test('a padded icon is placed in what every choice picks', () {
+          for (final choice in [
+            const HWDataExists(
+              data: HWString('note'),
+              whenPresent: padded,
+              whenAbsent: _a,
+            ),
+            const HWAppearanceAdaptive(light: padded, dark: _a),
+            const HWAppearanceAdaptive(light: _a, dark: padded),
+            HWAdaptive(ios: padded, android: branch(padded)),
+            const HWSizeAdaptive(small: padded, medium: _a),
+          ]) {
+            expect(
+              placed(choice),
+              allOf(
+                contains('Box(modifier = GlanceModifier.$pad) {\n'),
+                isNot(contains('Alignment.Center')),
+              ),
+              reason: '$choice',
+            );
+          }
+        });
+
+        test('a bare icon in a branch gets no Box of its own', () {
+          expect(
+            placed(branch(icon)),
+            contains('if (data.flag == true) {\n            $glyph\n'),
+          );
+        });
+
+        test('a padded icon is placed without a choice and in a loose stack',
+            () {
+          for (final code in [
+            placed(padded),
+            placed(branch(padded), fit: HWStackFit.loose),
+          ]) {
+            expect(
+              code,
+              allOf(
+                contains('Box(modifier = GlanceModifier.$pad) {\n'),
+                isNot(contains('Alignment.Center')),
+              ),
+            );
+          }
+        });
+
+        test('a padded icon is placed behind a choice in a branch', () {
+          for (final nested in <HWWidget>[
+            branch(padded),
+            const HWAppearanceAdaptive(light: padded, dark: _a),
+            HWButton('tap', child: branch(padded)),
+            HWLink('open', url: 'app://open', child: branch(padded)),
+            const HWSizedBox(child: padded),
+          ]) {
+            for (final choice in <HWWidget>[
+              branch(nested),
+              HWAppearanceAdaptive(light: nested, dark: _a),
+            ]) {
+              expect(
+                placed(choice),
+                allOf(
+                  contains('$pad) {\n'),
+                  isNot(contains('fillMaxSize().$pad')),
+                  isNot(contains('Alignment.Center')),
+                ),
+                reason: '$choice',
+              );
+            }
+          }
+        });
+
+        test('a picture still fills next to a placed icon', () {
+          final code = placed(
+            const HWBoolConditional(
+              data: flag,
+              whenTrue: HWImage(HWImageData('mascot'), fit: HWImageFit.cover),
+              whenFalse: padded,
+            ),
+          );
+          expect(code, contains('modifier = GlanceModifier.fillMaxSize(),\n'));
+          expect(code, contains('Box(modifier = GlanceModifier.$pad) {\n'));
+          expect(code, isNot(contains('Alignment.Center')));
+        });
+
+        test('a background or a tap area around it keeps to the padded icon',
+            () {
+          for (final wrapper in const <HWWidget>[
+            HWColoredBox(color: HWColor.fixed(0xFFFF0000), child: padded),
+            HWDecoratedBox(
+              decoration: HWBoxDecoration(color: HWColor.fixed(0xFFFF0000)),
+              child: padded,
+            ),
+            HWLink('open', url: 'app://open', child: padded),
+            HWButton('tap', child: padded),
+          ]) {
+            expect(
+              placed(branch(wrapper)),
+              allOf(
+                contains('.$pad) {\n                $glyph\n'),
+                isNot(contains('fillMaxSize().$pad')),
+                isNot(contains('Alignment.Center')),
+              ),
+              reason: '$wrapper',
+            );
+          }
+        });
+
+        test('a sized box in a branch still centers the icon in its size', () {
+          expect(
+            placed(
+              branch(const HWSizedBox(width: 48, height: 48, child: icon)),
+            ),
+            contains(
+              'Box(modifier = GlanceModifier.width(48.0.dp).height(48.0.dp), '
+              'contentAlignment = Alignment.Center) {\n'
+              '                $glyph\n',
+            ),
+          );
+          expect(
+            placed(branch(const HWSizedBox(width: 48, child: icon))),
+            contains(
+              'Box(modifier = GlanceModifier.width(48.0.dp), '
+              'contentAlignment = Alignment.Center) {\n',
+            ),
+          );
+          expect(
+            placed(branch(const HWSizedBox.expand(child: padded))),
+            contains(
+              'Box(modifier = GlanceModifier.fillMaxSize().$pad) {\n'
+              '                Box(modifier = GlanceModifier.fillMaxSize(), '
+              'contentAlignment = Alignment.Center) {\n'
+              '                    $glyph\n',
+            ),
+          );
+          expect(
+            placed(const HWSizedBox(width: 48, height: 48, child: icon)),
+            contains(
+              'Box(modifier = GlanceModifier.width(48.0.dp).height(48.0.dp), '
+              'contentAlignment = Alignment.Center) {\n'
+              '            $glyph\n',
+            ),
+          );
+        });
+
+        test('a bordered box in a branch still fills, the icon centered in it',
+            () {
+          expect(
+            placed(
+              branch(
+                const HWDecoratedBox(
+                  decoration: HWBoxDecoration(
+                    border: HWBoxBorder(
+                      thickness: 2,
+                      color: HWColor.fixed(0xFF000000),
+                    ),
+                  ),
+                  child: padded,
+                ),
+              ),
+            ),
+            allOf(
+              contains('modifier = GlanceModifier.fillMaxSize().background('),
+              contains(
+                'Box(modifier = GlanceModifier.fillMaxSize().$pad) {\n'
+                '                        Box(modifier = '
+                'GlanceModifier.fillMaxSize(), '
+                'contentAlignment = Alignment.Center) {\n',
+              ),
+            ),
+          );
+        });
+      });
     });
 
     group('baseline', () {

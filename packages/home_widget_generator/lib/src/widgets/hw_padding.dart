@@ -73,10 +73,16 @@ class HWPadding extends HWSingleChildWidget {
     double? width,
     double? height, {
     required bool glance,
+    bool placing = false,
   }) {
     final innerWidth = _inset(width, padding.left + padding.right);
     final innerHeight = _inset(height, padding.top + padding.bottom);
-    final inner = child._sizedInside(innerWidth, innerHeight, glance: glance);
+    final inner = child._sizedInside(
+      innerWidth,
+      innerHeight,
+      glance: glance,
+      placing: placing,
+    );
     if (inner == null) return null;
     if (glance && !_kotlinBoxes) return _wrapping(inner);
     return _wrapping(

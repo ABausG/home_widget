@@ -277,14 +277,18 @@ class HWIcon extends HWWidget implements HWDataWidget {
   /// On Glance, this icon in the middle of a `Box` of its own, which takes the
   /// size in place of the `Image`: Glance scales the glyph to fit whatever
   /// box the `Image` is given, and a padding put on it is taken out of that
-  /// box. SwiftUI's frame already centers the glyph.
+  /// box. SwiftUI's frame already centers the glyph. Not while [placing]: the
+  /// stack places the icon at its own bounds.
   @override
   HWWidget? _sizedInside(
     double? width,
     double? height, {
     required bool glance,
+    bool placing = false,
   }) =>
-      glance ? HWStack(alignment: HWAlignment.center, children: [this]) : null;
+      glance && !placing
+          ? HWStack(alignment: HWAlignment.center, children: [this])
+          : null;
 
   /// Decodes an [HWIcon] from an analyzer constant.
   static HWIcon fromDartObject(DartObject obj, WidgetValueDecoder decoder) {
