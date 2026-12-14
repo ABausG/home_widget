@@ -63,6 +63,31 @@ void main() {
       expect(await HomeWidget.getWidgetData(key), isNull);
     });
 
+    testWidgets('Applies unawaited saves in call order', (tester) async {
+      const key = 'stringKey';
+      final payload = 'x' * 100000;
+
+      final saves = [
+        for (var i = 0; i < 50; i++)
+          HomeWidget.saveWidgetData(key, '$payload$i'),
+      ];
+      final read = HomeWidget.getWidgetData<String>(key);
+
+      expect(await Future.wait(saves), everyElement(true));
+      expect(await read, '${payload}49');
+    });
+
+    testWidgets('Rejects unsupported types without saving', (tester) async {
+      const key = 'stringKey';
+      await HomeWidget.saveWidgetData(key, 1.5);
+
+      await expectLater(
+        HomeWidget.saveWidgetData(key, <String>['unsupported']),
+        throwsA(isA<PlatformException>().having((e) => e.code, 'code', '-10')),
+      );
+      expect(await HomeWidget.getWidgetData<double>(key), 1.5);
+    });
+
     testWidgets('Returns default Value', (tester) async {
       final returnValue = await HomeWidget.getWidgetData(
         defaultValue.key,
