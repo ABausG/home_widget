@@ -83,6 +83,7 @@ words:
     - typealias
     - widgetconfigurationintent
     - xcodeproj
+    - Xcodeproject
     - pbxproj
     - xcworkspace
     - Codemagic
