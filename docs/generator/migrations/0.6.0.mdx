@@ -1,0 +1,24 @@
+---
+title: Migration to 0.6.0
+description: Breaking changes and migration guide for home_widget_generator 0.6.0
+---
+
+# Migration to 0.6.0
+
+Regenerate your widgets, then check the changes below.
+
+## iOS Text Follows the System Text Size
+
+On iOS, text with an explicit `fontSize` or a custom `fontFamily` now follows the system text size, as it already does on Android and as text in a role such as `HWRoleTextStyle.body()` already does on iOS. At the default text size it looks the same as before.
+
+To keep a text at its size whatever text size the user picks, set `textScaler` to `HWTextScaler.noScaling`. This also keeps it at its size on Android:
+
+```dart
+HWText(
+  HWString('temperature'),
+  style: HWTextStyle(fontSize: 14),
+  textScaler: HWTextScaler.noScaling, // [!code ++]
+)
+```
+
+See [Text size](/generator/widgets/hw-text#text-size).

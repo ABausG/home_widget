@@ -1292,6 +1292,65 @@ func hwFont(_ family: String, _ weight: Int, _ italic: Bool, _ size: CGFloat) ->
     localeDependent: false,
   ),
 
+  /// The modifier rendering a font of a fixed size scaled by the text size the
+  /// viewer set, the way a role font such as `.body` follows it by itself.
+  ///
+  /// `font` builds the font out of the scaled size. Android scales every size
+  /// in sp already, so the helper declares no Kotlin body.
+  hwScaledFont(
+    swift: '''
+private struct HWScaledFont: ViewModifier {
+  @ScaledMetric private var size: CGFloat
+  private let font: (CGFloat) -> Font
+
+  init(size: CGFloat, font: @escaping (CGFloat) -> Font) {
+    _size = ScaledMetric(wrappedValue: size)
+    self.font = font
+  }
+
+  func body(content: Content) -> some View {
+    content.font(font(size))
+  }
+}
+
+func hwScaledFont(_ size: CGFloat, _ font: @escaping (CGFloat) -> Font) -> some ViewModifier {
+  return HWScaledFont(size: size, font: font)
+}''',
+    swiftImports: {'import SwiftUI'},
+    localeDependent: false,
+  ),
+
+  /// The sp value that renders as `sizeDp` would at the system's default text
+  /// size, whatever text size the viewer set; a null size is the app theme's
+  /// own text size.
+  ///
+  /// From API 34 the system scales large text less than small text, so the
+  /// size is converted back the way the system converts it there. iOS keeps a
+  /// size fixed through the environment, so the helper declares no Swift body.
+  hwFixedSp(
+    kotlin: '''
+private fun hwFixedSp(context: Context, sizeDp: Float?): Float {
+    val metrics = context.resources.displayMetrics
+    fun spOf(px: Float): Float {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            return TypedValue.deriveDimension(TypedValue.COMPLEX_UNIT_SP, px, metrics)
+        }
+        @Suppress("DEPRECATION")
+        val scaledDensity = metrics.scaledDensity
+        return px / scaledDensity
+    }
+    val dp = sizeDp ?: spOf(TextView(context).textSize)
+    return spOf(dp * metrics.density)
+}''',
+    kotlinImports: {
+      'import android.content.Context',
+      'import android.os.Build',
+      'import android.util.TypedValue',
+      'import android.widget.TextView',
+    },
+    localeDependent: false,
+  ),
+
   /// A stored color, a 32-bit ARGB value, as the color a slot paints with, or
   /// null while nothing is stored.
   ///

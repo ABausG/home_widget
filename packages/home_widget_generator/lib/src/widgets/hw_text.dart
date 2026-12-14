@@ -27,6 +27,14 @@ class HWText extends HWWidget with HWFontWidget implements HWDataWidget {
   final HWTextStyle? style;
   final HWTextAlign? textAlign;
 
+  /// Whether this text follows the text size the viewer set in the system
+  /// settings, [HWTextScaler.system] by default.
+  ///
+  /// Mirrors Flutter's `Text.textScaler`. [HWTextScaler.noScaling] keeps the
+  /// text at the size it has at the system's default text size on both
+  /// platforms, for a label that must not grow out of a fixed-size widget.
+  final HWTextScaler textScaler;
+
   /// The bound value plus whatever the format itself reads.
   ///
   /// A data-bound currency or time zone is a data field like any other, and a
@@ -79,8 +87,8 @@ class HWText extends HWWidget with HWFontWidget implements HWDataWidget {
   }
 
   /// The native functions rendering this text: the format's, the time zone's,
-  /// the custom font's, and whatever displaying the bound value itself goes
-  /// through.
+  /// the custom font's, the font scaling's, and whatever displaying the bound
+  /// value itself goes through.
   @override
   Set<HWNativeHelper> get renderHelpers => {
         if (effectiveNumberFormat case final format?) format.helper,
@@ -89,6 +97,7 @@ class HWText extends HWWidget with HWFontWidget implements HWDataWidget {
           ...timeZone.helpers,
         ],
         if (fontVariant != null) HWNativeHelper.hwFont,
+        ..._style.scalingHelpers(textScaler),
         ...dataType.renderHelpers,
       };
 
@@ -100,7 +109,9 @@ class HWText extends HWWidget with HWFontWidget implements HWDataWidget {
   /// How Android renders this text: as a Glance `Text`, or as the bitmap a
   /// custom family takes, which is what its imports follow.
   HWKotlinTextRenderer get _kotlinRenderer =>
-      (style ?? const HWTextStyle()).kotlinRenderer(textAlign: textAlign);
+      _style.kotlinRenderer(textAlign: textAlign, textScaler: textScaler);
+
+  HWTextStyle get _style => style ?? const HWTextStyle();
 
   @override
   Set<String> get kotlinImports => _kotlinRenderer.kotlinImports;
@@ -125,8 +136,12 @@ class HWText extends HWWidget with HWFontWidget implements HWDataWidget {
         ...dataType.swiftViewModifiers,
       };
 
-  const HWText(HWDataType<dynamic> data, {this.style, this.textAlign})
-      : dataType = data,
+  const HWText(
+    HWDataType<dynamic> data, {
+    this.style,
+    this.textAlign,
+    this.textScaler = HWTextScaler.system,
+  })  : dataType = data,
         numberFormat = null,
         dateFormat = null,
         timeZone = HWTimeZone.local;
@@ -142,6 +157,7 @@ class HWText extends HWWidget with HWFontWidget implements HWDataWidget {
     HWNumberFormat format = const HWNumberFormat.decimal(),
     this.style,
     this.textAlign,
+    this.textScaler = HWTextScaler.system,
   })  : dataType = data,
         numberFormat = format,
         dateFormat = null,
@@ -161,6 +177,7 @@ class HWText extends HWWidget with HWFontWidget implements HWDataWidget {
     this.timeZone = HWTimeZone.local,
     this.style,
     this.textAlign,
+    this.textScaler = HWTextScaler.system,
   })  : dataType = data,
         numberFormat = null,
         dateFormat = format;
@@ -178,12 +195,15 @@ class HWText extends HWWidget with HWFontWidget implements HWDataWidget {
     this.timeZone = HWTimeZone.local,
     this.style,
     this.textAlign,
+    this.textScaler = HWTextScaler.system,
   }) : dataType = data;
 
   static HWText fromDartObject(DartObject obj, WidgetValueDecoder decoder) {
     var style = WidgetValueDecoder.decodeTextStyle(obj.getField('style'));
     var textAlign =
         WidgetValueDecoder.decodeTextAlign(obj.getField('textAlign'));
+    final textScaler =
+        WidgetValueDecoder.decodeTextScaler(obj.getField('textScaler'));
 
     final numberFormat = WidgetValueDecoder.decodeNumberFormat(
       obj.getField('numberFormat'),
@@ -231,6 +251,7 @@ class HWText extends HWWidget with HWFontWidget implements HWDataWidget {
           timeZone: timeZone ?? HWTimeZone.local,
           style: style,
           textAlign: textAlign,
+          textScaler: textScaler,
         );
       }
       if (numberFormat != null) {
@@ -239,9 +260,15 @@ class HWText extends HWWidget with HWFontWidget implements HWDataWidget {
           numberFormat: numberFormat,
           style: style,
           textAlign: textAlign,
+          textScaler: textScaler,
         );
       }
-      return HWText(dataType, style: style, textAlign: textAlign);
+      return HWText(
+        dataType,
+        style: style,
+        textAlign: textAlign,
+        textScaler: textScaler,
+      );
     }
 
     // coverage:ignore-start
@@ -371,11 +398,12 @@ class HWText extends HWWidget with HWFontWidget implements HWDataWidget {
     final label = _swiftRendersVerbatim ? 'verbatim: ' : '';
     var viewCall = '${pad}Text($label${_swiftTextValue(dataExpr)})';
 
-    if (style != null) {
-      final styleCode = style!.toSwift(indent, dataExpr: dataExpr);
-      if (styleCode.isNotEmpty) {
-        viewCall += '\n$pad    $styleCode';
-      }
+    final styleCode = _style.swiftModifiers(
+      dataExpr: dataExpr,
+      textScaler: textScaler,
+    );
+    if (styleCode.isNotEmpty) {
+      viewCall += '\n$pad    $styleCode';
     }
     if (textAlign != null) {
       viewCall +=

@@ -463,6 +463,42 @@ class TestWidget {}
       expect(text.style!.kotlinRenderer(), isA<HWGlanceTextRenderer>());
     });
 
+    test('parses textScaler on every text constructor', () async {
+      final code = '''
+@HomeWidget(
+  name: 'TestWidget',
+  widget: HWRow(
+    children: [
+      HWText(HWString.fixed('Kept'),
+        style: HWTextStyle(fontSize: 14),
+        textScaler: HWTextScaler.noScaling,
+      ),
+      HWText(HWString.fixed('Scaled'), textScaler: HWTextScaler.system),
+      HWText(HWString.fixed('Default'), style: HWTextStyle(fontSize: 14)),
+      HWText.number(HWInt.fixed(3), textScaler: HWTextScaler.noScaling),
+      HWText.dateTime(HWDateTime('when'), textScaler: HWTextScaler.noScaling),
+    ],
+  ),
+)
+class TestWidget {}
+''';
+      final widget = await parseCode(code);
+      final children = (widget as HWRow).children.cast<HWText>();
+      expect(children[0].textScaler, HWTextScaler.noScaling);
+      expect(children[0].textScaler, isA<HWNoScalingTextScaler>());
+      expect(children[1].textScaler, HWTextScaler.system);
+      expect(children[1].textScaler, isA<HWSystemTextScaler>());
+      expect(children[2].textScaler, same(HWTextScaler.system));
+      expect(children[3].textScaler, HWTextScaler.noScaling);
+      expect(children[3].numberFormat, isNotNull);
+      expect(children[4].textScaler, HWTextScaler.noScaling);
+      expect(children[4].dateFormat, isNotNull);
+      expect(
+        children[0].toKotlin(0, dataExpr: 'd'),
+        contains('fontSize = hwFixedSp(context, 14f).sp'),
+      );
+    });
+
     test('parses a named androidFont family', () async {
       final code = '''
 @HomeWidget(
@@ -2199,6 +2235,14 @@ const timeZone = HWTimeZone.local;
           () => WidgetValueDecoder.decodeTimeZone(currency),
           throwsGeneratorError('Unknown time zone type: HWFixedCurrency'),
         );
+      });
+
+      test('decodeTextScaler', () {
+        expect(
+          () => WidgetValueDecoder.decodeTextScaler(timeZone),
+          throwsGeneratorError('Unknown text scaler type: HWLocalTimeZone'),
+        );
+        expect(WidgetValueDecoder.decodeTextScaler(null), HWTextScaler.system);
       });
     });
   });

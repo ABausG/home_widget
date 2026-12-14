@@ -5,13 +5,13 @@ description: Render constant or data-bound text.
 
 # HWText
 
-Renders a string, a number, or a date. The value is a data type: a stored field that your app saves at runtime, or a fixed value written into the schema. Every constructor accepts an optional [`HWTextStyle`](/generator/styling/hw-text-style) and `HWTextAlign`.
+Renders a string, a number, or a date. The value is a data type: a stored field that your app saves at runtime, or a fixed value written into the schema. Every constructor accepts an optional [`HWTextStyle`](/generator/styling/hw-text-style), an `HWTextAlign` and an [`HWTextScaler`](#text-size).
 
 ## Constructors
 
 ### HWText
 
-`const HWText(HWDataType data, {HWTextStyle? style, HWTextAlign? textAlign})`
+`const HWText(HWDataType data, {HWTextStyle? style, HWTextAlign? textAlign, HWTextScaler textScaler = HWTextScaler.system})`
 
 Renders the value of a data type. A stored type such as `HWString('greeting')` reads from widget storage at runtime; add the matching field to the entry by using it here or via [`HWDataOnly`](/generator/widgets/hw-data-only).
 
@@ -50,7 +50,7 @@ Every constructor also accepts an [`HWAppearanceData`](/generator/appearance) of
 
 ### HWText.number
 
-`const HWText.number(HWDataType<num> data, {HWNumberFormat format = const HWNumberFormat.decimal(), HWTextStyle? style, HWTextAlign? textAlign})`
+`const HWText.number(HWDataType<num> data, {HWNumberFormat format = const HWNumberFormat.decimal(), HWTextStyle? style, HWTextAlign? textAlign, HWTextScaler textScaler = HWTextScaler.system})`
 
 Renders a number formatted for the device locale — grouping and
 decimal separators, percentages, currencies, compact forms. `data` must be an
@@ -70,7 +70,7 @@ HWText.number(HWInt.fixed(10000))
 
 ### HWText.dateTime
 
-`const HWText.dateTime(HWDataType<DateTime> data, {HWDateFormat format = HWDateFormat.defaultFormat, HWTimeZone timeZone = HWTimeZone.local, HWTextStyle? style, HWTextAlign? textAlign})`
+`const HWText.dateTime(HWDataType<DateTime> data, {HWDateFormat format = HWDateFormat.defaultFormat, HWTimeZone timeZone = HWTimeZone.local, HWTextStyle? style, HWTextAlign? textAlign, HWTextScaler textScaler = HWTextScaler.system})`
 
 Renders an [`HWDateTime`](/generator/data) value in the device's locale and,
 by default, the device's time zone. `data` must be an `HWDateTime`, optionally
@@ -117,8 +117,28 @@ HWText(
 | `timeZone`     | `HWTimeZone`    | `HWTimeZone.local` _(`.dateTime`)_ | Zone the date is displayed in — see [Time zones](/generator/formatting#time-zones). |
 | `style`        | `HWTextStyle?`  | `null`       | Font, weight, color — see [`HWTextStyle`](/generator/styling/hw-text-style). |
 | `textAlign`    | `HWTextAlign?`  | `null`       | Multi-line text alignment.                                   |
+| `textScaler`   | `HWTextScaler`  | `HWTextScaler.system` | Whether the text follows the system text size — see [Text size](#text-size). |
 
 The type of `data` decides whether the value is stored or constant. A `.fixed` value is written into the generated code and adds no `saveData` or `getData` parameter.
+
+## Text size
+
+`textScaler` decides whether the text follows the text size the user set in the system settings. It mirrors Flutter's `Text.textScaler`.
+
+- `HWTextScaler.system`, the default, follows the system text size on both platforms. On Android every size is in `sp`. On iOS a text style role and the default font follow Dynamic Type, and a `fontSize` or a custom `fontFamily` is scaled with it through [`@ScaledMetric`](https://developer.apple.com/documentation/swiftui/scaledmetric).
+- `HWTextScaler.noScaling` keeps the text at the size it has at the system's default text size on both platforms. Use it for a label in a fixed-size row that must not wrap or be cut off when the user picks a larger text size.
+
+```dart
+HWText(
+  HWString('temperature'),
+  style: HWTextStyle(fontSize: 14),
+  textScaler: HWTextScaler.noScaling,
+)
+```
+
+On iOS, text with a `fontSize` or a custom `fontFamily` follows the system text size since 0.6.0. It looks the same at the default text size. See [Migration to 0.6.0](/generator/migrations/0.6.0#ios-text-follows-the-system-text-size).
+
+An Android widget reads the font scale when it updates. After the user changes the text size, a text with `HWTextScaler.noScaling` keeps its size from the next update on.
 
 ## Platform mapping
 
