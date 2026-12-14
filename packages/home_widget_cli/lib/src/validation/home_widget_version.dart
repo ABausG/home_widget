@@ -8,7 +8,7 @@ import '../util/package_config.dart';
 
 /// The first `home_widget` release with the `HomeWidget.launches` and
 /// `HomeWidget.initialLaunch` the generated launch helpers call.
-const String minimumLaunchHomeWidgetVersion = '0.10.1';
+const String minimumLaunchHomeWidgetVersion = '0.11.0';
 
 /// Fails when [spec] generates launch helpers and the app is pinned to a
 /// published `home_widget` that predates what they call.
@@ -29,9 +29,9 @@ void validateLaunchSupport(WidgetSpec spec, Directory projectRoot) {
 /// `HomeWidget.registerInteractivityCallback` and the native entry points the
 /// generated buttons call.
 // Has to equal the release that carries the `key` parameter of
-// `registerInteractivityCallback`. That is only 0.10.1 while the launch
+// `registerInteractivityCallback`. That is only 0.11.0 while the launch
 // helpers and the keyed callbacks ship in one release.
-const String minimumInteractionHomeWidgetVersion = '0.10.1';
+const String minimumInteractionHomeWidgetVersion = '0.11.0';
 
 /// Fails when [spec] has buttons and the app is pinned to a published
 /// `home_widget` that predates what they call.
@@ -51,9 +51,9 @@ void validateInteractionSupport(WidgetSpec spec, Directory projectRoot) {
 /// The first `home_widget` release with the `HomeWidgetAppearance` object and
 /// the `hw_appearance_image_*` layouts generated Android widgets switch their
 /// colors, images and icons with the appearance through.
-// Has to equal the release that ships them. That is only 0.10.1 while they ship
+// Has to equal the release that ships them. That is only 0.11.0 while they ship
 // in one release with the launch helpers and the keyed callbacks.
-const String minimumAppearanceHomeWidgetVersion = '0.10.1';
+const String minimumAppearanceHomeWidgetVersion = '0.11.0';
 
 /// Fails when the Android widget of [spec] calls the plugin's appearance
 /// support and the app is pinned to a published `home_widget` that predates

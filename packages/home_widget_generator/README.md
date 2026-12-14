@@ -17,7 +17,7 @@ Read the full reference, including all annotation options, layout primitives, an
 Add this package and `home_widget_cli` as dev dependencies, and `home_widget` as a runtime dependency:
 
 ```sh
-flutter pub add home_widget:^0.10.1 dev:home_widget_generator dev:home_widget_cli
+flutter pub add home_widget:^0.11.0 dev:home_widget_generator dev:home_widget_cli
 ```
 
 ## Usage

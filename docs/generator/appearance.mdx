@@ -68,7 +68,7 @@ await BrandHomeWidget.updateWidget();
 ```
 
 <Info>
-A widget that renders an `HWAppearanceData` color, image, or icon on Android needs `home_widget` 0.10.1 or newer — only a pair of two `HWColor.fixed` colors does not. An `HWAppearanceData` used only on iOS (in `HomeWidgetIOSConfiguration.backgroundColor`, on the `ios` side of an `HWAdaptive`, or in an `iosAccented` or `iosVibrant` slot of an `HWAppearanceAdaptive`) does not trigger this check. When `pubspec.lock` resolves an older hosted `home_widget`, `home_widget generate` fails with a message naming the widget and asking you to raise the constraint.
+A widget that renders an `HWAppearanceData` color, image, or icon on Android needs `home_widget` 0.11.0 or newer — only a pair of two `HWColor.fixed` colors does not. An `HWAppearanceData` used only on iOS (in `HomeWidgetIOSConfiguration.backgroundColor`, on the `ios` side of an `HWAdaptive`, or in an `iosAccented` or `iosVibrant` slot of an `HWAppearanceAdaptive`) does not trigger this check. When `pubspec.lock` resolves an older hosted `home_widget`, `home_widget generate` fails with a message naming the widget and asking you to raise the constraint.
 </Info>
 
 ## Slots and selection order

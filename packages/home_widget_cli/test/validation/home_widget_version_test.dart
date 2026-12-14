@@ -89,7 +89,7 @@ void main() {
       for (final version in const [
         minimumLaunchHomeWidgetVersion,
         '$minimumLaunchHomeWidgetVersion-dev.1',
-        '0.11.0',
+        '0.11.1',
         '1.0.0',
       ]) {
         lock(version);
@@ -153,7 +153,7 @@ void main() {
       for (final version in const [
         minimumInteractionHomeWidgetVersion,
         '$minimumInteractionHomeWidgetVersion-dev.1',
-        '0.11.0',
+        '0.11.1',
         '1.0.0',
       ]) {
         lock(version);
