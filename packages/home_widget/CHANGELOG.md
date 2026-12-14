@@ -1,3 +1,13 @@
+## 0.11.0
+
+> Note: This release has breaking changes.
+
+ - **FIX**: Report Android widget launches correctly after the app was killed ([#510](https://github.com/abausg/home_widget/issues/510)). ([2d175a0a](https://github.com/abausg/home_widget/commit/2d175a0a206d96577986b97940914186e1cd584a))
+ - **FIX**: Prevent WorkManager APPEND chain poisoning in background worker ([#404](https://github.com/abausg/home_widget/issues/404)). ([635f001d](https://github.com/abausg/home_widget/commit/635f001d8e1287739f00dba4c7ff823a73d1f3a3))
+ - **FEAT**: Add keyed interactivity callbacks ([#488](https://github.com/abausg/home_widget/issues/488)). ([a3d94dae](https://github.com/abausg/home_widget/commit/a3d94daec0a061694966cf7275c1414791fb5e6c))
+ - **FEAT**: Add HomeWidget.initialLaunch and HomeWidget.launches ([#487](https://github.com/abausg/home_widget/issues/487)). ([42979421](https://github.com/abausg/home_widget/commit/42979421769540f64b643c70bfed169c2fbce020))
+ - **BREAKING** **FEAT**: Add runtime colors and appearance-aware data to generated widgets ([#508](https://github.com/abausg/home_widget/issues/508)). ([beced39f](https://github.com/abausg/home_widget/commit/beced39fc10d772250edabde681d186e9de480e0))
+
 ## 0.10.0
 
 > Note: This release has breaking changes.
