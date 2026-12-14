@@ -7,7 +7,7 @@ import '../models/widget_spec.dart';
 import '../util/native_assets.dart';
 
 /// The names Android accepts for a file-based resource.
-final RegExp _androidResourceName = RegExp(r'^[a-z][a-z0-9_]*$');
+final RegExp _androidResourceName = RegExp(r'^[a-z_][a-z0-9_]*$');
 
 /// Verifies that every `HWImageData.nativeAsset` of [spec] exists in each
 /// native project the widget is generated for, so a missing image fails at
@@ -41,7 +41,8 @@ void _validateAndroid(WidgetSpec spec, Directory projectRoot) {
     throw GeneratorError(
       'Invalid native asset for widget "${spec.className}": "$name" is not a '
       'valid Android resource name. Android resource names consist of '
-      'lowercase letters, digits and underscores and start with a letter. '
+      'lowercase letters, digits and underscores and do not start with a '
+      'digit. '
       'Rename the image, or wrap the HWImage in '
       'HWAdaptive(ios: ..., android: ...) to use a different name on Android.',
     );

@@ -421,8 +421,41 @@ class HWImage extends HWWidget implements HWDataWidget {
   String _kotlinNativeProvider(HWEmitContext? context) {
     final name = imageData.nativeAssetName!;
     final mipmap = context?.androidMipmapNativeAssets.contains(name) ?? false;
-    return 'ImageProvider(R.${mipmap ? 'mipmap' : 'drawable'}.$name)';
+    final field = _kotlinHardKeywords.contains(name) ? '`$name`' : name;
+    return 'ImageProvider(R.${mipmap ? 'mipmap' : 'drawable'}.$field)';
   }
+
+  /// The Kotlin hard keywords, which name a resource only inside backticks.
+  static const Set<String> _kotlinHardKeywords = {
+    'as',
+    'break',
+    'class',
+    'continue',
+    'do',
+    'else',
+    'false',
+    'for',
+    'fun',
+    'if',
+    'in',
+    'interface',
+    'is',
+    'null',
+    'object',
+    'package',
+    'return',
+    'super',
+    'this',
+    'throw',
+    'true',
+    'try',
+    'typealias',
+    'typeof',
+    'val',
+    'var',
+    'when',
+    'while',
+  };
 
   @override
   Set<String> _kotlinImportsInStack(_HWKotlinStackSlot slot) => slot.imports(

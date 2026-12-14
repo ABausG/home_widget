@@ -143,11 +143,22 @@ void main() {
         throwsMessage(
           'Invalid native asset for widget "Weather": "SunIcon" is not a '
           'valid Android resource name. Android resource names consist of '
-          'lowercase letters, digits and underscores and start with a letter. '
+          'lowercase letters, digits and underscores and do not start with a '
+          'digit. '
           'Rename the image, or wrap the HWImage in '
           'HWAdaptive(ios: ..., android: ...) to use a different name on '
           'Android.',
         ),
+      );
+    });
+
+    test('accepts a name starting with an underscore', () {
+      writeProjectFile('android/app/src/main/res/drawable/_ic_sun.xml', '');
+      expect(
+        () => validate(
+          androidOnly(const HWImage(HWImageData.nativeAsset('_ic_sun'))),
+        ),
+        returnsNormally,
       );
     });
   });

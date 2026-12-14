@@ -103,7 +103,7 @@ HWAdaptive(
 )
 ```
 
-An image an Android widget renders must also have a valid Android resource name: lowercase letters, digits and underscores, starting with a letter. iOS takes any image set name, so a name like `SunIcon` belongs in the `ios:` side of an `HWAdaptive`. Inside a namespaced folder of an asset catalog, name the image with its folder, e.g. `HWImageData.nativeAsset('Weather/ic_sun')`.
+An image an Android widget renders must also have a valid Android resource name: lowercase letters, digits and underscores, not starting with a digit. iOS takes any image set name, so a name like `SunIcon` belongs in the `ios:` side of an `HWAdaptive`. Inside a namespaced folder of an asset catalog, name the image with its folder, e.g. `HWImageData.nativeAsset('Weather/ic_sun')`.
 
 <Warning>
 - Only resources of the app module are found on Android. An image that ships only inside a third-party Android library or AAR is reported as missing.

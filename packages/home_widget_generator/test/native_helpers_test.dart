@@ -1042,10 +1042,10 @@ void main() {
     test('looks in the extension first, then in the containing app', () {
       final swift = swiftOf(helper);
       expect(swift, contains('func hwNativeImage(_ name: String) -> UIImage?'));
-      expect(
-        swift.indexOf('UIImage(named: name)'),
-        lessThan(swift.indexOf('UIImage(named: name, in: appBundle')),
-      );
+      final ownLookup = swift.indexOf('UIImage(named: name)');
+      final appLookup = swift.indexOf('UIImage(named: name, in: appBundle');
+      expect(ownLookup, isNonNegative);
+      expect(appLookup, greaterThan(ownLookup));
       expect(swift, contains('bundleURL.pathExtension == "appex"'));
       expect(
         swift,

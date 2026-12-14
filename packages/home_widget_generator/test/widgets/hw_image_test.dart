@@ -823,6 +823,14 @@ Image(
         );
       });
 
+      test('quotes a name that is a Kotlin keyword', () {
+        expect(
+          const HWImage(HWImageData.nativeAsset('in'))
+              .toKotlin(0, dataExpr: 'widgetData'),
+          contains('provider = ImageProvider(R.drawable.`in`),'),
+        );
+      });
+
       test('references a mipmap the context resolved it to', () {
         expect(
           sun.toKotlin(
