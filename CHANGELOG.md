@@ -3,6 +3,56 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-14
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - [`home_widget` - `v0.11.0`](#home_widget---v0110)
+ - [`home_widget_cli` - `v0.5.0`](#home_widget_cli---v050)
+ - [`home_widget_generator` - `v0.5.0`](#home_widget_generator---v050)
+
+Packages with other changes:
+
+ - There are no other changes in this release.
+
+---
+
+#### `home_widget` - `v0.11.0`
+
+ - **FIX**: Report Android widget launches correctly after the app was killed ([#510](https://github.com/abausg/home_widget/issues/510)). ([2d175a0a](https://github.com/abausg/home_widget/commit/2d175a0a206d96577986b97940914186e1cd584a))
+ - **FIX**: Prevent WorkManager APPEND chain poisoning in background worker ([#404](https://github.com/abausg/home_widget/issues/404)). ([635f001d](https://github.com/abausg/home_widget/commit/635f001d8e1287739f00dba4c7ff823a73d1f3a3))
+ - **FEAT**: Add keyed interactivity callbacks ([#488](https://github.com/abausg/home_widget/issues/488)). ([a3d94dae](https://github.com/abausg/home_widget/commit/a3d94daec0a061694966cf7275c1414791fb5e6c))
+ - **FEAT**: Add HomeWidget.initialLaunch and HomeWidget.launches ([#487](https://github.com/abausg/home_widget/issues/487)). ([42979421](https://github.com/abausg/home_widget/commit/42979421769540f64b643c70bfed169c2fbce020))
+ - **BREAKING** **FEAT**: Add runtime colors and appearance-aware data to generated widgets ([#508](https://github.com/abausg/home_widget/issues/508)). ([beced39f](https://github.com/abausg/home_widget/commit/beced39fc10d772250edabde681d186e9de480e0))
+
+#### `home_widget_cli` - `v0.5.0`
+
+ - **FIX**: Draw Android icons at their size inside paddings and sized boxes ([#511](https://github.com/abausg/home_widget/issues/511)). ([61664bdb](https://github.com/abausg/home_widget/commit/61664bdb5ac97c9ec5314b3b0a6a4d0e9369ebb5))
+ - **FIX**: Make `dart run home_widget_cli` run the CLI ([#504](https://github.com/abausg/home_widget/issues/504)). ([dda177f8](https://github.com/abausg/home_widget/commit/dda177f841edf4733d21e25e52eba8463243b871))
+ - **FIX**(cli): Read useGlanceTheme from the Android annotation config ([#495](https://github.com/abausg/home_widget/issues/495)). ([447de64a](https://github.com/abausg/home_widget/commit/447de64ab248f96e94100fe58572167a6fc54936))
+ - **FIX**: Follow the 24-hour setting in date skeletons on Android ([#480](https://github.com/abausg/home_widget/issues/480)). ([cbf0f828](https://github.com/abausg/home_widget/commit/cbf0f828ebf3309bb874db6d239e30f4a0f797b8))
+ - **FEAT**(cli): Support HWLinks sharing an id and url ([#506](https://github.com/abausg/home_widget/issues/506)). ([eeced909](https://github.com/abausg/home_widget/commit/eeced909851145ed4483f691fdb3eaefa33cfa6b))
+ - **FEAT**: Let HWButtons share an id and send different data ([#505](https://github.com/abausg/home_widget/issues/505)). ([be9a0edc](https://github.com/abausg/home_widget/commit/be9a0edc74204e5555e81bb6048a5c58c5854373))
+ - **FEAT**: Add HWButton for generated widgets that run Dart code on a tap ([#490](https://github.com/abausg/home_widget/issues/490)). ([10040db8](https://github.com/abausg/home_widget/commit/10040db8857c77f9761e3befceb875b8b690d729))
+ - **BREAKING** **FEAT**: Add runtime colors and appearance-aware data to generated widgets ([#508](https://github.com/abausg/home_widget/issues/508)). ([beced39f](https://github.com/abausg/home_widget/commit/beced39fc10d772250edabde681d186e9de480e0))
+ - **BREAKING** **FEAT**: Add HWLink, HWPayload and typed launches to generated widgets ([#489](https://github.com/abausg/home_widget/issues/489)). ([b68cb7c6](https://github.com/abausg/home_widget/commit/b68cb7c6a3e718599d0f01a1b21079f94d3628e1))
+ - **BREAKING** **FEAT**: Move fixed values from widget constructors to data types ([#474](https://github.com/abausg/home_widget/issues/474)). ([3a3a7770](https://github.com/abausg/home_widget/commit/3a3a77709d0c82191a78e54cb68230e85c1bd157))
+
+#### `home_widget_generator` - `v0.5.0`
+
+ - **FIX**: Draw Android icons at their size inside paddings and sized boxes ([#511](https://github.com/abausg/home_widget/issues/511)). ([61664bdb](https://github.com/abausg/home_widget/commit/61664bdb5ac97c9ec5314b3b0a6a4d0e9369ebb5))
+ - **FIX**: Follow the 24-hour setting in date skeletons on Android ([#480](https://github.com/abausg/home_widget/issues/480)). ([cbf0f828](https://github.com/abausg/home_widget/commit/cbf0f828ebf3309bb874db6d239e30f4a0f797b8))
+ - **FEAT**(cli): Support HWLinks sharing an id and url ([#506](https://github.com/abausg/home_widget/issues/506)). ([eeced909](https://github.com/abausg/home_widget/commit/eeced909851145ed4483f691fdb3eaefa33cfa6b))
+ - **FEAT**: Add HWButton for generated widgets that run Dart code on a tap ([#490](https://github.com/abausg/home_widget/issues/490)). ([10040db8](https://github.com/abausg/home_widget/commit/10040db8857c77f9761e3befceb875b8b690d729))
+ - **BREAKING** **FEAT**: Add runtime colors and appearance-aware data to generated widgets ([#508](https://github.com/abausg/home_widget/issues/508)). ([beced39f](https://github.com/abausg/home_widget/commit/beced39fc10d772250edabde681d186e9de480e0))
+ - **BREAKING** **FEAT**: Add HWLink, HWPayload and typed launches to generated widgets ([#489](https://github.com/abausg/home_widget/issues/489)). ([b68cb7c6](https://github.com/abausg/home_widget/commit/b68cb7c6a3e718599d0f01a1b21079f94d3628e1))
+ - **BREAKING** **FEAT**: Move fixed values from widget constructors to data types ([#474](https://github.com/abausg/home_widget/issues/474)). ([3a3a7770](https://github.com/abausg/home_widget/commit/3a3a77709d0c82191a78e54cb68230e85c1bd157))
+
+
 ## 2026-10-05
 
 ### Changes
