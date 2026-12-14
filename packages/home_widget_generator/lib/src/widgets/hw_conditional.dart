@@ -71,6 +71,7 @@ abstract class HWConditional extends HWWidget implements HWDataWidget {
     double? width,
     double? height, {
     required bool glance,
+    bool placing = false,
   }) {
     if (glance) return null;
     final branches = [firstBranch, secondBranch];
@@ -85,17 +86,22 @@ abstract class HWConditional extends HWWidget implements HWDataWidget {
     );
   }
 
-  /// Each branch on its own, while either draws a picture, also behind a
-  /// padding or a decoration the size passes through.
+  /// Each branch on its own, while either draws a picture, or an icon unless
+  /// [placing], also behind a padding or a decoration the size passes through.
   @override
-  HWWidget? _kotlinFilling({required bool width, required bool height}) {
+  HWWidget? _kotlinFilling({
+    required bool width,
+    required bool height,
+    bool placing = false,
+  }) {
     HWWidget? filling(HWWidget branch) =>
         branch._sizedInside(
           width ? double.infinity : null,
           height ? double.infinity : null,
           glance: true,
+          placing: placing,
         ) ??
-        branch._kotlinFilling(width: width, height: height);
+        branch._kotlinFilling(width: width, height: height, placing: placing);
     final first = filling(firstBranch);
     final second = filling(secondBranch);
     if (first == null && second == null) return null;

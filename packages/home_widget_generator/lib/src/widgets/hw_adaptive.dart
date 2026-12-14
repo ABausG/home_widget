@@ -93,6 +93,7 @@ class HWAdaptive extends HWWidget {
     double? width,
     double? height, {
     required bool glance,
+    bool placing = false,
   }) {
     if (glance) return null;
     final sized = ios._sizedInside(width, height, glance: false);
@@ -101,8 +102,16 @@ class HWAdaptive extends HWWidget {
 
   /// The Android side's, the only one Glance draws.
   @override
-  HWWidget? _kotlinFilling({required bool width, required bool height}) {
-    final filling = android._kotlinFilling(width: width, height: height);
+  HWWidget? _kotlinFilling({
+    required bool width,
+    required bool height,
+    bool placing = false,
+  }) {
+    final filling = android._kotlinFilling(
+      width: width,
+      height: height,
+      placing: placing,
+    );
     return filling == null ? null : HWAdaptive(ios: ios, android: filling);
   }
 

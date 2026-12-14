@@ -15,8 +15,8 @@ class HWPadding extends HWSingleChildWidget {
   ///
   /// Glance pads a view inside its own bounds, so a decoration the child's
   /// composable paints — the one a size put around it would reach — would
-  /// cover the padding it was given; Flutter leaves the gap around a
-  /// decoration empty.
+  /// cover the padding it was given, and an icon would shrink its glyph to
+  /// make room for it; Flutter leaves the gap around either empty.
   bool get _kotlinBoxes =>
       !child.kotlinPaddingAddsRoom &&
       child._sizedInside(null, null, glance: true) != null;
@@ -73,10 +73,16 @@ class HWPadding extends HWSingleChildWidget {
     double? width,
     double? height, {
     required bool glance,
+    bool placing = false,
   }) {
     final innerWidth = _inset(width, padding.left + padding.right);
     final innerHeight = _inset(height, padding.top + padding.bottom);
-    final inner = child._sizedInside(innerWidth, innerHeight, glance: glance);
+    final inner = child._sizedInside(
+      innerWidth,
+      innerHeight,
+      glance: glance,
+      placing: placing,
+    );
     if (inner == null) return null;
     if (glance && !_kotlinBoxes) return _wrapping(inner);
     return _wrapping(
