@@ -18,6 +18,7 @@ import '../util/logger.dart';
 import '../validation/asset_validator.dart';
 import '../validation/font_validator.dart';
 import '../validation/home_widget_version.dart';
+import '../validation/native_asset_validator.dart';
 import '../validation/widget_data_validator.dart';
 
 /// Command that generates native widget code from annotated Dart schemas.
@@ -128,6 +129,7 @@ class GenerateCommand extends Command<int> {
     try {
       for (final item in specs) {
         validateAssets(item.spec, Directory.current);
+        validateNativeAssets(item.spec, Directory.current);
         validateFonts(item.spec, Directory.current);
         validateLaunchSupport(item.spec, Directory.current);
         validateInteractionSupport(item.spec, Directory.current);

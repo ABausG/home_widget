@@ -17,6 +17,10 @@ void main() {
           'HWImageData.asset("assets/logo.png")',
         ),
         (
+          HWImageData.nativeAsset('ic_sun'),
+          'HWImageData.nativeAsset("ic_sun")',
+        ),
+        (
           HWIconData.resolvedFixed(
             0xe87d,
             iconFont: HWIconFont(family: 'MaterialIcons'),

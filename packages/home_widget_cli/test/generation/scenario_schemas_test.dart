@@ -31,7 +31,7 @@ void main() {
     test('the schema of "${scenario.description}" parses', () async {
       for (final MapEntry(key: path, value: content)
           in scenario.files.entries) {
-        if (path == 'lib/main.dart') continue;
+        if (path == 'lib/main.dart' || !path.endsWith('.dart')) continue;
         final extra = File(p.join(project.root.path, p.joinAll(p.split(path))))
           ..writeAsStringSync(content);
         addTearDown(extra.deleteSync);

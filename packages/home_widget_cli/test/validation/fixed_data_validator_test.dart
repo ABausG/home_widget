@@ -14,6 +14,7 @@ const _fixedValues = <HWDataType<dynamic>>[
   HWBool.fixed(true),
   HWDateTime.fixed('2026-09-22T10:00:00Z'),
   HWIconData.resolvedFixed(0xe87d, iconFont: _font),
+  HWImageData.nativeAsset('ic_sun'),
 ];
 
 /// How an error names each of [_fixedValues].
@@ -25,6 +26,7 @@ const _spellings = [
   'HWBool.fixed(true)',
   'HWDateTime.fixed("2026-09-22T10:00:00Z")',
   'HWIconData.fixed',
+  'HWImageData.nativeAsset("ic_sun")',
 ];
 
 void main() {

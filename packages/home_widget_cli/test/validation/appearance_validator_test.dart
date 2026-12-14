@@ -28,6 +28,49 @@ HWWidget _exists(HWDataType<dynamic> data) => HWDataExists(
 
 void main() {
   group('validateWidgetData with appearance-aware data', () {
+    test('rejects a native asset on any side of an image', () {
+      for (final appearance in const [
+        HWAppearanceData<String>(
+          light: HWImageData.nativeAsset('ic_sun'),
+          dark: HWImageData('dark'),
+        ),
+        HWAppearanceData<String>(
+          light: HWImageData('light'),
+          dark: HWImageData('dark'),
+          iosAccented: HWImageData.nativeAsset('ic_sun'),
+        ),
+      ]) {
+        expect(
+          () => validateWidgetData(
+            _spec(HWColumn(children: [HWImage(appearance)])),
+          ),
+          _throwsMessage(
+            'Widget "T": HWAppearanceData cannot pick '
+            'HWImageData.nativeAsset("ic_sun"). A native asset carries its own '
+            'dark variant: a drawable-night resource on Android and an '
+            'appearance of the image set in the iOS asset catalog. Render '
+            'HWImage(HWImageData.nativeAsset(...)) directly and add the dark '
+            'variant to the native projects.',
+          ),
+        );
+      }
+    });
+
+    test('rejects an HWDataExists testing a native asset', () {
+      expect(
+        () => validateWidgetData(
+          _spec(_exists(const HWImageData.nativeAsset('ic_sun'))),
+        ),
+        _throwsMessage(
+          allOf(
+            contains('HWDataExists cannot test '
+                'HWImageData.nativeAsset("ic_sun")'),
+            contains('the check is always true'),
+          ),
+        ),
+      );
+    });
+
     test('accepts every kind of side, stored ones as fields of their own', () {
       const tree = HWColumn(
         children: [

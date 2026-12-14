@@ -359,7 +359,7 @@ await TeamHomeWidget.updateWidget();
 - In the gallery, sample item `i` shows the field's `previewValues[i]`, else its `previewAsset`. Each is read in place from the app bundle, like the [`previewAsset`](/generator/previews#preview-assets) of a root field, and a dependency's asset is spelled `packages/<package>/<path>`. Where the preview reads live data, a saved list replaces the sample items entirely.
 - Every one of those asset paths is checked at generation, like any `previewAsset`: a file that is missing, or not declared under `flutter: assets:`, fails generation, see [Sample values](#sample-values).
 
-`HWItemData(HWImageData.asset(...))` fails generation: a bundled image is the same in every item, so show it with `HWImage(HWImageData.asset(...))`. Likewise, no other fixed value (`HWString.fixed`, `HWInt.fixed`, ...) can be wrapped in `HWItemData`.
+`HWItemData(HWImageData.asset(...))` and `HWItemData(HWImageData.nativeAsset(...))` fail generation: a bundled image is the same in every item, so show it with `HWImage` directly. Likewise, no other fixed value (`HWString.fixed`, `HWInt.fixed`, ...) can be wrapped in `HWItemData`.
 
 ## Time-based lists
 
@@ -463,7 +463,7 @@ Every error below stops generation before any file is written; the warnings at t
 - ```
   HWItemData cannot wrap the asset image "<path>". An asset ships with the app, so there is nothing to store per item; show it with HWImage(HWImageData.asset(...)) instead.
   ```
-  Only a runtime `HWImageData('key')` can be an item field.
+  Only a runtime `HWImageData('key')` can be an item field. The same goes for `HWImageData.nativeAsset`, reported as `HWItemData cannot wrap the native asset image "<name>"`.
 - ```
   An item field can't sit inside HWJson ("<key>"). Use HWItemData on its own, inside the item of an HWColumn.builder or HWRow.builder.
   ```

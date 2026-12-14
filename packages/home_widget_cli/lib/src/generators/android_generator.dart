@@ -14,6 +14,7 @@ import '../util/font_resolver.dart';
 import '../util/icon_font_writer.dart';
 import '../util/logger.dart';
 import '../util/fs.dart';
+import '../util/native_assets.dart';
 import '../util/naming.dart';
 import '../util/xml_utils.dart';
 import 'kotlin_widget_emitter.dart';
@@ -270,7 +271,14 @@ class AndroidGenerator {
       spec.effectiveWidgetTree,
       dataExpr: widgetDataExpr,
       indent: useTheme ? 3 : 2, // inside WidgetContent, +1 if in GlanceTheme
-      context: spec.androidEmitContext.launching(activityClassName),
+      context: spec.androidEmitContext
+          .launching(activityClassName)
+          .withAndroidMipmaps(
+            androidMipmapNativeAssets(
+              projectRoot,
+              spec.androidNativeAssetNames,
+            ),
+          ),
     );
 
     final sizeModeDeclaration = spec.androidBranchesOnSize
@@ -403,7 +411,8 @@ class AndroidGenerator {
     // is written into (an annotation may override `packageName`). Unqualified
     // `R` only resolves when the two coincide.
     if (spec.constantLocalizedStrings.isNotEmpty ||
-        spec.iconCodePoints.isNotEmpty) {
+        spec.iconCodePoints.isNotEmpty ||
+        spec.androidNativeAssetNames.isNotEmpty) {
       final rPackage =
           tryDetectAndroidNamespace(projectRoot) ?? detectedPackage;
       if (rPackage == null) {

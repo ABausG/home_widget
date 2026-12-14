@@ -1784,6 +1784,23 @@ class WidgetSpec {
   List<HWImageData> get assetImageFields =>
       imageDataFields.where((f) => f.isAsset).toList();
 
+  /// The names of the native asset images Android renders, in first-seen
+  /// order: an [HWImage] in the iOS branch of an [HWAdaptive] does not count.
+  Set<String> get androidNativeAssetNames =>
+      _nativeAssetNames(effectiveWidgetTree.androidDescendants);
+
+  /// The names of the native asset images iOS renders, as
+  /// [androidNativeAssetNames] for the widgets iOS renders.
+  Set<String> get iosNativeAssetNames =>
+      _nativeAssetNames(effectiveWidgetTree.iosDescendants);
+
+  static Set<String> _nativeAssetNames(Iterable<HWWidget> widgets) => {
+        for (final widget in widgets)
+          if (widget is HWImage)
+            if (imageLeafOf(widget.dataType)?.nativeAssetName case final name?)
+              name,
+      };
+
   /// Every native helper the generated Kotlin has to declare, each one after
   /// the helpers it calls.
   ///

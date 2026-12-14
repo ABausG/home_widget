@@ -1099,6 +1099,29 @@ private fun hwImageExists(context: Context, path: String?): Boolean {
     localeDependent: false,
   ),
 
+  /// Loads an image set of an asset catalog by name.
+  ///
+  /// The widget extension's own catalogs are searched first, then those of the
+  /// containing app, whose bundle is two levels up from the extension's at
+  /// `Runner.app/PlugIns/<name>.appex`, as it is for [hwDecodeImage]. A name
+  /// no catalog holds is null, never a throw at render time.
+  ///
+  /// Android has no counterpart: a native asset is a compile-time `R`
+  /// reference there, so the helper declares no Kotlin body.
+  hwNativeImage(
+    swift: '''
+func hwNativeImage(_ name: String) -> UIImage? {
+  if let image = UIImage(named: name) { return image }
+  let bundleURL = Bundle.main.bundleURL
+  guard bundleURL.pathExtension == "appex",
+    let appBundle = Bundle(
+      url: bundleURL.deletingLastPathComponent().deletingLastPathComponent())
+  else { return nil }
+  return UIImage(named: name, in: appBundle, compatibleWith: nil)
+}''',
+    localeDependent: false,
+  ),
+
   /// Loads a font file into a SwiftUI `Font`, or null when it holds no font.
   ///
   /// Creating the font from the file's own descriptor needs no registration

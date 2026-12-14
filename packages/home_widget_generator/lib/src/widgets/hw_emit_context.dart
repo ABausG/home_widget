@@ -117,6 +117,13 @@ class HWEmitContext {
   /// Always null on iOS, where the generated intent carries it.
   final String? interactionKey;
 
+  /// The names of the native asset images that are mipmap resources of the
+  /// Android app, referenced as `R.mipmap.<name>`; every other native asset is
+  /// referenced as `R.drawable.<name>`.
+  ///
+  /// Always empty on iOS.
+  final Set<String> androidMipmapNativeAssets;
+
   const HWEmitContext({
     this.reachableFamilies,
     this.androidSizeTable,
@@ -126,6 +133,7 @@ class HWEmitContext {
     this.androidLaunchActivity,
     this.swiftWidgetUrlLinks = const [],
     this.interactionKey,
+    this.androidMipmapNativeAssets = const {},
   });
 
   /// This context, for a widget the Glance `Column` or `Row` running along
@@ -139,6 +147,7 @@ class HWEmitContext {
         androidLaunchActivity: androidLaunchActivity,
         swiftWidgetUrlLinks: swiftWidgetUrlLinks,
         interactionKey: interactionKey,
+        androidMipmapNativeAssets: androidMipmapNativeAssets,
       );
 
   /// This context, for the item of the builder over [list].
@@ -151,6 +160,7 @@ class HWEmitContext {
         androidLaunchActivity: androidLaunchActivity,
         swiftWidgetUrlLinks: swiftWidgetUrlLinks,
         interactionKey: interactionKey,
+        androidMipmapNativeAssets: androidMipmapNativeAssets,
       );
 
   /// This context, with a tap target opening [activity] on Android.
@@ -163,5 +173,20 @@ class HWEmitContext {
         androidLaunchActivity: activity,
         swiftWidgetUrlLinks: swiftWidgetUrlLinks,
         interactionKey: interactionKey,
+        androidMipmapNativeAssets: androidMipmapNativeAssets,
+      );
+
+  /// This context, with [mipmaps] the native assets that are Android mipmap
+  /// resources.
+  HWEmitContext withAndroidMipmaps(Set<String> mipmaps) => HWEmitContext(
+        reachableFamilies: reachableFamilies,
+        androidSizeTable: androidSizeTable,
+        declaredAndroidSizes: declaredAndroidSizes,
+        enclosingLinearAxis: enclosingLinearAxis,
+        itemList: itemList,
+        androidLaunchActivity: androidLaunchActivity,
+        swiftWidgetUrlLinks: swiftWidgetUrlLinks,
+        interactionKey: interactionKey,
+        androidMipmapNativeAssets: mipmaps,
       );
 }

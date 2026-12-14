@@ -1513,6 +1513,13 @@ class TestWidget {}
               'ships with the app, so there is nothing to store per item; '
               'show it with HWImage(HWImageData.asset(...)) instead.',
         ),
+        (
+          "HWImageData.nativeAsset('ic_sun')",
+          'HWItemData cannot wrap the native asset image "ic_sun". A native '
+              'asset ships with the app, so there is nothing to store per '
+              'item; show it with HWImage(HWImageData.nativeAsset(...)) '
+              'instead.',
+        ),
       ]) {
         test('rejects HWItemData($wrapped)', () async {
           final e = await expectParseError('''
@@ -1893,6 +1900,34 @@ class TestWidget {}
       expect(swift, contains('hwDecodeImage("assets/images/logo.png"'));
       expect(swift, contains('.frame(width: 100.0, height: 50.0)'));
       expect(swift, contains('.accessibilityLabel("Logo")'));
+    });
+
+    test('parses HWImageData.nativeAsset', () async {
+      const code = '''
+@HomeWidget(
+  name: 'TestWidget',
+  widget: HWImage(
+    HWImageData.nativeAsset('ic_sun'),
+    width: 24,
+    height: 24,
+  ),
+)
+class TestWidget {}
+''';
+      final image = await parseCode(code) as HWImage;
+      expect(image.dataType, const HWImageData.nativeAsset('ic_sun'));
+      expect(image.imageData.isNativeAsset, isTrue);
+      expect(image.imageData.isAsset, isFalse);
+      expect(image.imageData.nativeAssetName, 'ic_sun');
+      expect(image.dataDependencies, isEmpty);
+      expect(
+        image.toSwift(0, dataExpr: 'data'),
+        startsWith('if let uiImage = hwNativeImage("ic_sun") {'),
+      );
+      expect(
+        image.toKotlin(0, dataExpr: 'data'),
+        contains('provider = ImageProvider(R.drawable.ic_sun),'),
+      );
     });
 
     test('parses HWImageData.asset with a package', () async {

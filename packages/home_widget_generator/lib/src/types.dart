@@ -1482,17 +1482,24 @@ class HWDateTime extends HWDataType<DateTime> {
 
 /// An image rendered by [HWImage].
 ///
-/// Two const constructors:
+/// Three const constructors:
 /// - `HWImageData('avatar')` -- runtime image, the app passes an `ImageProvider`
 ///   to the generated `saveData(...)` helper.
 /// - `HWImageData.asset('assets/logo.png')` -- bundled Flutter asset, read in
 ///   place from the app bundle, with nothing to save.
+/// - `HWImageData.nativeAsset('ic_sun')` -- an image that already ships in the
+///   native projects: an Android drawable or mipmap resource, and an image set
+///   in an iOS asset catalog.
 class HWImageData extends HWDataType<String> {
   /// The Flutter asset path for asset images, or null for runtime images.
   ///
   /// This is the raw path as declared in the owning package's pubspec, without
   /// any `packages/<package>/` prefix (see [package]).
   final String? assetPath;
+
+  /// The platform resource name of a native asset, or null for every other
+  /// image.
+  final String? nativeAssetName;
 
   /// The package that owns [assetPath], or null for app assets and runtime
   /// images.
@@ -1511,7 +1518,8 @@ class HWImageData extends HWDataType<String> {
   /// An image whose bytes are supplied at runtime under [key].
   const HWImageData(super.key, {this.previewAsset})
       : assetPath = null,
-        package = null;
+        package = null,
+        nativeAssetName = null;
 
   /// An image bundled as a Flutter asset at [path].
   ///
@@ -1525,18 +1533,46 @@ class HWImageData extends HWDataType<String> {
   const HWImageData.asset(String path, {this.package})
       : assetPath = path,
         previewAsset = null,
+        nativeAssetName = null,
+        super('');
+
+  /// An image the native projects already ship under the resource [name].
+  ///
+  /// On Android [name] is a drawable or mipmap resource of the app
+  /// (`res/drawable*/<name>.*` or `res/mipmap*/<name>.*`), referenced as
+  /// `R.drawable.<name>` or `R.mipmap.<name>`. On iOS it is an image set
+  /// (`<name>.imageset`) in an asset catalog of the app or of the widget
+  /// extension.
+  ///
+  /// One name serves every platform. Wrap the [HWImage] in an [HWAdaptive] to
+  /// show a different image, or an image of a different name, on one of them.
+  /// The CLI fails generation when a platform the widget is generated for
+  /// does not have the image.
+  ///
+  /// The platform resource carries its own dark variant, so a native asset
+  /// cannot be a side of an [HWAppearanceData]. There is no preview asset: a
+  /// native image previews as itself.
+  const HWImageData.nativeAsset(String name)
+      : nativeAssetName = name,
+        assetPath = null,
+        package = null,
+        previewAsset = null,
         super('');
 
   /// Whether this image is a Flutter asset read from the app bundle.
   bool get isAsset => assetPath != null;
 
-  /// An asset is the constant form of an image.
-  @override
-  bool get isFixed => isAsset;
+  /// Whether this image is a resource of the native projects.
+  bool get isNativeAsset => nativeAssetName != null;
 
-  /// An asset still owns its bundled file.
+  /// An asset is the constant form of an image, and so is a native asset.
   @override
-  bool get isDataDependency => true;
+  bool get isFixed => isAsset || isNativeAsset;
+
+  /// A Flutter asset still owns its bundled file; a native asset belongs to
+  /// the native projects, which the CLI checks per platform.
+  @override
+  bool get isDataDependency => !isNativeAsset;
 
   /// The full asset key Flutter resolves this image with, or null for runtime
   /// images.
@@ -1563,10 +1599,16 @@ class HWImageData extends HWDataType<String> {
     return 'packages/$package/$path';
   }
 
+  /// The key a native asset is known by is `nativeAsset_<name>`: neither a
+  /// runtime key nor one derived from a Flutter asset path ever holds an
+  /// underscore, so it collides with neither.
   @override
-  String get key => assetPath == null
-      ? super.key
-      : deriveKeyFromAssetPath(effectiveAssetKey!);
+  String get key {
+    if (nativeAssetName case final name?) return 'nativeAsset_$name';
+    return assetPath == null
+        ? super.key
+        : deriveKeyFromAssetPath(effectiveAssetKey!);
+  }
 
   /// Derives a deterministic, codegen-safe storage key from a Flutter
   /// [assetPath].
@@ -1662,15 +1704,16 @@ class HWImageData extends HWDataType<String> {
     return asset == null ? null : '"${escapeSwiftStringLiteral(asset)}"';
   }
 
-  /// An asset is its asset key, which the decoder reads as one.
+  /// An asset is its asset key, which the decoder reads as one, and a native
+  /// asset its resource name.
   @override
-  String swiftVariantValue(String dataExpr) => isAsset
-      ? '"${escapeSwiftStringLiteral(effectiveAssetKey!)}"'
+  String swiftVariantValue(String dataExpr) => isFixed
+      ? '"${escapeSwiftStringLiteral(effectiveAssetKey ?? nativeAssetName!)}"'
       : super.swiftVariantValue(dataExpr);
 
   @override
-  String kotlinVariantValue(String dataExpr) => isAsset
-      ? '"${escapeKotlinStringLiteral(effectiveAssetKey!)}"'
+  String kotlinVariantValue(String dataExpr) => isFixed
+      ? '"${escapeKotlinStringLiteral(effectiveAssetKey ?? nativeAssetName!)}"'
       : super.kotlinVariantValue(dataExpr);
 
   /// Always throws: an image path is not meaningful display text.
@@ -1682,10 +1725,7 @@ class HWImageData extends HWDataType<String> {
     required String outerValue,
     required String innerValue,
   }) {
-    throw GeneratorError(
-      'HWImageData cannot be rendered as text. Use HWImage to display the '
-      'image stored under "$key".',
-    );
+    throw GeneratorError(_notText);
   }
 
   /// Always throws: an image path is not meaningful display text.
@@ -1694,11 +1734,14 @@ class HWImageData extends HWDataType<String> {
   /// `HWText(HWImageData('avatar'))`.
   @override
   String iosToString({required String outerValue, required String innerValue}) {
-    throw GeneratorError(
-      'HWImageData cannot be rendered as text. Use HWImage to display the '
-      'image stored under "$key".',
-    );
+    throw GeneratorError(_notText);
   }
+
+  String get _notText => isNativeAsset
+      ? 'HWImageData cannot be rendered as text. Use HWImage to display the '
+          'native asset "$nativeAssetName".'
+      : 'HWImageData cannot be rendered as text. Use HWImage to display the '
+          'image stored under "$key".';
 
   /// Compatible with another declaration of the same image — matched on
   /// [effectiveAssetKey] rather than on how the asset was spelled — that does
@@ -1708,11 +1751,12 @@ class HWImageData extends HWDataType<String> {
       other is HWImageData &&
       rawKey == other.rawKey &&
       effectiveAssetKey == other.effectiveAssetKey &&
+      nativeAssetName == other.nativeAssetName &&
       _mergeable(previewAsset, other.previewAsset);
 
   @override
   HWImageData _merged(HWDataType<dynamic> other) {
-    if (isAsset) return this;
+    if (isFixed) return this;
     return HWImageData(
       rawKey,
       previewAsset: previewAsset ?? (other as HWImageData).previewAsset,
@@ -1726,10 +1770,12 @@ class HWImageData extends HWDataType<String> {
           rawKey == other.rawKey &&
           assetPath == other.assetPath &&
           package == other.package &&
+          nativeAssetName == other.nativeAssetName &&
           previewAsset == other.previewAsset;
 
   @override
-  int get hashCode => Object.hash(rawKey, assetPath, package, previewAsset);
+  int get hashCode =>
+      Object.hash(rawKey, assetPath, package, nativeAssetName, previewAsset);
 
   /// The key exactly as declared, before any derivation from [assetPath].
   ///

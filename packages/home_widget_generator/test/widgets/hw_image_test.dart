@@ -772,5 +772,156 @@ Group {
         );
       });
     });
+
+    group('native asset', () {
+      const sun = HWImage(
+        HWImageData.nativeAsset('ic_sun'),
+        width: 24,
+        height: 24,
+      );
+
+      test('is fixed data that no field declares', () {
+        expect(sun.imageData.isNativeAsset, isTrue);
+        expect(sun.imageData.isAsset, isFalse);
+        expect(sun.dataDependencies, isEmpty);
+        expect(sun.renderHelpers, {HWNativeHelper.hwNativeImage});
+      });
+
+      test('loads the image set by name on iOS', () {
+        expect(sun.toSwift(0, dataExpr: 'entry.data'), '''
+if let uiImage = hwNativeImage("ic_sun") {
+    Image(uiImage: uiImage)
+        .resizable()
+        .aspectRatio(contentMode: .fit)
+        .frame(width: 24.0, height: 24.0)
+}''');
+      });
+
+      test('escapes the name on iOS', () {
+        expect(
+          const HWImage(HWImageData.nativeAsset('a"b'))
+              .toSwift(0, dataExpr: 'entry.data'),
+          startsWith(r'if let uiImage = hwNativeImage("a\"b") {'),
+        );
+      });
+
+      test('references a drawable on Android, without decoding', () {
+        expect(sun.toKotlin(0, dataExpr: 'widgetData'), '''
+Image(
+    provider = ImageProvider(R.drawable.ic_sun),
+    contentDescription = null,
+    contentScale = ContentScale.Fit,
+    modifier = GlanceModifier.width(24.0.dp).height(24.0.dp),
+)''');
+        expect(
+          sun.kotlinImports,
+          containsAll([
+            'import androidx.glance.Image',
+            'import androidx.glance.ImageProvider',
+            'import androidx.glance.layout.ContentScale',
+          ]),
+        );
+      });
+
+      test('references a mipmap the context resolved it to', () {
+        expect(
+          sun.toKotlin(
+            0,
+            dataExpr: 'widgetData',
+            context: const HWEmitContext(androidMipmapNativeAssets: {'ic_sun'}),
+          ),
+          contains('provider = ImageProvider(R.mipmap.ic_sun),'),
+        );
+        expect(
+          sun.toKotlin(
+            0,
+            dataExpr: 'widgetData',
+            context: const HWEmitContext(androidMipmapNativeAssets: {'other'}),
+          ),
+          contains('provider = ImageProvider(R.drawable.ic_sun),'),
+        );
+      });
+
+      test('keeps fit, label and fill like any other picture', () {
+        const cover = HWImage(
+          HWImageData.nativeAsset('hero'),
+          fit: HWImageFit.cover,
+          semanticLabel: 'Hero',
+        );
+        expect(
+          const HWSizedBox.expand(child: cover).toKotlin(0, dataExpr: 'data'),
+          '''
+Image(
+    provider = ImageProvider(R.drawable.hero),
+    contentDescription = "Hero",
+    contentScale = ContentScale.Crop,
+    modifier = GlanceModifier.fillMaxSize(),
+)''',
+        );
+        expect(cover.toSwift(0, dataExpr: 'data'), '''
+if let uiImage = hwNativeImage("hero") {
+    Image(uiImage: uiImage)
+        .resizable()
+        .aspectRatio(contentMode: .fill)
+        .clipped()
+        .accessibilityLabel("Hero")
+}''');
+      });
+
+      test('is laid out in a row without a check around it', () {
+        const row = HWRow(
+          spacing: 4,
+          children: [
+            HWText(HWString.fixed('a')),
+            HWImage(HWImageData.nativeAsset('ic_sun'), width: 8),
+            HWImage(HWImageData.nativeAsset('ic_moon')),
+          ],
+        );
+        expect(
+          row.toKotlin(
+            0,
+            dataExpr: 'data',
+            context:
+                const HWEmitContext(androidMipmapNativeAssets: {'ic_moon'}),
+          ),
+          '''
+Row(verticalAlignment = Alignment.CenterVertically) {
+    Text(text = "a", style = TextStyle(color = GlanceTheme.colors.onSurface))
+    Box(modifier = GlanceModifier.padding(start = 4.0.dp)) {
+        Image(
+            provider = ImageProvider(R.drawable.ic_sun),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = GlanceModifier.width(8.0.dp),
+        )
+    }
+    Image(modifier = GlanceModifier.padding(start = 4.0.dp),
+        provider = ImageProvider(R.mipmap.ic_moon),
+        contentDescription = null,
+        contentScale = ContentScale.Fit,
+    )
+}''',
+        );
+      });
+
+      test('each platform renders its own side of an HWAdaptive', () {
+        const adaptive = HWAdaptive(
+          ios: HWImage(HWImageData.nativeAsset('SunIcon')),
+          android: HWImage(HWImageData.nativeAsset('ic_sun')),
+        );
+        expect(
+          adaptive.toSwift(0, dataExpr: 'data'),
+          contains('hwNativeImage("SunIcon")'),
+        );
+        expect(
+          adaptive.toKotlin(0, dataExpr: 'data'),
+          contains('ImageProvider(R.drawable.ic_sun)'),
+        );
+        expect(
+          adaptive.iosNativeHelpers,
+          contains(HWNativeHelper.hwNativeImage),
+        );
+      });
+    });
   });
 }

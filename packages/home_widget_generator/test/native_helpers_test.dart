@@ -285,6 +285,7 @@ void main() {
         HWNativeHelper.hwDecodeLocalized,
         HWNativeHelper.hwDecodeImage,
         HWNativeHelper.hwImageExists,
+        HWNativeHelper.hwNativeImage,
         HWNativeHelper.hwFontFromURL,
         HWNativeHelper.hwAssetFont,
         HWNativeHelper.hwBundledFont,
@@ -1032,6 +1033,33 @@ void main() {
 
     test('depends on nothing', () {
       expect(helper.dependencies, isEmpty);
+    });
+  });
+
+  group('hwNativeImage', () {
+    const helper = HWNativeHelper.hwNativeImage;
+
+    test('looks in the extension first, then in the containing app', () {
+      final swift = swiftOf(helper);
+      expect(swift, contains('func hwNativeImage(_ name: String) -> UIImage?'));
+      expect(
+        swift.indexOf('UIImage(named: name)'),
+        lessThan(swift.indexOf('UIImage(named: name, in: appBundle')),
+      );
+      expect(swift, contains('bundleURL.pathExtension == "appex"'));
+      expect(
+        swift,
+        contains(
+          'bundleURL.deletingLastPathComponent().deletingLastPathComponent()',
+        ),
+      );
+    });
+
+    test('is Swift only', () {
+      expect(helper.kotlin, isNull);
+      expect(helper.kotlinImports, isEmpty);
+      expect(helper.swiftImports, isEmpty);
+      expect(helper.toKotlin(0, dataExpr: 'data'), isEmpty);
     });
   });
 
