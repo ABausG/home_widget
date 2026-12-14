@@ -123,13 +123,6 @@ final class HWSystemTextScaler extends HWTextScaler {
 
   @override
   String toString() => 'HWTextScaler.system';
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) || other is HWSystemTextScaler;
-
-  @override
-  int get hashCode => (HWSystemTextScaler).hashCode;
 }
 
 /// The [HWTextScaler.noScaling] variant.
@@ -138,13 +131,6 @@ final class HWNoScalingTextScaler extends HWTextScaler {
 
   @override
   String toString() => 'HWTextScaler.noScaling';
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) || other is HWNoScalingTextScaler;
-
-  @override
-  int get hashCode => (HWNoScalingTextScaler).hashCode;
 }
 
 /// A class representing text styling options for `HWText`.

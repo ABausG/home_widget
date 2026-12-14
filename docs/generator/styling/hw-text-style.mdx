@@ -80,8 +80,9 @@ style built on top of it. See [Custom Fonts](/generator/custom-fonts) for what t
 custom-font text can and cannot do on each platform.
 
 Give a style that names a family a `fontSize` or a role: a custom family cannot fall through to the
-platform's default text size and lands on a fixed **16** instead. A role next to a family is baked
-in as a fixed size too, so on iOS it stops following the system's text-size setting.
+platform's default text size and starts from **16** instead. A role next to a family is resolved to
+that role's size at the default text size. Either way the text still follows the system's text-size
+setting unless the `HWText` passes `textScaler: HWTextScaler.noScaling`.
 
 ## Android font
 
