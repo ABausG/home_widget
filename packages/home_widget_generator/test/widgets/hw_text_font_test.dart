@@ -146,7 +146,7 @@ void main() {
         const HWText(HWString.fixed('Hello'), style: style)
             .toSwift(0, dataExpr: 'data'),
         'Text(verbatim: "Hello")\n'
-        '    .font(hwFont("Chewy", 400, false, 16))',
+        r'    .modifier(hwScaledFont(16) { hwFont("Chewy", 400, false, $0) })',
       );
     });
 
@@ -162,7 +162,10 @@ void main() {
         ),
       ).toSwift(0, dataExpr: 'data');
 
-      expect(swift, contains('.font(hwFont("Chewy", 700, true, 16))'));
+      expect(
+        swift,
+        contains(r'hwScaledFont(16) { hwFont("Chewy", 700, true, $0) }'),
+      );
       expect(swift, contains('.foregroundColor(Color.secondary)'));
       expect(swift, contains('.underline(true)'));
       expect(swift, isNot(contains('.italic()')));
@@ -175,7 +178,7 @@ void main() {
           HWString.fixed('Hello'),
           style: HWTextStyle(fontFamily: 'Chewy', package: 'my_fonts'),
         ).toSwift(0, dataExpr: 'data'),
-        contains('.font(hwFont("packages/my_fonts/Chewy", 400, false, 16))'),
+        contains('hwFont("packages/my_fonts/Chewy", 400, false, \$0)'),
       );
     });
 
@@ -672,7 +675,7 @@ void main() {
       expect(
         const HWText(HWString.fixed('Hi'), style: style)
             .toSwift(0, dataExpr: 'data'),
-        contains(r'hwFont("A \"$weird\" \\name", 400, false, 16)'),
+        contains(r'hwFont("A \"$weird\" \\name", 400, false, $0)'),
       );
     });
   });

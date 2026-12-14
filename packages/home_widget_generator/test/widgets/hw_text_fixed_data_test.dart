@@ -54,9 +54,9 @@ void main() {
           textAlign: HWTextAlign.center,
         );
 
-        expect(text.toSwift(1, dataExpr: 'entry.data'), '''
+        expect(text.toSwift(1, dataExpr: 'entry.data'), r'''
     Text(verbatim: "Hi")
-        .font(.system(size: 20.0, weight: .bold))
+        .modifier(hwScaledFont(20) { .system(size: $0, weight: .bold) })
         .multilineTextAlignment(.center)''');
         expect(
           text.toKotlin(1, dataExpr: 'data'),

@@ -87,6 +87,9 @@ func hwHelperSmokeDriver() {
   print(hwAppearance(environment, light: count, dark: 2, vibrant: 3) as Any)
   _ = hwAccentedRendering(Image(systemName: "star").resizable(), "fullColor")
     .aspectRatio(contentMode: .fit)
+
+  _ = Text("Scaled").italic().modifier(hwScaledFont(14) { .system(size: $0, weight: .bold) })
+  _ = Text("Scaled").modifier(hwScaledFont(20) { hwFont("Chewy", 400, false, $0) })
 }
 ''';
 

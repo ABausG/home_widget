@@ -366,6 +366,20 @@ class WidgetValueDecoder {
     );
   }
 
+  /// Decodes an [HWTextScaler], or [HWTextScaler.system] when [obj] is
+  /// absent.
+  static HWTextScaler decodeTextScaler(DartObject? obj) {
+    if (obj == null || obj.isNull) return HWTextScaler.system;
+    final typeName = obj.type?.element?.name;
+    switch (typeName) {
+      case 'HWSystemTextScaler':
+        return HWTextScaler.system;
+      case 'HWNoScalingTextScaler':
+        return HWTextScaler.noScaling;
+    }
+    throw GeneratorError('Unknown text scaler type: $typeName');
+  }
+
   /// Decodes an [HWAndroidFont], or null when [obj] is absent.
   static HWAndroidFont? decodeAndroidFont(DartObject? obj) {
     if (obj == null || obj.isNull) return null;

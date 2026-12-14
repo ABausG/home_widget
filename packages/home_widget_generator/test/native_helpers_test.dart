@@ -68,6 +68,10 @@ void main() {
                 startsWith('private final class '),
                 contains('\nfunc ${helper.name}('),
               ),
+              allOf(
+                startsWith('private struct '),
+                contains('\nfunc ${helper.name}('),
+              ),
             ),
             reason: '${helper.name} Swift body',
           );
@@ -200,7 +204,9 @@ void main() {
         'NumberFormat',
         'SharedPreferences',
         'SimpleDateFormat',
+        'TextView',
         'TimeZone',
+        'TypedValue',
       ];
       for (final helper in HWNativeHelper.values) {
         final kotlin = kotlinOf(helper);
@@ -289,6 +295,8 @@ void main() {
         HWNativeHelper.hwAssetFont,
         HWNativeHelper.hwBundledFont,
         HWNativeHelper.hwFont,
+        HWNativeHelper.hwScaledFont,
+        HWNativeHelper.hwFixedSp,
         HWNativeHelper.hwPayloadValue,
         HWNativeHelper.hwPayloadUrl,
         HWNativeHelper.hwLink,
@@ -1209,6 +1217,80 @@ void main() {
       );
       expect(helper.kotlin, isNull);
       expect(kotlinOf(helper), isEmpty);
+    });
+  });
+
+  group('hwScaledFont', () {
+    const helper = HWNativeHelper.hwScaledFont;
+
+    test('scales the size through ScaledMetric', () {
+      expect(swiftOf(helper), contains('@ScaledMetric private var size'));
+      expect(
+        swiftOf(helper),
+        contains('_size = ScaledMetric(wrappedValue: size)'),
+      );
+      expect(swiftOf(helper), contains('content.font(font(size))'));
+      expect(
+        swiftOf(helper),
+        contains(
+          'func hwScaledFont(_ size: CGFloat, _ font: @escaping (CGFloat) -> '
+          'Font) -> some ViewModifier',
+        ),
+      );
+    });
+
+    test('is Swift only and depends on nothing', () {
+      expect(helper.kotlin, isNull);
+      expect(kotlinOf(helper), isEmpty);
+      expect(helper.dependencies, isEmpty);
+    });
+  });
+
+  group('hwFixedSp', () {
+    const helper = HWNativeHelper.hwFixedSp;
+
+    test('converts back the way the system scales text', () {
+      expect(
+        kotlinOf(helper),
+        contains(
+          'private fun hwFixedSp(context: Context, sizeDp: Float?): Float',
+        ),
+      );
+      expect(
+        kotlinOf(helper),
+        contains(
+          'TypedValue.deriveDimension(TypedValue.COMPLEX_UNIT_SP, px, metrics)',
+        ),
+      );
+      expect(
+        kotlinOf(helper),
+        contains(
+          'Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE',
+        ),
+      );
+      expect(kotlinOf(helper), contains('px / scaledDensity'));
+      expect(kotlinOf(helper), contains('return spOf(dp * metrics.density)'));
+    });
+
+    test('reads a null size off the app theme', () {
+      expect(
+        kotlinOf(helper),
+        contains('val dp = sizeDp ?: spOf(TextView(context).textSize)'),
+      );
+    });
+
+    test('uses platform APIs only', () {
+      expect(kotlinOf(helper), isNot(contains('Compat')));
+      expect(
+        helper.kotlinImports,
+        everyElement(startsWith('import android.')),
+      );
+    });
+
+    test('is Kotlin only and depends on nothing', () {
+      expect(helper.swift, isNull);
+      expect(swiftOf(helper), isEmpty);
+      expect(helper.dependencies, isEmpty);
     });
   });
 }

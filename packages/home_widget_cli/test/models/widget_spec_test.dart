@@ -1735,6 +1735,14 @@ void main() {
               HWString.fixed('styled'),
               style: HWTextStyle(fontFamily: 'Chewy'),
             ),
+            HWText(
+              HWString.fixed('kept'),
+              textScaler: HWTextScaler.noScaling,
+            ),
+            HWText(
+              HWString.fixed('scaled'),
+              style: HWTextStyle(fontSize: 14),
+            ),
             HWIcon.glyph(0xE88A, font: HWIconFont(family: 'MaterialIcons')),
             HWLink(
               'zone',

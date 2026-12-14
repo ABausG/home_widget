@@ -122,7 +122,8 @@ about a family this style replaced.
 ## Platform mapping
 
 - iOS — emitted as SwiftUI [`.font`](https://developer.apple.com/documentation/swiftui/view/font(_:)), [`.foregroundColor`](https://developer.apple.com/documentation/swiftui/view/foregroundcolor(_:)) and decoration modifiers. A style naming a
-  `fontFamily` renders at a fixed point size instead of a Dynamic Type text style.
+  `fontSize` or a `fontFamily` renders at that point size, scaled with the system text size unless the
+  text sets [`textScaler`](/generator/widgets/hw-text#text-size) to `HWTextScaler.noScaling`.
 - Android — emitted as Glance [`TextStyle`](https://developer.android.com/reference/kotlin/androidx/glance/text/TextStyle) with `FontWeight`, `FontStyle`, and `TextDecoration`. A style naming a
   `fontFamily` is the exception: Android cannot put a bundled font onto widget text, so it is drawn
   as an image instead — see [Custom Fonts](/generator/custom-fonts), or opt out with

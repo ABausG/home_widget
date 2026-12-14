@@ -99,6 +99,54 @@ class HWAndroidFont {
   }
 }
 
+/// Whether text follows the text size the viewer set in the system settings.
+///
+/// Mirrors Flutter's `TextScaler`: [system] is what a `Text` does by default,
+/// [noScaling] is `TextScaler.noScaling`.
+sealed class HWTextScaler {
+  const HWTextScaler._();
+
+  /// Text follows the system text size, on both platforms.
+  ///
+  /// The default.
+  static const HWTextScaler system = HWSystemTextScaler._();
+
+  /// Text keeps the size it has at the system's default text size, on both
+  /// platforms, which keeps a label in a fixed-size widget from growing out of
+  /// its room.
+  static const HWTextScaler noScaling = HWNoScalingTextScaler._();
+}
+
+/// The [HWTextScaler.system] variant.
+final class HWSystemTextScaler extends HWTextScaler {
+  const HWSystemTextScaler._() : super._();
+
+  @override
+  String toString() => 'HWTextScaler.system';
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) || other is HWSystemTextScaler;
+
+  @override
+  int get hashCode => (HWSystemTextScaler).hashCode;
+}
+
+/// The [HWTextScaler.noScaling] variant.
+final class HWNoScalingTextScaler extends HWTextScaler {
+  const HWNoScalingTextScaler._() : super._();
+
+  @override
+  String toString() => 'HWTextScaler.noScaling';
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) || other is HWNoScalingTextScaler;
+
+  @override
+  int get hashCode => (HWNoScalingTextScaler).hashCode;
+}
+
 /// A class representing text styling options for `HWText`.
 class HWTextStyle implements HWGeneratable {
   final double? fontSize;
@@ -241,6 +289,19 @@ class HWTextStyle implements HWGeneratable {
   /// The color text in this style renders in, or null for the platform default.
   HWDataType<int>? get effectiveColor => _resolve().color;
 
+  /// The native helpers text in this style renders through under
+  /// [textScaler].
+  ///
+  /// iOS scales a font of a size of its own through [HWNativeHelper.hwScaledFont],
+  /// Android keeps a size through [HWNativeHelper.hwFixedSp].
+  Set<HWNativeHelper> scalingHelpers(HWTextScaler textScaler) =>
+      switch (textScaler) {
+        HWSystemTextScaler() => {
+            if (_swiftFixedFont != null) HWNativeHelper.hwScaledFont,
+          },
+        HWNoScalingTextScaler() => {HWNativeHelper.hwFixedSp},
+      };
+
   /// How Android renders text in this style, as [HWAndroidFont] resolves it.
   ///
   /// Glance cannot name a custom font family, so a style naming one renders by
@@ -248,11 +309,18 @@ class HWTextStyle implements HWGeneratable {
   /// no family, and one whose [androidFont] asks for the platform font or a
   /// system family — renders as a Glance `Text`. Both are built out of the
   /// style resolved here, so a text property is added in one place.
-  HWKotlinTextRenderer kotlinRenderer({HWTextAlign? textAlign}) {
+  HWKotlinTextRenderer kotlinRenderer({
+    HWTextAlign? textAlign,
+    HWTextScaler textScaler = HWTextScaler.system,
+  }) {
     final androidFont = _effectiveAndroidFont;
     final variant = fontVariant;
     if (!androidFont.isCustom || variant == null) {
-      return _glanceRenderer(textAlign, fontFamily: androidFont.family);
+      return _glanceRenderer(
+        textAlign,
+        fontFamily: androidFont.family,
+        textScaler: textScaler,
+      );
     }
 
     final resolved = _resolve();
@@ -264,6 +332,7 @@ class HWTextStyle implements HWGeneratable {
       underline: resolved.underline == true,
       lineThrough: resolved.lineThrough == true,
       textAlign: textAlign,
+      textScaler: textScaler,
     );
   }
 
@@ -274,6 +343,7 @@ class HWTextStyle implements HWGeneratable {
   HWGlanceTextRenderer _glanceRenderer(
     HWTextAlign? textAlign, {
     String? fontFamily,
+    HWTextScaler textScaler = HWTextScaler.system,
   }) {
     final resolved = _resolve();
     final role = _getEffectiveRole();
@@ -286,6 +356,7 @@ class HWTextStyle implements HWGeneratable {
       lineThrough: resolved.lineThrough == true,
       textAlign: textAlign,
       fontFamily: fontFamily,
+      textScaler: textScaler,
     );
   }
 
@@ -308,28 +379,29 @@ class HWTextStyle implements HWGeneratable {
     };
   }
 
+  /// The modifiers styling a SwiftUI `Text` in this style, as text following
+  /// the system text size renders.
   @override
-  String toSwift(int indent, {required String dataExpr}) {
+  String toSwift(int indent, {required String dataExpr}) =>
+      swiftModifiers(dataExpr: dataExpr);
+
+  /// The modifiers styling a SwiftUI `Text` in this style under [textScaler].
+  ///
+  /// Every modifier only a `Text` has comes first, while it still is one: the
+  /// ones [textScaler] adds wrap it into a plain view.
+  String swiftModifiers({
+    required String dataExpr,
+    HWTextScaler textScaler = HWTextScaler.system,
+  }) {
     final resolved = _resolve();
     final effectiveRole = _getEffectiveRole();
     final parts = <String>[];
-
     final variant = fontVariant;
-    if (variant != null) {
-      // The weight and slant picked the file, so applying them again on top of
-      // it would double up on what the font already is.
-      final size = effectiveFontSizeOrDefault;
-      final family = escapeSwiftStringLiteral(variant.flutterFamilyKey);
-      parts.add(
-        '.font(${HWNativeHelper.hwFont.name}("$family", '
-        '${variant.weight}, ${variant.italic}, ${hwSizeLiteral(size)}))',
-      );
-    } else if (resolved.fontSize != null && resolved.fontWeight != null) {
-      parts.add(
-        '.font(.system(size: ${resolved.fontSize}, weight: ${_swiftFontWeight(resolved.fontWeight!)}))',
-      );
-    } else if (resolved.fontSize != null) {
-      parts.add('.font(.system(size: ${resolved.fontSize}))');
+    final fixed = _swiftFixedFont;
+    final scaling = _swiftScaling(textScaler, fixed);
+
+    if (fixed != null) {
+      if (scaling.font case final font?) parts.add(font);
     } else if (effectiveRole != null) {
       parts.add('.font(.${_swiftRole(effectiveRole)})');
       if (resolved.fontWeight != null) {
@@ -355,8 +427,62 @@ class HWTextStyle implements HWGeneratable {
       parts.add('.strikethrough(true)');
     }
 
+    if (scaling.sizing case final sizing?) parts.add(sizing);
+
     return parts.join('');
   }
+
+  /// The SwiftUI font this style names at a size of its own, an explicit
+  /// [fontSize] or a custom [fontFamily], or null for a role or the default
+  /// font, which follow Dynamic Type by themselves.
+  _HWSwiftFixedFont? get _swiftFixedFont {
+    final variant = fontVariant;
+    if (variant != null) {
+      // The weight and slant picked the file, so applying them again on top of
+      // it would double up on what the font already is.
+      final size = effectiveFontSizeOrDefault;
+      final family = escapeSwiftStringLiteral(variant.flutterFamilyKey);
+      return (
+        size: size,
+        literal: hwSizeLiteral(size),
+        font: (size) => '${HWNativeHelper.hwFont.name}("$family", '
+            '${variant.weight}, ${variant.italic}, $size)',
+      );
+    }
+    final resolved = _resolve();
+    final size = resolved.fontSize;
+    if (size == null) return null;
+    final weight = resolved.fontWeight;
+    return (
+      size: size,
+      literal: '$size',
+      font: (size) => weight == null
+          ? '.system(size: $size)'
+          : '.system(size: $size, weight: ${_swiftFontWeight(weight)})',
+    );
+  }
+
+  /// How text with [fixed] as its font renders under [scaler]: the `.font`
+  /// modifier it starts with, and the modifier sizing it after every modifier
+  /// only a `Text` has, which turns it into a plain view.
+  static ({String? font, String? sizing}) _swiftScaling(
+    HWTextScaler scaler,
+    _HWSwiftFixedFont? fixed,
+  ) =>
+      switch (scaler) {
+        HWSystemTextScaler() => (
+            font: null,
+            sizing: fixed == null
+                ? null
+                : '.modifier(${HWNativeHelper.hwScaledFont.name}'
+                    '(${hwSizeLiteral(fixed.size)}) '
+                    '{ ${fixed.font(r'$0')} })',
+          ),
+        HWNoScalingTextScaler() => (
+            font: fixed == null ? null : '.font(${fixed.font(fixed.literal)})',
+            sizing: fixed == null ? hwSwiftDefaultTextSize : null,
+          ),
+      };
 
   /// The Glance `TextStyle(...)` for this style.
   ///
@@ -458,6 +584,9 @@ class HWGlanceTextRenderer extends HWKotlinTextRenderer {
   /// back to the device's default sans-serif rather than failing.
   final String? fontFamily;
 
+  /// Whether the text follows the system text size.
+  final HWTextScaler textScaler;
+
   const HWGlanceTextRenderer({
     this.color,
     this.fontSize,
@@ -467,14 +596,23 @@ class HWGlanceTextRenderer extends HWKotlinTextRenderer {
     this.lineThrough = false,
     this.textAlign,
     this.fontFamily,
+    this.textScaler = HWTextScaler.system,
   });
+
+  /// The Kotlin reading the size the `TextStyle` names, or null to leave it
+  /// to the app theme.
+  String? get _fontSizeExpression => switch (textScaler) {
+        HWSystemTextScaler() =>
+          fontSize == null ? null : '${hwSizeLiteral(fontSize!)}.sp',
+        HWNoScalingTextScaler() => '${_kotlinFixedSp(fontSize)}.sp',
+      };
 
   @override
   Set<String> get kotlinImports => {
         'import androidx.glance.text.Text',
         'import androidx.glance.text.TextStyle',
         ..._kotlinTintImports(color),
-        if (fontSize != null) 'import androidx.compose.ui.unit.sp',
+        if (_fontSizeExpression != null) 'import androidx.compose.ui.unit.sp',
         if (fontWeight != null) 'import androidx.glance.text.FontWeight',
         if (italic) 'import androidx.glance.text.FontStyle',
         if (underline || lineThrough)
@@ -487,7 +625,7 @@ class HWGlanceTextRenderer extends HWKotlinTextRenderer {
   String styleExpression(int indent, {required String dataExpr}) {
     final args = <String>[
       'color = ${_kotlinTint(color, dataExpr)}',
-      if (fontSize case final size?) 'fontSize = ${hwSizeLiteral(size)}.sp',
+      if (_fontSizeExpression case final size?) 'fontSize = $size',
       if (fontWeight case final weight?)
         'fontWeight = ${_kotlinFontWeight(weight)}',
       if (italic) 'fontStyle = FontStyle.Italic',
@@ -539,8 +677,7 @@ class HWGlanceTextRenderer extends HWKotlinTextRenderer {
   @override
   HWKotlinBaselineText get kotlinBaselineText => HWKotlinBaselineText(
         ascent: (dataExpr) {
-          final size =
-              fontSize == null ? 'null' : '${hwSizeLiteral(fontSize!)}f';
+          final size = _kotlinSpFloat(textScaler, fontSize);
           final weight = _kotlinGlanceFontWeight(fontWeight).value;
           return 'HomeWidgetFonts.textAscentPx(context, '
               '$_typefaceExpression, $size, '
@@ -577,6 +714,9 @@ class HWBitmapTextRenderer extends HWKotlinTextRenderer {
   final bool lineThrough;
   final HWTextAlign? textAlign;
 
+  /// Whether the glyphs follow the system text size.
+  final HWTextScaler textScaler;
+
   const HWBitmapTextRenderer({
     required this.variant,
     required this.fontSize,
@@ -585,7 +725,11 @@ class HWBitmapTextRenderer extends HWKotlinTextRenderer {
     this.underline = false,
     this.lineThrough = false,
     this.textAlign,
+    this.textScaler = HWTextScaler.system,
   });
+
+  /// The Kotlin reading the size the glyphs are drawn at, in sp.
+  String get _fontSizeSp => _kotlinSpFloat(textScaler, fontSize);
 
   @override
   Set<String> get kotlinImports => {
@@ -619,7 +763,7 @@ class HWBitmapTextRenderer extends HWKotlinTextRenderer {
   HWKotlinBaselineText get kotlinBaselineText => HWKotlinBaselineText(
         ascent: (dataExpr) =>
             'HomeWidgetFonts.textAscentPx(context, $_typefaceExpression, '
-            '${hwSizeLiteral(fontSize)}f)',
+            '$_fontSizeSp)',
         isBitmap: true,
         readsItem: false,
       );
@@ -646,6 +790,10 @@ class HWBitmapTextRenderer extends HWKotlinTextRenderer {
       'underline=$underline',
       'lineThrough=$lineThrough',
       if (itemList != null) 'itemList=$itemList',
+      ...switch (textScaler) {
+        HWSystemTextScaler() => const <String>[],
+        HWNoScalingTextScaler() => const ['noScaling'],
+      },
     ];
     return fnv1a32(parts.join(_boundsKeySeparator))
         .toRadixString(16)
@@ -677,7 +825,7 @@ class HWBitmapTextRenderer extends HWKotlinTextRenderer {
     buffer.writeln('$pad            context,');
     buffer.writeln('$pad            $typeface,');
     buffer.writeln('$pad            $text,');
-    buffer.writeln('$pad            fontSizeSp = ${hwSizeLiteral(fontSize)}f,');
+    buffer.writeln('$pad            fontSizeSp = $_fontSizeSp,');
     if (underline) {
       buffer.writeln('$pad            underline = true,');
     }
@@ -720,6 +868,20 @@ String _kotlinTint(HWDataType<int>? color, String dataExpr) => hwKotlinColor(
       dataExpr: dataExpr,
       fallback: HWColorSlotDefault.content,
     );
+
+/// The Kotlin reading the sp value that renders as [size] would at the
+/// system's default text size, the app theme's own size for a null one.
+String _kotlinFixedSp(double? size) {
+  final dp = size == null ? 'null' : '${hwSizeLiteral(size)}f';
+  return '${HWNativeHelper.hwFixedSp.name}(context, $dp)';
+}
+
+/// The Kotlin `Float?` text of [size] is drawn and measured at under
+/// [scaler], in sp, `null` for the app theme's own size.
+String _kotlinSpFloat(HWTextScaler scaler, double? size) => switch (scaler) {
+      HWSystemTextScaler() => size == null ? 'null' : '${hwSizeLiteral(size)}f',
+      HWNoScalingTextScaler() => _kotlinFixedSp(size),
+    };
 
 /// The imports [_kotlinTint] needs for [color].
 Set<String> _kotlinTintImports(HWDataType<int>? color) => color == null
@@ -837,6 +999,21 @@ class HWRoleTextStyle extends HWTextStyle {
 /// file needs a number, so text in a custom family lands on the body role's
 /// size instead of on nothing.
 const double hwDefaultFontSize = 16.0;
+
+/// The SwiftUI modifier keeping text at the size it has at the system's
+/// default text size, `.large`.
+///
+/// Set through the size category rather than `dynamicTypeSize`, which needs
+/// iOS 15: a generated extension may target iOS 14.
+const String hwSwiftDefaultTextSize = r'.environment(\.sizeCategory, .large)';
+
+/// A SwiftUI font of a size of its own: the [size] it renders at, that size as
+/// the style spells it, and the font at any size expression.
+typedef _HWSwiftFixedFont = ({
+  double size,
+  String literal,
+  String Function(String size) font,
+});
 
 String _swiftFontWeight(HWFontWeight weight) {
   switch (weight) {
