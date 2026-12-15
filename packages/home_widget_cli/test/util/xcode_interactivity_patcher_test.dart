@@ -188,6 +188,20 @@ void main() {
     };
   }
 
+  Map<String, String?> compilationConditions() {
+    final pbxproj = project();
+    return {
+      for (final config
+          in pbxproj.buildConfigurationsOf(pbxproj.object(_targetId)!))
+        config.string('name')!: switch (config.fields
+            .dict('buildSettings')
+            ?.entry('SWIFT_ACTIVE_COMPILATION_CONDITIONS')) {
+          final entry? => buildSettingValue(entry),
+          null => null,
+        },
+    };
+  }
+
   void expectIntentWiredExplicitly() {
     final pbxproj = project();
     final fileRef = pbxproj.object(_intentFileRefId)!;
@@ -980,6 +994,129 @@ void main() {
       expect(linkage, WidgetPluginLinkage.none);
       expectNothingOf([_packageProductId, _packageBuildFileId]);
       expectIntentWiredExplicitly();
+    });
+  });
+
+  group('the extension compilation condition', () {
+    const condition = 'HW_WIDGET_EXTENSION';
+    late String scaffolded;
+
+    setUp(() async {
+      scaffolded =
+          await scaffold(_withRunnerPackage(flavoredPbxproj(const [_dev])));
+    });
+
+    void setDebugConditions(String value) {
+      final pbxproj = project();
+      final debug = pbxproj
+          .buildConfigurationsOf(pbxproj.object(_targetId)!)
+          .firstWhere((config) => config.string('name') == 'Debug');
+      pbxprojFile.writeAsStringSync(
+        (PbxprojEditor(read())
+              ..setBuildSetting(
+                debug.id,
+                'SWIFT_ACTIVE_COMPILATION_CONDITIONS',
+                value,
+              ))
+            .text,
+      );
+    }
+
+    test('is set on every configuration next to the flavor condition',
+        () async {
+      expect(compilationConditions(), {
+        'Debug': null,
+        'Release': null,
+        'Profile': null,
+        'Debug-dev': r'$(inherited) HW_FLAVOR_DEV',
+        'Release-dev': r'$(inherited) HW_FLAVOR_DEV',
+        'Profile-dev': r'$(inherited) HW_FLAVOR_DEV',
+      });
+
+      await sync();
+
+      expect(compilationConditions(), {
+        'Debug': '\$(inherited) $condition',
+        'Release': '\$(inherited) $condition',
+        'Profile': '\$(inherited) $condition',
+        'Debug-dev': '\$(inherited) HW_FLAVOR_DEV $condition',
+        'Release-dev': '\$(inherited) HW_FLAVOR_DEV $condition',
+        'Profile-dev': '\$(inherited) HW_FLAVOR_DEV $condition',
+      });
+      expect(
+        read(),
+        contains(
+          'SWIFT_ACTIVE_COMPILATION_CONDITIONS = "\$(inherited) $condition";',
+        ),
+      );
+    });
+
+    test("keeps the developer's conditions", () async {
+      setDebugConditions(r'DEBUG $(inherited)');
+      final before = read();
+
+      await sync();
+
+      expect(
+        compilationConditions()['Debug'],
+        'DEBUG \$(inherited) $condition',
+      );
+
+      await sync(interactive: false);
+
+      expect(compilationConditions()['Debug'], r'DEBUG $(inherited)');
+      expect(_lineDifference(read(), before), _emptiedProductList);
+    });
+
+    test('survives a second run of both patchers', () async {
+      setDebugConditions(r'DEBUG $(inherited)');
+      await sync();
+      final first = read();
+
+      await ensureWidgetExtensionTargetInXcodeProject(
+        pbxprojFile: pbxprojFile,
+        widgetClassName: _widget,
+      );
+      await sync();
+
+      expect(read(), first);
+      expect(
+        compilationConditions()['Debug'],
+        'DEBUG \$(inherited) $condition',
+      );
+      expect(
+        compilationConditions()['Release-dev'],
+        '\$(inherited) HW_FLAVOR_DEV $condition',
+      );
+    });
+
+    test('is removed when the last button goes', () async {
+      await sync();
+
+      await sync(interactive: false);
+
+      expect(read(), isNot(contains(condition)));
+      expect(_lineDifference(read(), scaffolded), _emptiedProductList);
+    });
+
+    test('is set for a project with synchronized groups', () async {
+      final synchronized = await scaffold(
+        _withSynchronizedGroups(
+          _withRunnerPackage(flavoredPbxproj(const [_dev])),
+        ),
+      );
+
+      await sync();
+
+      expect(compilationConditions()['Release'], '\$(inherited) $condition');
+      expect(
+        compilationConditions()['Profile-dev'],
+        '\$(inherited) HW_FLAVOR_DEV $condition',
+      );
+
+      await sync(interactive: false);
+
+      expect(_lineDifference(read(), synchronized), _emptiedProductList);
     });
   });
 

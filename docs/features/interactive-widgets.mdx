@@ -114,12 +114,13 @@ Once the dependency is present in your widget target, continue with the shared s
       Text(entry.title).bold().font( /*@START_MENU_TOKEN@*/.title /*@END_MENU_TOKEN@*/)
     }.buttonStyle(.plain)
    ```
-4. With the current setup the Widget is now Interactive as long as the App is still in the background. If you want to have the Widget be able to wake the App up you need to add the following to your `AppIntent` file
+4. With the current setup the Widget is now Interactive as long as the App is still in the background. If you want to have the Widget be able to wake the App up you need to add the following to a file that only your App target compiles, for example `AppDelegate.swift` (add `import AppIntents` there if it is missing)
    ```swift
-   @available(iOS 16, *)
-   @available(iOSApplicationExtension, unavailable)
+   @available(iOS 17, *)
    extension BackgroundIntent: ForegroundContinuableIntent {}
    ```
+   Keep it out of the `AppIntent` file you share with the Widget Extension: Xcode 27 no longer compiles this conformance in a file that is also part of an App Extension target, even when it is marked `@available(iOSApplicationExtension, unavailable)`.
+
    This code tells the system to always perform the Intent in the App and not in a process attached to the Widget. Note however that this will start your Flutter App using the normal main entrypoint meaning your full app might be run in the background. To counter this you should add checks in the very first Widget you build inside `runApp` to only perform necessary calls/setups while the App is launched in the background. The plugin starts its background engine from the callback that was registered earlier, so the callback also runs when the App does not register it again during that launch
 
 

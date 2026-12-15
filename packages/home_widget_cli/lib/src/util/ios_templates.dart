@@ -393,6 +393,12 @@ func $function<Content: View>(_ url: URL?, @ViewBuilder content: () -> Content) 
 /// which the `ForegroundContinuableIntent` conformance asks for, where the
 /// plugin runs the Dart function registered under the key the intent carries.
 ///
+/// The conformance is unavailable to app extensions, so it sits behind
+/// `#if !HW_WIDGET_EXTENSION`, the condition the extension target is built
+/// with: Xcode 27 fails the extension build on it despite the
+/// `iOSApplicationExtension` attribute, which still covers a target wired by
+/// hand without the condition.
+///
 /// [intentName]: The name of the intent, e.g. `CounterHomeWidgetIntent`.
 /// [widgetName]: The name of the widget, for the title of the intent.
 /// [header]: Optional header comment. Defaults to "GENERATED CODE...".
@@ -439,9 +445,11 @@ struct $intentName: AppIntent {
   }
 }
 
+#if !$widgetExtensionCompilationCondition
 @available(iOS 17, *)
 @available(iOSApplicationExtension, unavailable)
 extension $intentName: ForegroundContinuableIntent {}
+#endif
 ''';
 }
 
