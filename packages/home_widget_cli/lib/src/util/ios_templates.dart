@@ -395,9 +395,7 @@ func $function<Content: View>(_ url: URL?, @ViewBuilder content: () -> Content) 
 ///
 /// The conformance is unavailable to app extensions, so it sits behind
 /// `#if !HW_WIDGET_EXTENSION`, the condition the extension target is built
-/// with: Xcode 27 fails the extension build on it despite the
-/// `iOSApplicationExtension` attribute, which still covers a target wired by
-/// hand without the condition.
+/// with.
 ///
 /// [intentName]: The name of the intent, e.g. `CounterHomeWidgetIntent`.
 /// [widgetName]: The name of the widget, for the title of the intent.
