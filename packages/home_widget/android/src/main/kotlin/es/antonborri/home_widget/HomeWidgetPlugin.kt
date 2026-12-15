@@ -83,7 +83,7 @@ class HomeWidgetPlugin :
               else ->
                   result.error(
                       "-10",
-                      "Invalid Type ${data!!::class.java.simpleName}. Supported types are Boolean, Float, String, Double, Long",
+                      "Invalid Type ${data::class.java.simpleName}. Supported types are Boolean, Float, String, Double, Long",
                       IllegalArgumentException(),
                   )
             }
