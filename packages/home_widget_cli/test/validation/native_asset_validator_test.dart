@@ -166,6 +166,36 @@ void main() {
   group('validateNativeAssets on iOS', () {
     WidgetSpec iosOnly(HWWidget tree) => spec(tree, android: null);
 
+    group('with a size slot iOS never renders', () {
+      const smallOnly = HomeWidgetIOSConfiguration(
+        groupId: 'group.t',
+        supportedFamilies: [HWWidgetFamily.systemSmall],
+      );
+
+      test('does not look up the image of that slot', () {
+        writeProjectFile('android/app/src/main/res/drawable/ic_sun.png');
+        makeDir('ios');
+        const tree = HWSizeAdaptive(
+          small: HWText(HWString.fixed('sun')),
+          medium: _sun,
+        );
+        expect(() => validate(spec(tree, iOS: smallOnly)), returnsNormally);
+      });
+
+      test('still looks up the image of the slot it renders', () {
+        writeProjectFile('android/app/src/main/res/drawable/ic_sun.png');
+        makeDir('ios');
+        const tree = HWSizeAdaptive(
+          small: _sun,
+          medium: HWText(HWString.fixed('sun')),
+        );
+        expect(
+          () => validate(spec(tree, iOS: smallOnly)),
+          throwsMessage(contains('"ic_sun" was not found for iOS')),
+        );
+      });
+    });
+
     test('finds an image set of the Runner catalog', () {
       writeProjectFile(
         'ios/Runner/Assets.xcassets/ic_sun.imageset/Contents.json',

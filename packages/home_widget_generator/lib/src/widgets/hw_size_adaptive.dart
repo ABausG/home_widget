@@ -420,6 +420,19 @@ class HWSizeAdaptive extends HWWidget {
     return slots.isEmpty ? [providedSlots.first] : slots;
   }
 
+  @override
+  List<HWWidget> _androidChildWidgetsIn(HWEmitContext context) =>
+      _kotlinChoices(context);
+
+  /// The slots [toSwift] writes for the families [context] reaches.
+  @override
+  List<HWWidget> _iosChildWidgetsIn(HWEmitContext context) {
+    final resolved = _resolveAll(context.reachableFamilies ?? providedFamilies);
+    return resolved.isEmpty
+        ? [providedSlots.first]
+        : resolved.values.toSet().toList();
+  }
+
   /// What the `when` over `LocalSize.current` needs, when there is one to
   /// write, which is what [_branchesOnAndroid] answers for the grid as well as
   /// for the family sizes.

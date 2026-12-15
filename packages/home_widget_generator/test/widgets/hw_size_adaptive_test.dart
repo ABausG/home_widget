@@ -1399,5 +1399,43 @@ when (LocalSize.current) {
         );
       });
     });
+
+    group('descendants of an emit context', () {
+      const small = HWText(HWString.fixed('small'));
+      const medium = HWText(HWString.fixed('medium'));
+      const adaptive = HWSizeAdaptive(small: small, medium: medium);
+      const tree = HWColumn(children: [adaptive]);
+      const onlySmall = HWEmitContext(
+        reachableFamilies: {HWWidgetFamily.systemSmall},
+      );
+
+      test('leave out the slots no reachable family renders', () {
+        expect(tree.iosDescendantsIn(onlySmall), [tree, adaptive, small]);
+        expect(tree.androidDescendantsIn(onlySmall), [tree, adaptive, small]);
+      });
+
+      test('keep every slot a reachable family renders', () {
+        const both = HWEmitContext(
+          reachableFamilies: {
+            HWWidgetFamily.systemSmall,
+            HWWidgetFamily.systemMedium,
+          },
+        );
+        expect(
+          tree.iosDescendantsIn(both),
+          [tree, adaptive, small, medium],
+        );
+        expect(
+          tree.androidDescendantsIn(both),
+          [tree, adaptive, small, medium],
+        );
+      });
+
+      test('fall back to the first slot when no family is reachable', () {
+        const none = HWEmitContext(reachableFamilies: {});
+        expect(tree.iosDescendantsIn(none), [tree, adaptive, small]);
+        expect(tree.androidDescendantsIn(none), [tree, adaptive, small]);
+      });
+    });
   });
 }

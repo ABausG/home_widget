@@ -1785,14 +1785,19 @@ class WidgetSpec {
       imageDataFields.where((f) => f.isAsset).toList();
 
   /// The names of the native asset images Android renders, in first-seen
-  /// order: an [HWImage] in the iOS branch of an [HWAdaptive] does not count.
-  Set<String> get androidNativeAssetNames =>
-      _nativeAssetNames(effectiveWidgetTree.androidDescendants);
+  /// order: an [HWImage] in the iOS branch of an [HWAdaptive], or in an
+  /// [HWSizeAdaptive] slot no Android size reaches, does not count.
+  Set<String> get androidNativeAssetNames => _nativeAssetNames(
+        effectiveWidgetTree.androidDescendantsIn(androidEmitContext),
+      );
 
   /// The names of the native asset images iOS renders, as
   /// [androidNativeAssetNames] for the widgets iOS renders.
-  Set<String> get iosNativeAssetNames =>
-      _nativeAssetNames(effectiveWidgetTree.iosDescendants);
+  Set<String> get iosNativeAssetNames => _nativeAssetNames(
+        effectiveWidgetTree.iosDescendantsIn(
+          HWEmitContext(reachableFamilies: iosReachableFamilies),
+        ),
+      );
 
   static Set<String> _nativeAssetNames(Iterable<HWWidget> widgets) => {
         for (final widget in widgets)

@@ -580,6 +580,31 @@ sealed class HWWidget implements HWGeneratable {
     }
   }
 
+  /// Every widget the Glance code written for [context] contains, [this]
+  /// first: [androidDescendants] without the slots of an [HWSizeAdaptive] no
+  /// size [context] reaches renders.
+  Iterable<HWWidget> androidDescendantsIn(HWEmitContext context) sync* {
+    yield this;
+    for (final child in _androidChildWidgetsIn(context)) {
+      yield* child.androidDescendantsIn(context);
+    }
+  }
+
+  /// Every widget the SwiftUI code written for [context] contains, [this]
+  /// first: [iosDescendants] without the slots of an [HWSizeAdaptive] no
+  /// family [context] reaches renders.
+  Iterable<HWWidget> iosDescendantsIn(HWEmitContext context) sync* {
+    yield this;
+    for (final child in _iosChildWidgetsIn(context)) {
+      yield* child.iosDescendantsIn(context);
+    }
+  }
+
+  List<HWWidget> _androidChildWidgetsIn(HWEmitContext context) =>
+      androidChildWidgets;
+
+  List<HWWidget> _iosChildWidgetsIn(HWEmitContext context) => iosChildWidgets;
+
   /// The native functions displaying this one widget, before their own
   /// dependencies are resolved.
   ///
