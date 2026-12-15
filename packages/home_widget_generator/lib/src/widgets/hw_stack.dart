@@ -70,7 +70,7 @@ class HWStack extends HWMultiChildWidget {
       return _kotlinFillingRoom(enclosingLinearAxis);
     }
 
-    final rooms = children.map(_kotlinLandingRoom);
+    final rooms = children.map(_kotlinLandingRoom).toList();
     return _kotlinFillingRoom(
       enclosingLinearAxis,
       fillsWidth: rooms.any((room) => room.fillsWidth),
