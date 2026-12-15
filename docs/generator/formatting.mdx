@@ -57,9 +57,9 @@ formatted at all.
 
 `const HWText.number(HWDataType<num> data, {HWNumberFormat format = const HWNumberFormat.decimal(), HWTextStyle? style, HWTextAlign? textAlign})`
 
-Formats a data-bound number. `data` is an [`HWInt`](/generator/data) or
-`HWDouble`, optionally wrapped in an
-[`HWTimedData`](/generator/timed-data), an [`HWJson`](/generator/data#nested-json)
+Formats a data-bound number. `data` is an [`HWInt`](/generator/data),
+`HWDouble`, or [`HWIntOption`](/generator/configuration#whole-numbers), optionally wrapped in an
+[`HWTimedData`](/generator/timed-data), an [`HWJson`](/generator/data#nested-json), an [`HWEntityData`](/generator/configuration#reading-entity-fields),
 or, inside a [list item](/generator/lists), an `HWItemData`; anything else is a
 generation error.
 
@@ -125,8 +125,7 @@ Notes on the individual variants:
   generation time (`HWCurrency.code('EUR')`, three upper-case ASCII letters as
   ISO 4217 spells them — anything else is a generation error) or one your app
   pushes per record (`HWCurrency.data(HWString('currency'))`, optionally wrapped
-  in `HWTimedData`, `HWJson` or `HWItemData`, the same as any other data type on
-  this page).
+  in `HWTimedData`, `HWJson`, `HWEntityData`, or `HWItemData`, or a configuration `HWStringOption` / [`HWChoiceOption`](/generator/configuration#choice-values) whose `value` or `id` is an ISO 4217 code).
   Case does not matter at render time: a runtime `eur` is upper-cased before it
   is looked up. A code that is empty or malformed falls back to plain decimal
   formatting rather than failing; a well-formed code no currency actually uses,
@@ -435,8 +434,7 @@ HWText.dateTime(HWDateTime('startsAt'), timeZone: HWTimeZone.data(HWString('even
 
 Here each event carries its own `eventTimeZone` field alongside `startsAt`, so
 a calendar widget can show every entry in the zone it actually happens in.
-`data` must be an `HWString`, optionally wrapped in `HWTimedData`, `HWJson` or
-`HWItemData` — the same wrapping rules as every other data type on this page.
+`data` must be an `HWString` (optionally wrapped in `HWTimedData`, `HWJson`, `HWEntityData`, or `HWItemData`), an `HWStringOption`, or an [`HWChoiceOption`](/generator/configuration#choice-values) (using each choice's `value`, e.g. `value: 'Europe/Berlin'`).
 
 On both platforms, an empty string or an id the platform doesn't recognize
 falls back to the device's own zone — the same result as `HWTimeZone.local`.

@@ -1,7 +1,13 @@
 part of 'package:home_widget_cli/src/validation/widget_data_validator.dart';
 
 /// Swift keywords (+ common declaration modifiers) that collide with identifiers.
+///
+/// The capitalized ones only collide spelled exactly so.
 const Set<String> _swiftKeywords = {
+  'Any',
+  'Protocol',
+  'Self',
+  'Type',
   'associatedtype',
   'break',
   'case',

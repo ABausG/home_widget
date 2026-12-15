@@ -17,6 +17,14 @@ String spellFixedValue(HWDataType<dynamic> value) => switch (value) {
       HWTimedData() ||
       HWItemData() ||
       HWPayload() ||
-      HWAppearanceData() =>
+      HWAppearanceData() ||
+      HWChoiceData() ||
+      HWEntityData() =>
         '${value.runtimeType}',
+      HWStringOption(:final spelling) ||
+      HWBoolOption(:final spelling) ||
+      HWIntOption(:final spelling) ||
+      HWChoiceOption(:final spelling) ||
+      HWEntityOption(:final spelling) =>
+        spelling,
     };

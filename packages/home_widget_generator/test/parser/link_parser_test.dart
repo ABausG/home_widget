@@ -155,7 +155,9 @@ void main() {
     test('rejects an HWPayload inside another wrapper', () {
       expect(
         () => payloadOf('wrappedPayload'),
-        throwsGeneratorError(contains('put HWItemData, HWTimedData or HWJson')),
+        throwsGeneratorError(
+          contains('put HWItemData, HWTimedData, HWJson or HWEntityData'),
+        ),
       );
       expect(
         () => payloadOf('unknown'),

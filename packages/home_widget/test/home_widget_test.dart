@@ -460,6 +460,64 @@ void main() {
     expect(arguments['name'], 'name');
     expect(arguments['android'], 'androidName');
     expect(arguments['qualifiedAndroidName'], 'com.example.androidName');
+    expect(arguments, isNot(contains('pinnedDataKeyPrefix')));
+    expect(arguments, isNot(contains('pinnedData')));
+  });
+
+  group('requestPinWidget with pinned data', () {
+    test('passes the data and the key prefix it is stored under', () async {
+      await HomeWidget.requestPinWidget(
+        androidName: 'androidName',
+        androidPinnedDataKeyPrefix: 'home_widget.Todo.configuration.instance.',
+        androidPinnedData: '{"goal":8}',
+      );
+
+      final arguments = await passedArguments.future;
+
+      expect(
+        arguments['pinnedDataKeyPrefix'],
+        'home_widget.Todo.configuration.instance.',
+      );
+      expect(arguments['pinnedData'], '{"goal":8}');
+    });
+
+    test('needs the prefix and the data together', () {
+      expect(
+        () => HomeWidget.requestPinWidget(
+          androidName: 'androidName',
+          androidPinnedData: '{}',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => HomeWidget.requestPinWidget(
+          androidName: 'androidName',
+          androidPinnedDataKeyPrefix: 'prefix.',
+        ),
+        throwsArgumentError,
+      );
+      expect(passedArguments.isCompleted, isFalse);
+    });
+
+    test('checks the prefix like a key', () {
+      for (final prefix in ['', 'a b', 'a/b', 'a..b']) {
+        expect(
+          () => HomeWidget.requestPinWidget(
+            androidName: 'androidName',
+            androidPinnedDataKeyPrefix: prefix,
+            androidPinnedData: '{}',
+          ),
+          throwsA(
+            isA<ArgumentError>().having(
+              (error) => error.name,
+              'name',
+              'androidPinnedDataKeyPrefix',
+            ),
+          ),
+          reason: prefix,
+        );
+      }
+    });
   });
 
   group('initiallyLaunchedFromHomeWidget', () {
@@ -1165,7 +1223,7 @@ void main() {
 
   group('Render Flutter Widget', () {
     TestWidgetsFlutterBinding.ensureInitialized();
-    final directory = Directory('app/directory');
+    late Directory directory;
 
     const size = Size(201, 201);
     final targetWidget = SizedBox.fromSize(
@@ -1181,6 +1239,7 @@ void main() {
     );
 
     setUp(() {
+      directory = Directory.systemTemp.createTempSync('home_widget_render');
       final pathProvider = MockPathProvider();
       when(
         () => pathProvider.getApplicationSupportPath(),
@@ -1188,44 +1247,25 @@ void main() {
       PathProviderPlatform.instance = pathProvider;
     });
 
+    tearDown(() => directory.deleteSync(recursive: true));
+
     testGoldens('Render Flutter Widget', (tester) async {
-      final byteCompleter = Completer<Uint8List>();
-      final file = MockFile();
+      late Uint8List bytes;
 
-      when(() => file.exists()).thenAnswer((invocation) async => false);
-      when(
-        () => file.create(recursive: true),
-      ).thenAnswer((invocation) async => file);
-      when(() => file.writeAsBytes(any())).thenAnswer((invocation) async {
-        byteCompleter.complete(
-          Uint8List.fromList(invocation.positionalArguments.first as List<int>),
+      await tester.runAsync(() async {
+        final path = await HomeWidget.renderFlutterWidget(
+          targetWidget,
+          key: 'screenshot',
+          logicalSize: size,
         );
-        return file;
+        final expectedPath = '${directory.path}/home_widget/screenshot.png';
+        expect(path, equals(expectedPath));
+
+        final arguments = await passedArguments.future;
+        expect(arguments['id'], 'screenshot');
+        expect(arguments['data'], expectedPath);
+        bytes = await File(expectedPath).readAsBytes();
       });
-
-      await IOOverrides.runZoned(
-        () async {
-          await tester.runAsync(() async {
-            final path = await HomeWidget.renderFlutterWidget(
-              targetWidget,
-              key: 'screenshot',
-              logicalSize: size,
-            );
-            final expectedPath = '${directory.path}/home_widget/screenshot.png';
-            expect(path, equals(expectedPath));
-
-            final arguments = await passedArguments.future;
-            expect(arguments['id'], 'screenshot');
-            expect(arguments['data'], expectedPath);
-          });
-        },
-        createFile: (path) {
-          when(() => file.path).thenReturn(path);
-          return file;
-        },
-      );
-
-      final bytes = await byteCompleter.future;
 
       await tester.pumpWidgetBuilder(
         Image.memory(bytes, width: size.height, height: size.height),
@@ -1259,41 +1299,28 @@ void main() {
     });
 
     testGoldens('Error saving Widget throws', (tester) async {
-      final file = MockFile();
+      await tester.runAsync(() async {
+        Directory(
+          '${directory.path}/home_widget/screenshot.png',
+        ).createSync(recursive: true);
 
-      when(() => file.exists()).thenAnswer((invocation) async => false);
-      when(
-        () => file.create(recursive: true),
-      ).thenAnswer((invocation) async => file);
-      when(
-        () => file.writeAsBytes(any()),
-      ).thenAnswer((invocation) => Future.error('Error'));
-
-      await IOOverrides.runZoned(
-        () async {
-          await tester.runAsync(() async {
-            expect(
-              () async => await HomeWidget.renderFlutterWidget(
-                targetWidget,
-                logicalSize: size,
-                key: 'screenshot',
-              ),
-              throwsException,
-            );
-          });
-        },
-        createFile: (path) {
-          when(() => file.path).thenReturn(path);
-          return file;
-        },
-      );
+        await expectLater(
+          HomeWidget.renderFlutterWidget(
+            targetWidget,
+            logicalSize: size,
+            key: 'screenshot',
+          ),
+          throwsException,
+        );
+      });
     });
   });
 
   group('saveFile', () {
-    final directory = Directory('app/directory');
+    late Directory directory;
 
     setUp(() {
+      directory = Directory.systemTemp.createTempSync('home_widget_save_file');
       final pathProvider = MockPathProvider();
       when(
         () => pathProvider.getApplicationSupportPath(),
@@ -1301,97 +1328,112 @@ void main() {
       PathProviderPlatform.instance = pathProvider;
     });
 
+    tearDown(() => directory.deleteSync(recursive: true));
+
+    /// Every file under the `home_widget` directory, by name.
+    List<String> storedFiles() => [
+      for (final entity in Directory(
+        '${directory.path}/home_widget',
+      ).listSync())
+        entity.uri.pathSegments.lastWhere((segment) => segment.isNotEmpty),
+    ];
+
     test('writes bytes and saves path to widget data', () async {
-      final file = MockFile();
       final payload = Uint8List.fromList([1, 2, 3]);
 
-      when(() => file.exists()).thenAnswer((invocation) async => false);
-      when(
-        () => file.create(recursive: true),
-      ).thenAnswer((invocation) async => file);
-      when(() => file.writeAsBytes(any())).thenAnswer((invocation) async {
-        expect(invocation.positionalArguments.first, orderedEquals(payload));
-        return file;
-      });
-
-      await IOOverrides.runZoned(
-        () async {
-          final path = await HomeWidget.saveFile(
-            'myKey',
-            payload,
-            extension: 'json',
-          );
-          expect(path, '${directory.path}/home_widget/myKey.json');
-          final arguments = await passedArguments.future;
-          expect(arguments['id'], 'myKey');
-          expect(arguments['data'], path);
-        },
-        createFile: (path) {
-          when(() => file.path).thenReturn(path);
-          return file;
-        },
+      final path = await HomeWidget.saveFile(
+        'myKey',
+        payload,
+        extension: 'json',
       );
+
+      expect(path, '${directory.path}/home_widget/myKey.json');
+      expect(File(path).readAsBytesSync(), orderedEquals(payload));
+      final arguments = await passedArguments.future;
+      expect(arguments['id'], 'myKey');
+      expect(arguments['data'], path);
     });
 
     test('passes appGroupId to saved widget path metadata', () async {
-      final file = MockFile();
-      final payload = Uint8List.fromList([1, 2, 3]);
-
-      when(() => file.exists()).thenAnswer((invocation) async => false);
-      when(
-        () => file.create(recursive: true),
-      ).thenAnswer((invocation) async => file);
-      when(
-        () => file.writeAsBytes(any()),
-      ).thenAnswer((invocation) async => file);
-
-      await IOOverrides.runZoned(
-        () async {
-          final path = await HomeWidget.saveFile(
-            'myKey',
-            payload,
-            extension: 'json',
-            appGroupId: 'group.test.per.call',
-          );
-          expect(path, '${directory.path}/home_widget/myKey.json');
-          final arguments = await passedArguments.future;
-          expect(arguments['id'], 'myKey');
-          expect(arguments['data'], path);
-          expect(arguments['appGroupId'], 'group.test.per.call');
-        },
-        createFile: (path) {
-          when(() => file.path).thenReturn(path);
-          return file;
-        },
+      final path = await HomeWidget.saveFile(
+        'myKey',
+        Uint8List.fromList([1, 2, 3]),
+        extension: 'json',
+        appGroupId: 'group.test.per.call',
       );
+
+      expect(path, '${directory.path}/home_widget/myKey.json');
+      final arguments = await passedArguments.future;
+      expect(arguments['id'], 'myKey');
+      expect(arguments['data'], path);
+      expect(arguments['appGroupId'], 'group.test.per.call');
     });
 
     test('strips leading dot from extension', () async {
-      final file = MockFile();
-      final payload = Uint8List.fromList([1, 2, 3]);
-
-      when(() => file.exists()).thenAnswer((invocation) async => false);
-      when(
-        () => file.create(recursive: true),
-      ).thenAnswer((invocation) async => file);
-      when(() => file.writeAsBytes(any())).thenAnswer((invocation) async {
-        return file;
-      });
-
-      await IOOverrides.runZoned(
-        () async {
-          final path = await HomeWidget.saveFile(
-            'myKey',
-            payload,
-            extension: '.json',
-          );
-          expect(path, '${directory.path}/home_widget/myKey.json');
-        },
-        createFile: (path) {
-          when(() => file.path).thenReturn(path);
-          return file;
-        },
+      final path = await HomeWidget.saveFile(
+        'myKey',
+        Uint8List.fromList([1, 2, 3]),
+        extension: '.json',
       );
+
+      expect(path, '${directory.path}/home_widget/myKey.json');
+    });
+
+    /// Answers every call of the plugin, which saving more than once makes.
+    void acceptEveryCall() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (_) async => true);
+    }
+
+    test('replaces the file in one step, leaving no temporary file', () async {
+      acceptEveryCall();
+      await HomeWidget.saveFile(
+        'myKey',
+        Uint8List.fromList([1, 2, 3]),
+        extension: 'json',
+      );
+      final path = await HomeWidget.saveFile(
+        'myKey',
+        Uint8List.fromList([4, 5]),
+        extension: 'json',
+      );
+
+      expect(File(path).readAsBytesSync(), [4, 5]);
+      expect(storedFiles(), ['myKey.json']);
+    });
+
+    test('lets two saves of one key never share a temporary file', () async {
+      acceptEveryCall();
+      final saves = [
+        for (var index = 0; index < 5; index++)
+          HomeWidget.saveFile(
+            'myKey',
+            Uint8List.fromList(List.filled(1000, index)),
+            extension: 'json',
+          ),
+      ];
+      final path = (await Future.wait(saves)).first;
+
+      final bytes = File(path).readAsBytesSync();
+      expect(bytes, hasLength(1000));
+      expect(bytes.toSet(), hasLength(1));
+      expect(storedFiles(), ['myKey.json']);
+    });
+
+    test('removes the temporary file when the rename fails', () async {
+      Directory(
+        '${directory.path}/home_widget/myKey.json',
+      ).createSync(recursive: true);
+
+      await expectLater(
+        HomeWidget.saveFile(
+          'myKey',
+          Uint8List.fromList([1]),
+          extension: 'json',
+        ),
+        throwsException,
+      );
+      expect(storedFiles(), ['myKey.json']);
     });
 
     test('rejects invalid key', () async {
@@ -1419,9 +1461,10 @@ void main() {
   });
 
   group('saveImage', () {
-    final directory = Directory('app/directory');
+    late Directory directory;
 
     setUp(() {
+      directory = Directory.systemTemp.createTempSync('home_widget_save_image');
       final pathProvider = MockPathProvider();
       when(
         () => pathProvider.getApplicationSupportPath(),
@@ -1429,41 +1472,22 @@ void main() {
       PathProviderPlatform.instance = pathProvider;
     });
 
+    tearDown(() => directory.deleteSync(recursive: true));
+
     testWidgets('encodes ImageProvider to PNG and saves via saveFile', (
       tester,
     ) async {
-      final file = MockFile();
-
-      when(() => file.exists()).thenAnswer((invocation) async => false);
-      when(
-        () => file.create(recursive: true),
-      ).thenAnswer((invocation) async => file);
-      when(() => file.writeAsBytes(any())).thenAnswer((invocation) async {
-        expect(
-          (invocation.positionalArguments.first as List<int>).length,
-          greaterThan(0),
+      await tester.runAsync(() async {
+        final path = await HomeWidget.saveImage(
+          'shot',
+          MemoryImage(kTestPngBytes),
         );
-        return file;
+        expect(path, '${directory.path}/home_widget/shot.png');
+        expect(File(path).lengthSync(), greaterThan(0));
+        final arguments = await passedArguments.future;
+        expect(arguments['id'], 'shot');
+        expect(arguments['data'], path);
       });
-
-      await IOOverrides.runZoned(
-        () async {
-          await tester.runAsync(() async {
-            final path = await HomeWidget.saveImage(
-              'shot',
-              MemoryImage(kTestPngBytes),
-            );
-            expect(path, '${directory.path}/home_widget/shot.png');
-            final arguments = await passedArguments.future;
-            expect(arguments['id'], 'shot');
-            expect(arguments['data'], path);
-          });
-        },
-        createFile: (path) {
-          when(() => file.path).thenReturn(path);
-          return file;
-        },
-      );
     });
 
     testWidgets('propagates error when image bytes cannot be decoded', (

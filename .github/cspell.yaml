@@ -127,9 +127,11 @@ words:
     - homewidgetiosflavor
     - hwalignment
     - hwappearancedata
+    - hwboolconditional
     - hwcolorrole
     - hwcolorthemed
     - hwcrossaxisalignment
+    - hwdataexists
     - hwdefaultcolor
     - hwfill
     - hwitemdata
@@ -158,6 +160,8 @@ words:
     - plists
     - precache
     - precached
+    - Recents
+    - supertypes
     - RUNPATH
     - scaffolder
     - SDKROOT
@@ -245,6 +249,24 @@ ignoreWords:
     - idioma
     - Sonnig
     - Sonne
+    # generator configuration docs (German sample text)
+    - Liste
+    - Akzent
+    - Blau
+    # generator_basics Configurable Weather example (German titles and text)
+    - Stadt
+    - Einheit
+    - Gefühlt
+    - anzeigen
+    - Beschriftung
+    - Noch
+    - keine
+    - Vorhersage
+    - Konfigurierbares
+    - einer
+    - Städte
+    - Öffne
+    - hinzuzufügen
     # generator formatting docs (German sample output)
     - Montag
     - März

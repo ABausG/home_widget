@@ -519,6 +519,55 @@ bool _listEquals(List<Object?> a, List<Object?> b) {
   return true;
 }
 
+/// What the user can configure per placed widget.
+///
+/// iOS edits the configuration through the system's Edit Widget screen (iOS
+/// 17 and newer, below that the widget shows the default configuration), and
+/// Android through a screen of the app, which [androidBuilder] builds.
+class HomeWidgetConfiguration {
+  /// The options, in the order the configuration UI lists them.
+  final List<HWConfigurationOption> options;
+
+  /// What the Android configuration activity shows: a public top-level or
+  /// static function in a library under lib/, taking the generated
+  /// `<WidgetClass>ConfigurationRequest` and returning a Widget (or
+  /// `Future<Widget>`).
+  ///
+  /// Required when the widget is generated for Android.
+  final Function? androidBuilder;
+
+  /// Whether the configuration opens when the widget is placed.
+  ///
+  /// Null decides by the options: true when there is an HWEntityOption, false
+  /// otherwise. False adds `configuration_optional`, so on Android 12+ the
+  /// widget is placed with its default configuration and configured from its
+  /// settings. Below Android 12, Android ignores configuration_optional and
+  /// opens the configuration screen on placement either way. On iOS 18+, true
+  /// opens the Edit Widget screen when the widget is added.
+  final bool? configureOnPlacement;
+
+  const HomeWidgetConfiguration({
+    required this.options,
+    this.androidBuilder,
+    this.configureOnPlacement,
+  });
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HomeWidgetConfiguration &&
+          _listEquals(options, other.options) &&
+          androidBuilder == other.androidBuilder &&
+          configureOnPlacement == other.configureOnPlacement;
+
+  @override
+  int get hashCode => Object.hash(
+        Object.hashAll(options),
+        androidBuilder,
+        configureOnPlacement,
+      );
+}
+
 /// Annotation for generating home_widget native code.
 class HomeWidget {
   /// The name of the widget.
@@ -593,6 +642,10 @@ class HomeWidget {
   /// platform.
   final bool useLiveDataInPreview;
 
+  /// What the user can configure per placed widget, or null for a widget
+  /// every placement of which shows the same.
+  final HomeWidgetConfiguration? configuration;
+
   const HomeWidget({
     required this.name,
     this.description,
@@ -606,12 +659,14 @@ class HomeWidget {
     this.onInteraction,
     this.flavors,
     this.useLiveDataInPreview = true,
+    this.configuration,
   });
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is HomeWidget &&
+          configuration == other.configuration &&
           name == other.name &&
           description == other.description &&
           widget == other.widget &&
@@ -638,7 +693,8 @@ class HomeWidget {
       Object.hashAll(widgetUrlData) ^
       onInteraction.hashCode ^
       _flavorsHash(flavors) ^
-      useLiveDataInPreview.hashCode;
+      useLiveDataInPreview.hashCode ^
+      configuration.hashCode;
 }
 
 /// Order-insensitive hash of [flavors], so two annotations spelling the same

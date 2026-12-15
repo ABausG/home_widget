@@ -1,0 +1,507 @@
+---
+title: Configurable Widgets
+description: Let users configure each placed generated widget with text, switches, numbers, choices, and app-supplied entities.
+---
+
+# Configurable Widgets
+
+A configurable widget lets each placed instance on the home screen hold its own settings, such as a city, a unit, a daily goal, a switch, or a custom label. You declare the options once in your schema and use them directly in the widget tree. The CLI generates the typed Dart API, Swift App Intents for iOS, and Glance configuration wiring for Android.
+
+What the user picks per placed widget is an option, what your app stores for each picked item is an entity field, and data shared across every placed widget stays ordinary widget data (`saveData` and `getData`).
+
+<Info>
+For hand-written native widgets, see [Configurable Widgets](/features/configurable-widgets) in the plugin guide.
+</Info>
+
+## Requirements
+
+- `home_widget` 0.11.1 or newer. When `pubspec.lock` resolves an older hosted `home_widget`, generation fails with a message asking you to raise the constraint.
+- iOS 17 or newer for the system Edit Widget sheet (`AppIntentConfiguration`), and iOS 18 or newer for `configureOnPlacement: true` to prompt on placement. Below iOS 17, the widget falls back to `StaticConfiguration` and renders `defaultConfiguration()`.
+- Xcode 15 or newer when any option or choice sets `titleTranslations` (uses `.xcstrings`).
+- Android works on all supported versions. `configureOnPlacement: false` takes effect on Android 12 (API 31) and newer, and pinning with a configuration needs Android 8 (API 26) and a launcher that supports pinning.
+
+## Walk-through
+
+This builds a weather widget where every placed widget picks a city and a unit. It is a shortened version of the Configurable Weather widget in [`examples/generator_basics`](https://github.com/ABausG/home_widget/blob/main/examples/generator_basics/home_widget/configurable_weather.dart). It uses three files:
+
+| File | Content |
+| --- | --- |
+| `home_widget/configurable_weather.dart` | The schema, declaring the options and reading them in the tree. |
+| `lib/configurable_weather.dart` | The Android configuration screen (`androidBuilder`). |
+| `lib/src/home_widget/configurable_weather.home_widget.dart` | Generated. Helper methods, configuration, entity, and request classes. |
+
+<Steps>
+  <Step title="Write the schema">
+    Create `home_widget/configurable_weather.dart`. Declare each option as a `const`, list it in `HomeWidgetConfiguration(options: [...])`, and use it in the tree:
+
+    ```dart
+    import 'package:home_widget_generator/home_widget_generator.dart';
+    import 'package:my_app/configurable_weather.dart';
+
+    const city = HWEntityOption('city', title: 'City', previewTitle: 'Berlin');
+    const unit = HWChoiceOption(
+      'unit',
+      title: 'Unit',
+      choices: [HWChoice('celsius', title: '°C'), HWChoice('fahrenheit', title: '°F')],
+      defaultValue: 'celsius',
+    );
+
+    @HomeWidget(
+      name: 'Configurable Weather',
+      configuration: HomeWidgetConfiguration(
+        options: [city, unit],
+        androidBuilder: buildConfigurableWeatherConfiguration,
+      ),
+      android: HomeWidgetAndroidConfiguration(),
+      iOS: HomeWidgetIOSConfiguration(groupId: 'group.com.example.app'),
+      widget: HWDataExists(
+        data: city,
+        whenAbsent: HWText(HWString.fixed('Open the app to add your cities')),
+        whenPresent: HWColumn(
+          children: [
+            HWText(HWEntityData.title(city)),
+            HWText.number(
+              HWChoiceData(
+                unit,
+                cases: {
+                  'celsius': HWEntityData(city, HWDouble('temperature', previewValue: 21)),
+                  'fahrenheit': HWEntityData(city, HWDouble('temperatureFahrenheit', previewValue: 70)),
+                },
+              ),
+            ),
+            HWText(unit),
+          ],
+        ),
+      ),
+    )
+    class ConfigurableWeather {}
+    ```
+  </Step>
+
+  <Step title="Write the Android configuration screen">
+    iOS builds its Edit Widget sheet from the generated App Intent. Android opens a Flutter screen you provide through `androidBuilder`. Create `lib/configurable_weather.dart`:
+
+    ```dart
+    import 'package:flutter/material.dart';
+
+    import 'src/home_widget/configurable_weather.home_widget.dart';
+
+    Widget buildConfigurableWeatherConfiguration(
+      ConfigurableWeatherConfigurationRequest request,
+    ) => MaterialApp(
+      home: Scaffold(
+        appBar: AppBar(
+          title: const Text('Pick a city'),
+          leading: CloseButton(onPressed: request.cancel),
+        ),
+        body: ListView(
+          children: [
+            for (final city in request.cityEntities)
+              ListTile(
+                title: Text(city.title),
+                onTap: () => request.save(request.configuration.copyWith(city: city)),
+              ),
+          ],
+        ),
+      ),
+    );
+    ```
+
+    See [The Android configuration screen](#the-android-configuration-screen) for the request, and the example for a [full screen](https://github.com/ABausG/home_widget/blob/main/examples/generator_basics/lib/configurable_weather.dart) with a control for every option.
+
+    <Info>
+    `ConfigurableWeatherConfigurationRequest` and the generated file do not exist before the first `generate` run, so the analyzer reports errors in this file until then. Generation still works.
+    </Info>
+  </Step>
+
+  <Step title="Generate the code">
+    ```bash
+    dart run home_widget_cli generate
+    ```
+
+    Besides the Dart helper and the native widgets, this writes the Android configuration activity and, on iOS, `ios/Runner/HomeWidgetConfigurations.swift` with its registration in `AppDelegate.swift`.
+  </Step>
+
+  <Step title="Save the cities from your app">
+    ```dart
+    await ConfigurableWeatherHomeWidget.saveCityEntities([
+      const ConfigurableWeatherCityEntity(
+        id: 'berlin',
+        title: 'Berlin',
+        temperature: 21,
+        temperatureFahrenheit: 70,
+      ),
+    ]);
+    await ConfigurableWeatherHomeWidget.updateWidget();
+    ```
+  </Step>
+
+  <Step title="Build and place the widget">
+    Do a full build, not a hot reload or hot restart: the widget and its configuration are native code. Then place the widget. Android opens your screen. On iOS 17 or newer, long-press the widget and pick Edit Widget.
+  </Step>
+</Steps>
+
+## Declaring options
+
+Declare each option as a `const` object and list it in `HomeWidgetConfiguration(options: [...])`. The list order decides the order options appear in the iOS Edit Widget sheet and in `<WidgetClass>ConfigurationOptions.values`.
+
+- `HWStringOption(key, {required title, titleTranslations, defaultValue, previewValue})` lets the user type text per widget. With a non-null `defaultValue`, the generated Dart field is a non-nullable `String`. Without one, it is `String?`, empty text `""` counts as unset (`null`), and `copyWith` gains a `clear<Option>` flag.
+- `HWBoolOption(key, {required title, titleTranslations, defaultValue = false, previewValue})` is a switch per widget and is always a non-null `bool`.
+- `HWIntOption(key, {required title, titleTranslations, required defaultValue, min, max, previewValue})` is a whole number per widget, optionally bounded by `min` and `max`, and is always a non-null `int`.
+- `HWChoiceOption(key, {required title, titleTranslations, required choices, required defaultValue, previewValue})` is a fixed list of at least two `HWChoice(id, {required title, titleTranslations, value})` entries where `defaultValue` is one of the choice ids. It generates a Dart enum `<WidgetClass><Option>` and a Swift `AppEnum`.
+- `HWEntityOption(key, {required title, titleTranslations, previewTitle, previewSubtitle})` lets the user pick from items your app saves, generating `<WidgetClass><Option>Entity`.
+
+Option keys live in their own namespace, separate from ordinary widget data keys. Options never appear in `saveData`, `getData`, or `deleteData`. An option does not have to be read in the widget tree if only your app reads it through `getInstalledWidgets()`.
+
+### Whole numbers
+
+Use `HWIntOption` for numeric settings such as a daily goal or refresh interval. You can pass it anywhere an `HWInt` is accepted (`HWText`, `HWText.number`, and tap payloads), except color slots, which require an `HWColor`.
+
+```dart
+const goal = HWIntOption('goal', title: 'Daily goal', defaultValue: 8, min: 1, max: 20);
+
+HWRow(children: [
+  HWText.number(HWInt('glasses', defaultValue: 0)),
+  HWText(HWString.fixed(' / ')),
+  HWText.number(goal),
+])
+```
+
+- Set both `min` and `max` (with `min < max`), or omit both. `defaultValue` and `previewValue` must stay within `min`–`max`.
+- Each bounded `HWIntOption` generates `<key>Min` and `<key>Max` static constants on `<WidgetClass>Configuration` (such as `HabitConfiguration.goalMin` and `HabitConfiguration.goalMax`) so your Android configuration screen can size a slider or stepper without duplicating the range. Unbounded options do not generate bound constants.
+- Bounded int values outside `min`–`max` are clamped on write (`request.save`, `saveConfiguration`, and `requestPinWidget(configuration:)`) and on read in Swift, Kotlin, and Dart. Missing or non-integer stored values (including floating-point numbers) fall back to `defaultValue`.
+- On iOS, a bounded option emits `@Parameter(..., inclusiveRange: (min, max))`, and both the widget and `getInstalledWidgets()` clamp on read. `maxItems` on list builders must be known at generation time, so `HWIntOption` cannot control how many list items render.
+
+### Choice values
+
+Each `HWChoice` has three properties:
+
+- `id` is an ASCII identifier that names the generated enum value (`ConfigurableWeatherUnit.celsius`), is stored on disk, is matched by `HWChoiceConditional` and [`HWChoiceData`](/generator/choice-data), and is sent in tap payloads. Keyword checks are case-sensitive, so uppercase codes like `IS`, `IN`, or `DO` are valid ids.
+- `title` is what the configuration UI shows and what `HWText(option)` renders.
+- `value` (optional) is what the choice stands for in non-display string slots such as [`HWTimeZone.data`](/generator/formatting#time-zones) and [`HWCurrency.data`](/generator/formatting#numbers). When omitted, it defaults to `id`. The generated Dart enum exposes it as `.value`.
+
+Because IANA time zone ids contain `/` and `_`, give each choice a valid `id` and put the zone id in `value`:
+
+```dart
+const zone = HWChoiceOption(
+  'zone',
+  title: 'Time zone',
+  defaultValue: 'berlin',
+  choices: [
+    HWChoice('berlin', title: 'Berlin', value: 'Europe/Berlin'),
+    HWChoice('tokyo', title: 'Tokyo', value: 'Asia/Tokyo'),
+  ],
+);
+
+HWText.dateTime(HWDateTime('nextCall'), timeZone: HWTimeZone.data(zone))
+```
+
+When `HWCurrency.data` reads an `HWChoiceOption`, generation warns if any choice's effective `value` (or `id`) is not a three-letter uppercase ISO 4217 code (such as `EUR`). To let users pick a color per widget, pair an `HWChoiceOption` with [`HWChoiceData`](/generator/choice-data) in any color slot, or with [`HWChoiceConditional`](/generator/widgets/hw-choice-conditional#color-choices) when each choice needs separate light and dark colors.
+
+<Warning>
+Keep choice ids stable. On iOS, already placed widgets store the Swift `AppEnum` case (the choice `id`), so removing or renaming a choice `id` in an app update breaks existing iOS widgets. Change `title` to relabel a choice or `value` to change what it resolves to while keeping `id` unchanged.
+</Warning>
+
+## Using options in the widget tree
+
+Static options (`HWStringOption`, `HWBoolOption`, `HWIntOption`, `HWChoiceOption`) are `HWDataType`s and work directly in `HWText`, `HWText.number`, `HWCurrency.data`, `HWTimeZone.data`, `HWBoolConditional`, and [`HWChoiceConditional`](/generator/widgets/hw-choice-conditional). To pick a data value (such as a field, color, image, icon, or label) from an `HWChoiceOption` without duplicating widgets, use [`HWChoiceData`](/generator/choice-data). An option holds one value per placed widget, so it cannot be a side of an `HWAppearanceData` or a case of an `HWChoiceData`; use [`HWAppearanceAdaptive`](/generator/widgets/hw-appearance-adaptive) or `HWChoiceConditional` instead.
+
+`HWDataExists` accepts only values that can be absent: `HWEntityOption` (absent while no entities are saved), `HWStringOption` without a `defaultValue` (absent when `null` or `""`), and `HWEntityData` fields (untimed or wrapped in `HWTimedData`). Passing an `HWChoiceOption`, `HWBoolOption`, `HWIntOption`, or `HWStringOption` with a `defaultValue` fails generation.
+
+### Reading entity fields
+
+A bare `HWEntityOption` is allowed in four places: `HomeWidgetConfiguration.options`, `HWDataExists(data:)`, the first argument of `HWEntityData`, and the `of:` parameter of `HWColumn.builder` or `HWRow.builder`. Everywhere else, read a field of the entity:
+
+- Built-in text fields: `HWEntityData.id(city)`, `HWEntityData.title(city)`, and `HWEntityData.subtitle(city)`.
+- Custom fields: `HWEntityData(city, field)` wraps the same types as [`HWItemData`](/generator/lists#hwitemdata) (`HWString` plain or `.localized`, `HWInt`, `HWDouble`, `HWBool`, `HWDateTime`, stored `HWColor`, `HWIconData`, and runtime `HWImageData`). Every custom field read in the tree or declared in [`HWDataOnly`](/generator/widgets/hw-data-only) becomes a nullable field on the generated entity class.
+
+`HWEntityData` cannot wrap fixed values, `HWImageData.asset`, `HWJson`, `HWItemData`, `HWTimedData`, `HWAppearanceData`, `HWChoiceData`, another `HWEntityData`, or an `HWConfigurationOption`. Put `HWTimedData` or `HWChoiceData` on the outside (`HWTimedData(HWEntityData(...))`, `HWChoiceData(unit, cases: {'celsius': HWEntityData(...), ...})`), and never place options or `HWEntityData` inside `HWItemData` or `HWJson`.
+
+### Per-entity lists
+
+Pass `of: <entityOption>` to [`HWColumn.builder`](/generator/widgets/hw-column) or [`HWRow.builder`](/generator/widgets/hw-row) to render a list stored on the picked entity instead of widget-wide data:
+
+```dart
+HWRow.builder(
+  'forecast',
+  of: city,
+  maxItems: 4,
+  spacing: 8,
+  item: HWColumn(children: [
+    HWText.dateTime(HWItemData(HWDateTime('time')), format: HWDateFormat.skeleton('j')),
+    HWText.number(
+      HWChoiceData(
+        unit,
+        cases: {
+          'celsius': HWItemData(HWDouble('temperature')),
+          'fahrenheit': HWItemData(HWDouble('temperatureFahrenheit')),
+        },
+      ),
+      format: HWNumberFormat.decimal(maximumFractionDigits: 0),
+    ),
+  ]),
+  whenEmpty: HWText(HWString.fixed('No forecast yet')),
+)
+```
+
+- Inside `item`, `HWItemData` reads the current item while `HWEntityData` still reads the picked entity. `whenEmpty` renders when the entity's list is `null` or empty, or when no entities are saved yet.
+- The generated item class `<WidgetClass><Option><List>Item` (here `ConfigurableWeatherCityForecastItem`) has the same shape as a widget-wide [list item class](/generator/lists#the-item-class): a `const` constructor, one nullable field per item field, `fromJson`, and `toJson`. The entity class gains `final List<ConfigurableWeatherCityForecastItem>? forecast;`.
+- Items are stored inline in the entity's JSON file without truncating to `maxItems`, so `get<Option>Entities()` round-trips everything you saved. Runtime `HWImageData` fields in items are saved as per-item PNGs and cleaned up automatically.
+- On Android, Glance's 10-child limit applies just like widget-wide [Lists](/generator/lists#android-limits), so `maxItems` is required. Nested builders and time-based per-entity lists (`HWTimedData(HWItemData(...))` inside an `of:` builder) are not supported.
+
+### Time-based entity fields
+
+Wrap an `HWEntityData` in [`HWTimedData`](/generator/timed-data) to give each entity its own schedule of values that change over time:
+
+```dart
+HWText(HWTimedData(HWEntityData(city, HWString('condition', defaultValue: '', previewValue: 'Sunny'))))
+```
+
+This adds `final Map<DateTime, ConfigurableWeatherCityTimedData>? timedData;` to `ConfigurableWeatherCityEntity` and generates `ConfigurableWeatherCityTimedData` in the same shape as a list item class: a `const` constructor, one nullable field per time-based field, `fromJson`, and `toJson`.
+
+```dart
+await ConfigurableWeatherHomeWidget.saveCityEntity(
+  ConfigurableWeatherCityEntity(
+    id: 'berlin',
+    title: 'Berlin',
+    timedData: {
+      DateTime(2026, 8, 14, 9, 0): const ConfigurableWeatherCityTimedData(condition: 'Sunny'),
+      DateTime(2026, 8, 14, 15, 0): const ConfigurableWeatherCityTimedData(condition: 'Cloudy'),
+    },
+  ),
+);
+await ConfigurableWeatherHomeWidget.updateWidget();
+```
+
+- Place `HWTimedData` outermost (`HWTimedData(HWEntityData(...))`). Built-in entity fields (`id`, `title`, `subtitle`) cannot be time-based, and a field cannot be read both timed and untimed.
+- Keys are stored to millisecond UTC precision and read back as local `DateTime`s. Each widget shows the latest entry at or before now, falling back to the field's default before the first entry. Prune older past entries on each save so the entities file stays small.
+- On iOS, each configuration gets its own WidgetKit timeline built from the union of future timestamps across its resolved entities and any widget-wide timed data. On Android, saving entities schedules alarms for the deduplicated union of future timestamps across all saved entities and widget-wide timed data, and generation adds `HomeWidgetScheduledUpdateReceiver` and `RECEIVE_BOOT_COMPLETED` to `AndroidManifest.xml`.
+
+### Payloads in `HWButton`, `HWLink`, and `widgetUrlData`
+
+Static options, `HWEntityData`, and `HWTimedData(HWEntityData(...))` work in tap payloads (`HWButton.data`, `HWLink.data`, and `widgetUrlData`). A bare `HWEntityOption` is rejected; send `HWEntityData.id(option)` instead. Configuration values and widget ids are never added implicitly.
+
+| Payload entry | Generated Dart field type |
+| --- | --- |
+| `HWEntityData.id`, `.title`, or `.subtitle` | `String?` |
+| `HWEntityData(option, field)` | Nullable payload type (`String?`, `int?`, `double?`, `bool?`, `DateTime?`) |
+| `HWTimedData(HWEntityData(option, field))` | Nullable payload type, resolved at the widget's render instant |
+| `HWChoiceOption` / `HWIntOption` / `HWBoolOption` | Generated enum / `int` / `bool` (non-null) |
+| `HWStringOption` | `String` (with `defaultValue`) or `String?` (without) |
+
+## Localizing configuration titles
+
+When your widget declares [`HomeWidgetLocalization`](/generator/localization), add `titleTranslations` to any option or `HWChoice` to localize the configuration UI and any `HWText(choiceOption)` rendered in the widget:
+
+```dart
+const city = HWEntityOption('city', title: 'City', titleTranslations: {'de': 'Stadt'}, previewTitle: 'Berlin');
+```
+
+`titleTranslations` is validated the same way as `HomeWidgetLocalization.name`: the widget must declare `localization:`, every non-default locale in `supportedLocales` must be present (an optional `defaultLocale` entry overrides `title`), and texts cannot contain placeholders (`{...}`, `%s`). Leaving an option or choice without `titleTranslations` produces no warning.
+
+- On iOS, configuration titles are read from the app target (`Runner`). Generation creates `ios/Runner/<WidgetClass>Configuration.xcstrings` in `Runner` whenever that widget has translated titles and removes it when it has none. Only titles with `titleTranslations` reference this table; untranslated titles stay plain Swift string literals.
+- Translated choice titles rendered inside the widget with `HWText(option)` use localized Android string resources and the iOS extension's `Localizable.xcstrings`.
+- On Android, generation emits `<WidgetClass>ConfigurationOptions` with one `<WidgetClass>ConfigurationOptionInfo` constant per option (plus `.values` in schema order) and titles on every choice enum. When the widget has translated titles, `.title` resolves against the device's preferred locales and `.titleFor(locale)` resolves for an explicit `Locale`. When the widget has no translated titles, `.title` is a plain string and `titleFor(locale)` is not generated.
+
+## Saving and reading entities
+
+Each `HWEntityOption` generates a `<WidgetClass><Option>Entity` class with a `const` constructor, `id`, `title`, optional `subtitle`, and your custom nullable fields (including any per-entity lists and `timedData`). `<WidgetClass>Configuration` is the value class: it has `copyWith`, `==` (comparing entity options by `id`), `hashCode`, and `toString`.
+
+The generated helper provides five methods for entities and defaults:
+
+- `save<Option>Entities(List<Entity> entities)` replaces the saved list, throwing `ArgumentError` if any `id` is empty or duplicated.
+- `save<Option>Entity(Entity entity)` replaces the entity with the same `id` in place or appends it, throwing `ArgumentError` if `entity.id` is empty.
+- `remove<Option>Entity(String id)` removes the entity with `id` (or does nothing if absent).
+- `get<Option>Entities()` returns saved entities in saved order, filling missing custom fields with their schema `defaultValue` when declared.
+- `defaultConfiguration()` returns every static option at its default and each entity option at the first saved entity (or `null` when none are saved).
+
+Call `updateWidget()` after saving or removing entities so placed widgets re-render; the iOS picker reads the entities file live. Keep each entity's `id` stable across saves because placed widgets store the `id`.
+
+iOS, Android, and Dart resolve an entity option with the same rule: the saved entity matching the widget's stored `id`, else the first saved entity, else `null` when no entities are saved. On iOS, the Edit Widget sheet shows no entity selected until the user picks one, supports searching entities by `title` and `subtitle`, and the widget itself renders the first saved entity until one is picked.
+
+Runtime `HWImageData` fields on entities (including per-entity lists and timed fields) take an `ImageProvider?`. Saving writes PNGs, removes orphaned PNGs automatically, and skips unchanged `FileImage`s already stored at their target key; `get<Option>Entities()` returns them as `FileImage`. Removing an entity shifts index-keyed images of later entities, so for many image-heavy entities remove from the end or save the whole list once.
+
+Within one isolate, `save<Option>Entities`, `save<Option>Entity`, and `remove<Option>Entity` are queued per widget so writes never interleave, and files are written atomically. Across isolates, such as between the app's UI isolate and a background `onInteraction` isolate, the last writer wins for the whole file, so re-read with `get<Option>Entities()` before changing an entity.
+
+## The Android configuration screen
+
+When your schema includes `android:`, `HomeWidgetConfiguration.androidBuilder` is required. It must be a public top-level or static function in a library under `lib/`, imported into your schema, taking one positional `<WidgetClass>ConfigurationRequest` parameter and returning a non-nullable `Widget`, `Future<Widget>`, or `FutureOr<Widget>`. You do not need `@pragma('vm:entry-point')` on your builder; the generated `FlutterActivity` runs in a fresh Flutter engine, so initialize any dependencies your screen needs in an `async` builder before returning the widget.
+
+The `<WidgetClass>ConfigurationRequest` exposes `widgetId` (`int`), `configuration` (stored configuration or `defaultConfiguration()`), `isFirstConfiguration` (`true` when nothing is stored for this instance yet), `<option>Entities` for each `HWEntityOption`, `save(configuration)` (clamps bounded `HWIntOption` values, stores the configuration, calls `updateWidget()`, and finishes the activity), and `cancel()` (closes without saving).
+
+<Warning>
+Flutter release builds only compile Dart libraries reachable from `lib/main.dart`. Reference `<WidgetClass>HomeWidget` (for example via `saveCityEntities`, `updateWidget`, or `getInstalledWidgets`) from code reachable from `lib/main.dart`, or AOT tree shaking will omit the Android configuration entry point.
+</Warning>
+
+### Testing
+
+Both `<WidgetClass>ConfigurationRequest` and `<WidgetClass>InstalledWidget` expose public constructors for widget tests:
+
+```dart
+testWidgets('saves chosen unit', (tester) async {
+  ConfigurableWeatherConfiguration? saved;
+  final request = ConfigurableWeatherConfigurationRequest(
+    widgetId: 42,
+    configuration: const ConfigurableWeatherConfiguration(),
+    isFirstConfiguration: true,
+    cityEntities: const [ConfigurableWeatherCityEntity(id: 'berlin', title: 'Berlin')],
+    onSave: (config) async => saved = config,
+    onCancel: () async {},
+  );
+  await tester.pumpWidget(buildConfigurableWeatherConfiguration(request));
+  await tester.tap(find.text('°F'));
+  await tester.tap(find.text('Save'));
+  await tester.pumpAndSettle();
+  expect(saved?.unit, ConfigurableWeatherUnit.fahrenheit);
+});
+```
+
+## Placement behavior (`configureOnPlacement`)
+
+`HomeWidgetConfiguration.configureOnPlacement` controls whether the system opens the configuration UI when the user adds the widget. When `null`, it defaults to `true` if the widget declares at least one `HWEntityOption`, and `false` otherwise.
+
+- On Android, `true` sets `widgetFeatures="reconfigurable"` so Android opens your `androidBuilder` screen on placement. `false` sets `widgetFeatures="reconfigurable|configuration_optional"`, placing the widget with defaults on Android 12 (API 31) and newer (older Android versions still open the configuration screen).
+- On iOS 18 and newer, `true` applies `.promptsForUserConfiguration()` to open the Edit Widget sheet on placement, and `false` places the widget with defaults. On iOS 17, widgets are placed with defaults and edited via long-press and Edit Widget; below iOS 17, widgets use `StaticConfiguration` with `defaultConfiguration()`.
+
+## Pinning a configured widget (Android)
+
+On Android 8 (API 26) and newer, pinning a widget from inside your app skips the configuration screen even when `configureOnPlacement` is `true`. For a configurable widget with `android:`, `requestPinWidget` accepts an optional `configuration`:
+
+```dart
+if (await ConfigurableWeatherHomeWidget.isRequestPinWidgetSupported()) {
+  await ConfigurableWeatherHomeWidget.requestPinWidget(
+    configuration: ConfigurableWeatherConfiguration(
+      city: tokyo, unit: ConfigurableWeatherUnit.fahrenheit, showFeelsLike: true,
+    ),
+  );
+}
+```
+
+When `configuration` is passed, bounded `HWIntOption` values are clamped into range and the plugin passes a one-shot callback handled by `HomeWidgetPinnedReceiver` (declared non-exported in the plugin's own manifest). Once the user confirms placement, the receiver stores the configuration for the new widget id and updates the widget; if cancelled, nothing is stored. Some OEM launchers do not deliver the pin callback, leaving the widget with defaults that your app can update via `getInstalledWidgets()` and `saveConfiguration(...)` on resume. On iOS, `isRequestPinWidgetSupported()` is always `false` and `requestPinWidget(...)` does nothing. See [Pinning & Install Status](/generator/install-status) and [Pin Widgets (Android)](/features/pin-widget).
+
+## Reading installed widgets and their configuration
+
+For a configurable widget, `getInstalledWidgets()` returns `Future<List<<WidgetClass>InstalledWidget>>`. Each entry exposes `info`, `androidWidgetId`, `iOSFamily`, the resolved `configuration`, `canSaveConfiguration` (`true` on Android, `false` on iOS), and `saveConfiguration(configuration)`, which clamps bounded `HWIntOption` values, stores the configuration and updates the widget on Android (returning `true`), and does nothing on iOS (returning `false`). Android returns one entry per placed instance; iOS 17+ returns one entry per `(family, configuration)` pair; below iOS 17, WidgetKit reports one entry per family with `defaultConfiguration()`.
+
+```dart
+final widgets = await ConfigurableWeatherHomeWidget.getInstalledWidgets();
+for (final w in widgets) {
+  if (w.canSaveConfiguration) {
+    await w.saveConfiguration(w.configuration.copyWith(unit: ConfigurableWeatherUnit.fahrenheit));
+  }
+}
+```
+
+## Previews
+
+In the widget gallery, static options preview with `previewValue`, falling back to `defaultValue`. An `HWEntityOption` produces a preview entity whenever `previewTitle` or `previewSubtitle` is set on the option, any untimed or timed `HWEntityData` field sets a preview, or any per-entity list has sample items; its title falls back to the option's `title`. With `useLiveDataInPreview: true` (the default), the gallery uses saved entities when any exist, else the preview entity, else no entity. With `useLiveDataInPreview: false`, it uses the preview entity when one exists, else no entity. Flavors are supported on both platforms; for flavored iOS builds, the CLI syncs `HW_FLAVOR_*` build conditions on `Runner` so entity queries read the right App Group. See [Previews](/generator/previews).
+
+## Errors and warnings
+
+Every error below stops generation before any file is written; the warnings at the end do not. In the messages, `<widget>` is the widget's `name`, `<option>` is an option as written (such as `HWChoiceOption('unit')`), and `<key>` is an option or field key.
+
+### Options and keys
+
+- ```
+  Widget "<widget>": configuration has no options. Remove configuration: for a widget users do not configure.
+  ```
+  Add at least one option to `HomeWidgetConfiguration.options`, or remove `configuration:`.
+- ```
+  Widget "<widget>": invalid option key "<key>". The key names the generated field and the stored value, so use ASCII letters and digits only, starting with a letter.
+  Widget "<widget>": the option key "<key>" is a reserved keyword in <platforms>. The key names the generated field and the stored value, so rename the option.
+  Widget "<widget>": the option key "<key>" would clash with a member of the generated <class>. Rename the option.
+  Widget "<widget>": the option key "values" would clash with <WidgetClass>ConfigurationOptions.values, which lists every option. Rename the option.
+  Widget "<widget>": two options have the key "<key>". The key names the generated field and the stored value, so it has to be unique. Rename one.
+  ```
+  Use a unique ASCII option key that does not clash with Dart, Kotlin, or Swift keywords or generated members (`copyWith`, `toString`, `hashCode`, `runtimeType`, `noSuchMethod`, `copy`, `perform`, `homeWidgetConfiguration`, `values`).
+- ```
+  Widget "<widget>": <option> has an empty title. The configuration UI lists the option by its title, so give it one.
+  Widget "<widget>": the widget uses <option>, which HomeWidgetConfiguration.options does not list. The list decides which options the configuration UI shows, and in which order. Add it there.
+  Widget "<widget>": <other> and <description> are both generated as <name>. Rename one of the options.
+  ```
+  Give every option and choice a non-empty `title`, list every option used in the tree, `HWEntityData`, or `builder(of:)` in `HomeWidgetConfiguration.options` (using the same `const` everywhere), and rename colliding options if two generated types in the widget share a name.
+
+### Choices and whole numbers
+
+- ```
+  Widget "<widget>": <option> has <n> choices, so there is nothing to pick between. Give it at least two choices.
+  Widget "<widget>": HWChoiceConditional on "<key>" has no case for "<id>" and no fallback, so it would render nothing when "<id>" is chosen. Add a case for "<id>" or provide a fallback.
+  Widget "<widget>": HWChoiceData on "<key>" has no cases, so it would render the same value whatever is chosen. Add a case per choice, or use the value directly.
+  Widget "<widget>": HWChoiceData on "<key>" has a case for "<id>", which is not one of its choices (<choices>), so it would never be rendered. Remove the case for "<id>" or add the choice.
+  Widget "<widget>": HWChoiceData on "<key>" has no case for "<id>" and no fallback, so it would render nothing when "<id>" is chosen. Add a case for "<id>" or provide a fallback.
+  ```
+  Declare at least two `HWChoice` entries with valid unique ids, non-empty `value` (when set), and a `defaultValue` and `previewValue` matching one of them. In `HWChoiceConditional` and `HWChoiceData`, provide at least one case, cover every choice id or pass `fallback`, and remove unknown keys.
+- ```
+  The cases of an HWChoiceData hold different kinds of values (<kinds>). Every case is shown in the same place, so they all have to be of one kind.
+  The "<id>" case of an HWChoiceData cannot be an <HWAppearanceData|HWChoiceData>: an HWAppearanceData or HWChoiceData picks between plain values, so it cannot sit inside another one. Pick between whole widgets with HWAppearanceAdaptive or HWChoiceConditional instead.
+  HWChoiceData cannot sit inside <wrapper>: it picks between whole values, so it is always the outermost wrapper. Write HWChoiceData(option, cases: {'a': <wrapper>(...), 'b': <wrapper>(...)}) instead.
+  ```
+  Give every case and `fallback` of an `HWChoiceData` the same kind of value, keep `HWChoiceData` outermost around `HWJson`, `HWTimedData`, `HWItemData`, or `HWEntityData`, and do not nest `HWChoiceData` with `HWAppearanceData` or another `HWChoiceData` (use `HWChoiceConditional` or `HWAppearanceAdaptive` with whole widgets instead).
+- ```
+  Widget "<widget>": <option> sets <min|max> but no <max|min>. Set both min and max, or omit both.
+  Widget "<widget>": <option> has min <min> and max <max>. min has to be smaller than max.
+  Widget "<widget>": <option> has <defaultValue|previewValue> <value>, outside its range <min>–<max>. ... Change <defaultValue|previewValue> or widen the range.
+  Widget "<widget>": HWIntOption('<key>') is a number, not a color. Color slots take an HWColor. To pick a color per widget, use an HWChoiceOption with HWChoiceData.
+  Widget "<widget>": HWDataExists cannot test <option>. It always has a value, so the whenAbsent branch is never rendered. <fix>
+  ```
+  Set both `min` and `max` with `min < max` (or omit both) and keep `defaultValue` and `previewValue` in range. Use `HWColor` (or an `HWChoiceData` of colors) in color slots, or `HWChoiceConditional` when each choice needs separate light and dark colors, and test only nullable options in `HWDataExists`.
+
+### Entities and entity lists
+
+- ```
+  Widget "<widget>": HWText cannot render HWEntityOption('<key>') directly. Read one of its fields instead, such as HWEntityData.title(<key>).
+  Widget "<widget>": <field> uses a name every entity already has. Read it with HWEntityData.<key>(<option>) (or ...).
+  ```
+  Read entity fields via `HWEntityData` rather than passing a bare `HWEntityOption` to widgets, conditionals, or payloads. Read built-in fields with `HWEntityData.id`, `.title`, or `.subtitle` (all text), and avoid built-in or reserved member names (`id`, `title`, `subtitle`, `timedData`, `toString`, `hashCode`, `runtimeType`, `noSuchMethod`) for custom fields and lists.
+- ```
+  Widget "<widget>": HWTimedData(HWEntityData.<field>(<key>)) makes a built-in field time-based. id, title and subtitle are what the picker lists, so they cannot change over time. Use an HWEntityData(<key>, HWString(...)) field.
+  Widget "<widget>": HWEntityData(<key>, HWTimedData(<field>)) wraps HWTimedData inside HWEntityData. Put HWTimedData outermost: HWTimedData(HWEntityData(<key>, <field>)).
+  Widget "<widget>": the widget reads <field> both time-based and directly. A field is one or the other. Wrap every read in HWTimedData, or none.
+  Widget "<widget>": <read> reads a time-based item of <builder>. Lists of a picked entity cannot be time-based yet. Use a time-based entity field (HWTimedData(HWEntityData(<key>, ...))) or a widget-wide time-based list.
+  Nested lists aren't supported yet: <builder> sits inside the item of <enclosing>.
+  ```
+  Keep built-in fields untimed, place `HWTimedData` outermost, do not mix timed and untimed reads of one field, and do not nest builders or use time-based per-entity lists.
+
+### Android builder, localization, and version
+
+- ```
+  Widget "<widget>": this widget is configurable, but has no Android configuration screen. Android lets the app, not the system, edit a widget's configuration, so set HomeWidgetConfiguration(androidBuilder:) to a public top-level or static function in a library under lib/ that takes a <WidgetClass>ConfigurationRequest and returns a Widget (or Future<Widget>).
+  Widget "<widget>" uses localized strings but has no localization: HomeWidgetLocalization(...). It supplies the default locale that every fallback resolves to, and the locale set the generated Dart localizations class is built from.
+  Widget "<widget>": the titleTranslations of <option>: missing translations for <locales>. Repeat the base text explicitly if the string is the same in those locales.
+  Widget "<widget>": <option or choice> and <option or choice> both have the title "<title>" but translate it differently for "<locale>". iOS looks the translations up by the default title, so give the titles the same translations or different default text.
+  Widget "<widget>": this widget is configurable, which needs home_widget 0.11.1 or newer; pubspec.lock resolves home_widget <version>. Raise the home_widget constraint in pubspec.yaml and run `flutter pub get`.
+  ```
+  Provide a valid public top-level or static `androidBuilder` under `lib/` when `android:` is present, follow the `HomeWidgetLocalization.name` rules for `titleTranslations` (non-empty map, all non-default locales present, no unsupported locales or placeholders), translate titles that share their default text the same way, and require `home_widget` 0.11.1 or newer.
+- ```
+  Widget "<widget>": androidBuilder names <function>, which is not a top-level or static function. The configuration screen runs it without an instance of anything, so use a top-level or static function.
+  Widget "<widget>": androidBuilder names <function>, which is private. The generated Dart calls it from a library of its own, so make it public.
+  Widget "<widget>": androidBuilder names <function>, which is declared in <library>. Move it into a library under lib/: the generated Dart imports it, and the schema is not part of the app.
+  Widget "<widget>": androidBuilder names <function>, which has to take exactly one positional parameter: the <WidgetClass>ConfigurationRequest of the widget being configured.
+  Widget "<widget>": androidBuilder names <function>, whose parameter is a <type>. It is called with the generated <WidgetClass>ConfigurationRequest, which carries <contents>.
+  Widget "<widget>": androidBuilder names <function>, which returns <type>. It has to return the Widget the configuration screen shows: Widget or Future<Widget>.
+  ```
+  Declare `androidBuilder` as a public top-level or static function in a library under `lib/` that takes one positional `<WidgetClass>ConfigurationRequest` and returns a non-nullable `Widget`, `Future<Widget>`, or `FutureOr<Widget>`.
+
+### Warnings
+
+- ```
+  Warning: Widget "<widget>": configuration sets androidBuilder, but the widget is not generated for Android, so nothing runs it. Remove androidBuilder or add android:.
+  Warning: Widget "<widget>": HWCurrency.data reads HWChoiceOption('<key>'), whose choice "<id>" stands for "<code>", not an ISO 4217 code, so the amount renders without a currency. Set its value to the code, such as value: 'EUR'.
+  ```
+  Remove `androidBuilder` (or add `android:`), and set each currency choice's `value` to a three-letter uppercase ISO 4217 code.
+- ```
+  Warning: Could not add the configuration registration to <path>. Without it getInstalledWidgets reports every configurable widget with its default configuration. Add this to application(_:didFinishLaunchingWithOptions:):
+  HomeWidgetGeneratedConfigurations.register()
+  ```
+  Generation adds the registration before the `super.application(...)` call in `ios/Runner/AppDelegate.swift`. When the file is missing or has no such call, add the line yourself.
+- ```
+  Warning: No Runner build configuration belongs to the flavor of <condition>, so its configurable widgets read the base App Group there. Add <condition> to SWIFT_ACTIVE_COMPILATION_CONDITIONS of the app configurations of that flavor.
+  ```
+  Name the `Runner` build configurations of each flavor after the flavor (such as `Debug-free`), or add the `HW_FLAVOR_*` condition to their `SWIFT_ACTIVE_COMPILATION_CONDITIONS` by hand.
+
+## Not supported yet
+
+- Multi-select entity options. Model a named group (such as a watch list) as a single entity with a [per-entity list](#per-entity-lists) instead.
+- Entity lists shared across widgets. Each widget defines its own entity schema; save entities through each widget's helper.
+- A generated default Android configuration screen. `androidBuilder` is required; adapt [`examples/generator_basics/lib/configurable_weather.dart`](https://github.com/ABausG/home_widget/blob/main/examples/generator_basics/lib/configurable_weather.dart).
+- Time-based per-entity lists (`HWTimedData(HWItemData(...))` inside an `of:` builder). Use [time-based entity fields](#time-based-entity-fields) or a widget-wide [time-based list](/generator/lists#time-based-lists).

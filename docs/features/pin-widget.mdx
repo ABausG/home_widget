@@ -15,15 +15,35 @@ On Android, you can initiate an action to pin a widget to the HomeScreen, allowi
 
 ```dart
 HomeWidget.requestPinWidget(
-    name: 'HomeWidgetExampleProvider',
-    androidName: 'HomeWidgetExampleProvider',
-    qualifiedAndroidName: 'com.example.app.HomeWidgetExampleProvider',
+  name: 'HomeWidgetExampleProvider',
+  androidName: 'HomeWidgetExampleProvider',
+  qualifiedAndroidName: 'com.example.app.HomeWidgetExampleProvider',
 );
 ```
 
-This method is only supported on [Android API 26+](https://developer.android.com/develop/ui/views/appwidgets/configuration#pin).
+This method is only supported on [Android API 26+](https://developer.android.com/develop/ui/views/appwidgets/configuration#pin) and launchers that support pinning; there is no iOS equivalent.
 If you want to check whether it is supported on the current device, use:
 
 ```dart
 HomeWidget.isRequestPinWidgetSupported();
 ```
+
+## Storing initial data for a pinned widget
+
+Android's `requestPinAppWidget` does not open a widget's configuration activity when pinning from inside your app. To attach per-instance data (such as an initial configuration) to the newly pinned widget, pass both `androidPinnedDataKeyPrefix` and `androidPinnedData`:
+
+```dart
+await HomeWidget.requestPinWidget(
+  androidName: 'WeatherWidgetProvider',
+  androidPinnedDataKeyPrefix: 'weather.config.',
+  androidPinnedData: jsonEncode({'cityId': 'berlin', 'unit': 'celsius'}),
+);
+```
+
+- Once the user confirms placement, the plugin's `HomeWidgetPinnedReceiver` (declared non-exported in the plugin's own `AndroidManifest.xml`, so no app manifest change is needed) stores `androidPinnedData` under `<androidPinnedDataKeyPrefix><appWidgetId>` — the same storage `HomeWidget.saveWidgetData<String>` uses — and broadcasts an update for that widget.
+- If the user cancels the pin dialog, or on a launcher that does not deliver the pin success callback, nothing is stored.
+- `androidPinnedDataKeyPrefix` and `androidPinnedData` must be passed together, and `androidPinnedDataKeyPrefix` must be non-empty and must not contain `/`, `\`, `..`, or spaces; otherwise `requestPinWidget` throws an `ArgumentError`.
+
+<Info>
+Using the widget generator? Configurable generated widgets wire this up automatically through `<WidgetClass>HomeWidget.requestPinWidget(configuration: ...)` — see [Pinning a configured widget](/generator/configuration#pinning-a-configured-widget-android).
+</Info>

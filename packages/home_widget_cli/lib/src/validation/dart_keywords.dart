@@ -29,6 +29,7 @@ const Set<String> _dartKeywords = {
   'finally',
   'for',
   'function',
+  'Function',
   'get',
   'hide',
   'if',

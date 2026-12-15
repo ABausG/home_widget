@@ -1,10 +1,12 @@
 import 'package:home_widget_generator/home_widget_generator.dart';
 import 'package:home_widget_generator/home_widget_generator_cli.dart'
-    show HWButtonPayloadUrl, HWLinkPayloadUrl, HWPayloadUrl;
+    show HWButtonPayloadUrl, HWLinkPayloadUrl, HWPayloadEntry, HWPayloadUrl;
 
 import '../util/fnv_hash.dart';
 import '../util/naming.dart';
 import 'payload_field.dart';
+
+part 'widget_configuration.dart';
 
 /// The dp of room the Android widget root takes around the tree when
 /// `android.applyContentPadding` is left on.
@@ -127,9 +129,9 @@ class ListDeclaration {
     required this.reads,
   });
 
-  /// The builder as a schema writes it, e.g. `HWRow.builder('forecast')`.
-  String get spelling =>
-      "${builder is HWColumn ? 'HWColumn' : 'HWRow'}.builder('$key')";
+  /// The builder as a schema writes it, e.g. `HWRow.builder('forecast')` or
+  /// `HWColumn.builder('todos', of: list)`.
+  String get spelling => builder.builderSpelling!;
 }
 
 /// A list the widget stores, with every builder rendering it.
@@ -285,12 +287,17 @@ class ListPreviewAsset {
   /// The asset key, spelled like `previewAsset`.
   final String asset;
 
+  /// The key of the entity option holding the list, or null for a list of
+  /// the widget.
+  final String? entityKey;
+
   /// Creates a [ListPreviewAsset].
   const ListPreviewAsset({
     required this.listKey,
     required this.fieldKey,
     required this.asset,
     this.index,
+    this.entityKey,
   });
 }
 
@@ -378,6 +385,12 @@ class InteractionHandler {
   int get hashCode => Object.hash(libraryUri, name, className);
 }
 
+/// Whether [value] is read off the configuration of the widget being rendered
+/// rather than out of its stored data: an option, an [HWEntityData], or a
+/// time-based [HWEntityData].
+bool readsConfiguration(HWDataType<dynamic> value) =>
+    value is HWConfigurationOption || value.unwrapped is HWEntityData;
+
 /// Whether Android draws [widget] as text into a bitmap, which the room of
 /// has to be measured before it is drawn.
 bool androidMeasuresText(HWWidget widget) => widget.kotlinRendersBitmapText;
@@ -440,6 +453,10 @@ class WidgetSpec {
   /// The function `HomeWidget.onInteraction` names, or null without one.
   final InteractionHandler? interactionHandler;
 
+  /// The function `HomeWidgetConfiguration.androidBuilder` names, or null
+  /// without one.
+  final ConfigurationBuilder? androidConfigurationBuilder;
+
   /// Creates a new [WidgetSpec].
   WidgetSpec({
     required this.data,
@@ -447,7 +464,46 @@ class WidgetSpec {
     List<HWDataType<dynamic>> dataFields = const [],
     this.widgetTree,
     this.interactionHandler,
+    this.androidConfigurationBuilder,
   }) : declaredDataFields = dataFields;
+
+  /// What the user configures per placed widget, or null for a widget
+  /// without `HomeWidget.configuration`.
+  late final ConfigurationSpec? configuration =
+      data.configuration == null ? null : ConfigurationSpec._(this);
+
+  /// Whether the widget declares `HomeWidget.configuration`.
+  bool get isConfigurable => data.configuration != null;
+
+  /// Every value the widget reads off its configuration — options,
+  /// [HWEntityData] and time-based [HWEntityData] — in the order the tree,
+  /// `widgetUrlData` and then the background colors read them, one entry per
+  /// distinct declaration. The `of:` of a builder is a read of its option.
+  ///
+  /// None of them is one of [dataFields]: they are read from the
+  /// configuration of the widget being rendered, not from its stored data.
+  List<HWDataType<dynamic>> get configurationReads {
+    final reads = <HWDataType<dynamic>>[];
+    void add(HWDataType<dynamic> value) {
+      if (!readsConfiguration(value)) return;
+      if (!reads.contains(value)) reads.add(value);
+    }
+
+    for (final dependency
+        in widgetTree?.dataDependencies ?? const <HWDataType<dynamic>>{}) {
+      add(dependency);
+    }
+    for (final entry in HWPayloadEntry.listOf(data.widgetUrlData)) {
+      add(entry.value);
+    }
+    for (final color in [
+      data.android?.backgroundColor,
+      data.iOS?.backgroundColor,
+    ]) {
+      color?.readValues.forEach(add);
+    }
+    return reads;
+  }
 
   /// [declaredDataFields] with every compatible re-declaration of a key folded
   /// into a single field, in first-seen order.
@@ -476,7 +532,8 @@ class WidgetSpec {
           className == other.className &&
           declaredDataFields == other.declaredDataFields &&
           widgetTree == other.widgetTree &&
-          interactionHandler == other.interactionHandler;
+          interactionHandler == other.interactionHandler &&
+          androidConfigurationBuilder == other.androidConfigurationBuilder;
 
   @override
   int get hashCode =>
@@ -484,7 +541,8 @@ class WidgetSpec {
       className.hashCode ^
       declaredDataFields.hashCode ^
       widgetTree.hashCode ^
-      interactionHandler.hashCode;
+      interactionHandler.hashCode ^
+      androidConfigurationBuilder.hashCode;
 
   /// The effective widget tree, returning [widgetTree] if provided, or a
   /// generated default widget based on [dataFields].
@@ -967,6 +1025,11 @@ class WidgetSpec {
         ...jsonLocalizedStrings,
         ...timedJsonLocalizedStrings,
         ...listLocalizedStrings,
+        for (final entity in _configurationEntities) ...[
+          ...entity.fieldGroup.localizedStrings,
+          ...entity.timedFieldGroup.localizedStrings,
+          for (final list in entity.lists) ...list.localizedStrings,
+        ],
       ];
 
   /// Localized strings backed by a preferences key of their own, i.e.
@@ -1113,7 +1176,10 @@ class WidgetSpec {
         LaunchTarget(
           className: widgetTapClassName,
           url: widgetUrl!,
-          fields: PayloadField.listOf(widgetUrl!.payload),
+          fields: PayloadField.listOf(
+            widgetUrl!.payload,
+            widgetClassName: className,
+          ),
           description: 'A tap on the $docName widget itself.',
         ),
       );
@@ -1136,7 +1202,7 @@ class WidgetSpec {
                   if (sent.add(entry.name)) entry,
             ],
           ),
-          fields: PayloadField.merge(payloads),
+          fields: PayloadField.merge(payloads, widgetClassName: className),
           description: "A tap on the `${sharing.first.id}` link of the "
               '$docName widget.',
         ),
@@ -1319,9 +1385,10 @@ class WidgetSpec {
         InteractionTarget(
           className: name,
           url: HWPayloadUrl(HWButton.urlOf(sharing.first.id)),
-          fields: PayloadField.merge([
-            for (final button in sharing) button.payloadUrl.payload,
-          ]),
+          fields: PayloadField.merge(
+            [for (final button in sharing) button.payloadUrl.payload],
+            widgetClassName: className,
+          ),
           description: "A tap on the `${sharing.first.id}` button of the "
               '$docName widget.',
         ),
@@ -1417,6 +1484,7 @@ class WidgetSpec {
       for (final group in listDataGroups)
         'list(${group.key},${group.timed},'
             '${group.fields.map(_fieldFingerprint).join(',')})',
+      ...?configuration?.previewFingerprint,
     ];
     final digest = fnv1a32(parts.join(_hashSeparator));
     return digest.toRadixString(16).padLeft(8, '0');
@@ -1529,7 +1597,16 @@ class WidgetSpec {
         for (final field in dataFields)
           if (iconLeafOf(field) case final icon?) icon,
         for (final group in listDataGroups) ...group.iconFields,
+        for (final entity in _configurationEntities) ...[
+          ...entity.iconFields,
+          ...entity.timedIconFields,
+          for (final list in entity.lists) ...list.iconFields,
+        ],
       ];
+
+  /// The entities of [configuration], or none for a widget without one.
+  List<ConfigurationEntity> get _configurationEntities =>
+      configuration?.entities ?? const [];
 
   /// Every icon field paired with the dotted path saying where it is
   /// declared, `forecast[].condition` for an item field; a field with no
@@ -1541,6 +1618,15 @@ class WidgetSpec {
         for (final group in listDataGroups)
           for (final icon in group.iconFields)
             if (icon.entries.isNotEmpty) ('${group.key}[].${icon.key}', icon),
+        for (final entity in _configurationEntities) ...[
+          for (final icon in [...entity.iconFields, ...entity.timedIconFields])
+            if (icon.entries.isNotEmpty)
+              ('HWEntityData(${entity.key}).${icon.key}', icon),
+          for (final list in entity.lists)
+            for (final icon in list.iconFields)
+              if (icon.entries.isNotEmpty)
+                ('HWEntityData(${entity.key}).${list.key}[].${icon.key}', icon),
+        ],
       ];
 
   static String _iconFieldPath(HWDataType<dynamic> field) {
@@ -1743,8 +1829,22 @@ class WidgetSpec {
 
   /// Whether the widget stores anything time-based: a [timedDataFields] entry
   /// or a time-based list.
+  ///
+  /// Gates the `<WidgetClass>TimedData` class and the `timedData:`
+  /// parameters of the data methods; a time-based entity field alone does
+  /// not, see [hasScheduledUpdates].
   bool get hasTimedData =>
       timedDataFields.isNotEmpty || timedListGroups.isNotEmpty;
+
+  /// Whether the widget renders anything that changes over time and so needs
+  /// updates scheduled: [hasTimedData], or a time-based entity field
+  /// (`HWTimedData(HWEntityData(...))`).
+  ///
+  /// Gates the iOS timeline built from timestamps, Android rescheduling and
+  /// its manifest wiring.
+  bool get hasScheduledUpdates =>
+      hasTimedData ||
+      _configurationEntities.any((entity) => entity.hasTimedFields);
 
   /// Timed fields wrapping a non-[HWJson] type, unwrapped to the inner type.
   List<HWDataType<dynamic>> get timedPrimitiveDataFields => [
@@ -1826,6 +1926,12 @@ class WidgetSpec {
       [
         ...treeHelpers,
         for (final field in dataFields) ...field.nativeHelpers,
+        for (final entity in _configurationEntities) ...[
+          for (final field in entity.fields) ...field.nativeHelpers,
+          for (final field in entity.timedFields) ...field.nativeHelpers,
+          for (final list in entity.lists)
+            for (final field in list.fields) ...field.data.jsonNativeHelpers,
+        ],
         if (hasWidgetUrl) ...widgetUrl!.nativeHelpers,
       ];
 
@@ -1845,6 +1951,13 @@ class WidgetSpec {
       dataFields.any((field) => field.leaf is HWColor) ||
       listDataGroups.any(
         (group) => group.fields.any((field) => field.leaf is HWColor),
+      ) ||
+      _configurationEntities.any(
+        (entity) => [
+          ...entity.fields,
+          ...entity.timedFields,
+          for (final list in entity.lists) ...list.fields,
+        ].any((field) => field.leaf is HWColor),
       );
 
   /// Whether any image reaches the widget through the generated `saveData`,
@@ -1870,10 +1983,16 @@ class WidgetSpec {
 
   /// Every Flutter asset an item image previews with, once each, in first-seen
   /// order: the `previewAsset` of an image field and each of its
-  /// `previewValues`.
+  /// `previewValues`, in the lists of the widget and of its entities.
   List<ListPreviewAsset> get listPreviewAssets {
+    final groups = <(String?, ListDataGroup)>[
+      for (final group in listDataGroups) (null, group),
+      for (final entity
+          in configuration?.entities ?? const <ConfigurationEntity>[])
+        for (final list in entity.lists) (entity.key, list.group),
+    ];
     final references = [
-      for (final group in listDataGroups)
+      for (final (entityKey, group) in groups)
         for (final field in group.fields)
           if (imageLeafOf(field) case final image?) ...[
             if (image.previewAsset case final asset?)
@@ -1881,6 +2000,7 @@ class WidgetSpec {
                 listKey: group.key,
                 fieldKey: image.key,
                 asset: asset,
+                entityKey: entityKey,
               ),
             for (final (index, value) in (field.previewValues ?? []).indexed)
               if (value is String)
@@ -1889,6 +2009,7 @@ class WidgetSpec {
                   fieldKey: image.key,
                   index: index,
                   asset: value,
+                  entityKey: entityKey,
                 ),
           ],
     ];
@@ -1955,16 +2076,24 @@ class WidgetSpec {
     ];
   }
 
-  /// Every `HWColumn.builder` and `HWRow.builder` in the tree, in document
-  /// order, both platforms' included.
+  /// Every `HWColumn.builder` and `HWRow.builder` in the tree rendering a
+  /// list the widget stores, in document order, both platforms' included.
   ///
-  /// One builder written into two places is one declaration.
-  List<ListDeclaration> get declaredLists {
+  /// One builder written into two places is one declaration. A builder with
+  /// `of:` renders a list of an entity instead, see [declaredEntityLists].
+  List<ListDeclaration> get declaredLists => _declaredBuilders(entity: false);
+
+  /// Every `HWColumn.builder` and `HWRow.builder` with `of:` in the tree, in
+  /// document order: the lists of the entity picked for that option.
+  List<ListDeclaration> get declaredEntityLists =>
+      _declaredBuilders(entity: true);
+
+  List<ListDeclaration> _declaredBuilders({required bool entity}) {
     final declarations = <ListDeclaration>[];
     for (final widget in effectiveWidgetTree.descendants) {
       if (widget is! HWFlex) continue;
       final key = widget.list;
-      if (key == null) continue;
+      if (key == null || widget.isEntityList != entity) continue;
       if (declarations.any((other) => identical(other.builder, widget))) {
         continue;
       }
@@ -1994,6 +2123,8 @@ class WidgetSpec {
     ];
   }
 
+  /// The list of [declarations] sharing [key], each item field folded into
+  /// one.
   static ListDataGroup _listDataGroup(
     String key,
     List<ListDeclaration> declarations,

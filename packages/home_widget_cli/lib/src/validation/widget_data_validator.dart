@@ -2,6 +2,7 @@ import 'package:home_widget_generator/home_widget_generator.dart';
 import 'package:home_widget_generator/home_widget_generator_cli.dart'
     show
         HWButtonPayloadUrl,
+        HWDataSelector,
         HWLinkPayloadUrl,
         HWPayloadEntry,
         HWPayloadType,
@@ -19,6 +20,7 @@ import 'baseline_validator.dart';
 import 'child_limit_validator.dart';
 import 'size_validator.dart';
 
+part 'configuration_validator.dart';
 part 'dart_keywords.dart';
 part 'interaction_validator.dart';
 part 'kotlin_keywords.dart';
@@ -49,6 +51,7 @@ const String reservedTimedDataName = 'timedData';
 
 /// Validates primitive / JSON identifiers and JSON path consistency before codegen.
 void validateWidgetData(WidgetSpec spec) {
+  validateConfiguration(spec);
   validateLaunches(spec);
   validateInteractions(spec);
   validateLists(spec);
@@ -241,12 +244,12 @@ void _validateFixedData(WidgetSpec spec) {
   for (final widget in tree.descendants) {
     if (widget is HWDataOnly) {
       for (final data in widget.data) {
-        if (data is HWAppearanceData) {
+        if (data is HWDataSelector) {
           throw GeneratorError(
             'Widget "${spec.data.name}": HWDataOnly cannot declare an '
-            'HWAppearanceData. It picks between values rather than storing '
+            '${data.typeName}. It picks between values rather than storing '
             'one, so there is no field of its own to declare. List the stored '
-            'fields of its sides in HWDataOnly instead.',
+            'fields of its ${data.sidesName} in HWDataOnly instead.',
           );
         }
         if (!data.isFixed) continue;
@@ -285,11 +288,20 @@ void _validateFiniteDoubles(WidgetSpec spec) {
   for (final leaf in spec.dataLeaves) {
     if (leaf is HWDouble) _validateFiniteDefaults(leaf, subject: subject);
   }
-  for (final group in spec.listDataGroups) {
+  for (final (entity, field) in _entityFields(spec)) {
+    final data = field.data;
+    if (data is! HWDouble) continue;
+    _validateFiniteDefaults(
+      data,
+      subject: subject,
+      field: 'HWEntityData(${entity.key}, HWDouble("${data.key}"))',
+    );
+  }
+  for (final (list, group) in _allListGroups(spec)) {
     for (final field in group.fields) {
       final data = field.data;
       if (data is! HWDouble) continue;
-      final where = 'HWDouble("${data.key}") of list "${group.key}"';
+      final where = 'HWDouble("${data.key}") of $list';
       _validateFiniteDefaults(data, subject: subject, field: where);
       final values = field.previewValues ?? const <Object>[];
       for (var index = 0; index < values.length; index++) {
@@ -297,12 +309,34 @@ void _validateFiniteDoubles(WidgetSpec spec) {
         if (value is! double || value.isFinite) continue;
         throw GeneratorError(
           '$subject: previewValues[$index] of HWItemData "${data.key}" in '
-          'list "${group.key}" is $value, $_notFinite',
+          '$list is $value, $_notFinite',
         );
       }
     }
   }
 }
+
+/// Every field the widget reads of an entity, time-based ones included, with
+/// the entity holding it.
+List<(ConfigurationEntity, HWEntityData<dynamic>)> _entityFields(
+  WidgetSpec spec,
+) =>
+    [
+      for (final entity
+          in spec.configuration?.entities ?? const <ConfigurationEntity>[])
+        for (final field in [...entity.fields, ...entity.timedFields])
+          (entity, field),
+    ];
+
+/// The lists of the widget and of its entities, each with how a message
+/// names it.
+List<(String, ListDataGroup)> _allListGroups(WidgetSpec spec) => [
+      for (final group in spec.listDataGroups) ('list "${group.key}"', group),
+      for (final entity
+          in spec.configuration?.entities ?? const <ConfigurationEntity>[])
+        for (final list in entity.lists)
+          ('list "${list.key}" of entity "${entity.key}"', list.group),
+    ];
 
 /// Rejects a [HWDouble.defaultValue] or [HWDouble.previewValue] of [data]
 /// that is not finite; [subject] starts the message, and [field] names [data]
@@ -487,6 +521,22 @@ void _validateConditionalData(WidgetSpec spec) {
       );
     }
 
+    final alwaysSet = switch (data) {
+      HWChoiceOption() => 'Use HWChoiceConditional instead.',
+      HWBoolOption() => 'Use HWBoolConditional instead.',
+      HWIntOption() => 'Render it directly.',
+      HWStringOption(isNullable: false) =>
+        'Remove defaultValue if you want to switch on whether a value was set.',
+      _ => null,
+    };
+    if (alwaysSet != null) {
+      throw GeneratorError(
+        'Widget "${spec.data.name}": HWDataExists cannot test '
+        '${_spellFixed(data)}. It always has a value, so the whenAbsent '
+        'branch is never rendered. $alwaysSet',
+      );
+    }
+
     if (data is! HWLocalizedString) continue;
 
     final descriptor = data.isConstant
@@ -632,6 +682,24 @@ void _validateCurrency(WidgetSpec spec, HWCurrency currency) {
         subject: 'An ISO 4217 code',
         constant: 'HWCurrency.code',
       );
+      if (data.unwrapped case final HWChoiceOption option) {
+        _warnAboutChoiceCurrencies(spec, option);
+      }
+  }
+}
+
+/// Warns about a choice of [option], which `HWCurrency.data` reads, that
+/// stands for no ISO 4217 code.
+void _warnAboutChoiceCurrencies(WidgetSpec spec, HWChoiceOption option) {
+  for (final choice in option.choices) {
+    final code = choice.effectiveValue;
+    if (_currencyCodePattern.hasMatch(code)) continue;
+    logger.warn(
+      'Warning: Widget "${spec.data.name}": HWCurrency.data reads '
+      '${option.spelling}, whose choice "${choice.id}" stands for "$code", '
+      'not an ISO 4217 code, so the amount renders without a currency. Set '
+      "its value to the code, such as value: 'EUR'.",
+    );
   }
 }
 
@@ -706,6 +774,7 @@ void _validatePlainStringData(
     );
   }
   final leaf = data.leaf;
+  if (leaf is HWStringOption || leaf is HWChoiceOption) return;
   if (leaf is HWLocalizedString) {
     throw GeneratorError(
       'Widget "${spec.data.name}": $descriptor("${data.key}") reads a '
@@ -775,8 +844,11 @@ void validateLocalization(WidgetSpec spec) {
   final localized = spec.allLocalizedStrings;
   final localization = spec.data.localization;
   final hasGalleryTranslations = spec.hasLocalizedGalleryStrings;
+  final hasTitleTranslations = spec.configuration?.hasTranslatedTitles ?? false;
 
-  if (localized.isEmpty && !hasGalleryTranslations) return;
+  if (localized.isEmpty && !hasGalleryTranslations && !hasTitleTranslations) {
+    return;
+  }
 
   if (localization == null) {
     throw GeneratorError(
@@ -862,6 +934,8 @@ void validateLocalization(WidgetSpec spec) {
     baseParameter: 'description',
     defaultLocale: localization.defaultLocale,
   );
+  final configuration = spec.configuration;
+  if (configuration != null) _validateTitleTranslations(spec, configuration);
 }
 
 void _validateGalleryString(
@@ -1051,12 +1125,17 @@ bool _sameTranslations(Map<String, String> a, Map<String, String> b) {
 /// const constructor an annotation could carry; a typo there would otherwise
 /// silently render the preview without a date.
 void _validatePreviewDates(WidgetSpec spec) {
-  for (final leaf in spec.dataLeaves) {
-    if (leaf is! HWDateTime) continue;
+  final dates = [
+    for (final leaf in spec.dataLeaves)
+      if (leaf is HWDateTime) ('HWDateTime("${leaf.key}")', leaf),
+    for (final (entity, field) in _entityFields(spec))
+      if (field.data case final HWDateTime date)
+        ('HWEntityData(${entity.key}, HWDateTime("${date.key}"))', date),
+  ];
+  for (final (name, leaf) in dates) {
     final iso = leaf.previewIso;
     if (iso == null) continue;
-    final subject = 'Widget "${spec.data.name}": HWDateTime("${leaf.key}") has '
-        'previewValue "$iso"';
+    final subject = 'Widget "${spec.data.name}": $name has previewValue "$iso"';
     if (leaf.previewDateTime == null) {
       throw GeneratorError(
         '$subject, which is not an ISO 8601 date. $_isoDateExample',
@@ -1173,10 +1252,12 @@ void _validateAsciiIdentifier(
   }
 
   final lower = name.toLowerCase();
+  bool reserved(Set<String> keywords) =>
+      keywords.contains(name) || keywords.contains(lower);
   final platforms = [
-    if (_dartKeywords.contains(lower)) 'Dart',
-    if (_kotlinKeywords.contains(lower)) 'Kotlin',
-    if (_swiftKeywords.contains(lower)) 'Swift',
+    if (reserved(_dartKeywords)) 'Dart',
+    if (reserved(_kotlinKeywords)) 'Kotlin',
+    if (reserved(_swiftKeywords)) 'Swift',
   ];
   if (platforms.isEmpty) return;
 

@@ -12,6 +12,7 @@ Every generated helper class knows which native widget it belongs to. That is en
 static Future<bool> isRequestPinWidgetSupported();
 
 /// Shows the system pin dialog for this widget.
+/// For configurable widgets, accepts `{<WidgetClass>Configuration? configuration}`.
 static Future<void> requestPinWidget();
 
 /// Every instance of this widget currently placed on a home screen.
@@ -44,12 +45,32 @@ FutureBuilder<bool>(
 )
 ```
 
+### Pinning a configurable widget
+
+On Android, pinning a widget from inside your app skips the configuration screen — even when `configureOnPlacement` is `true` — so calling `requestPinWidget()` without a configuration places the widget with defaults. For a [configurable widget](/generator/configuration#pinning-a-configured-widget-android), `requestPinWidget` accepts an optional `configuration`:
+
+```dart
+await WeatherHomeWidget.requestPinWidget(
+  configuration: WeatherConfiguration(
+    city: berlin,
+    unit: WeatherUnit.celsius,
+    showFeelsLike: true,
+  ),
+);
+```
+
+- When `configuration` is passed, the plugin stores it for the new widget id once the user confirms placement and triggers an update. If the user cancels, nothing is stored.
+- Bounded `HWIntOption` values outside `min`–`max` are clamped to that range when stored.
+- iOS has no pinning API: `isRequestPinWidgetSupported()` is always `false` and `requestPinWidget` does nothing there.
+
 ## Install status
 
 `getInstalledWidgets()` filters the plugin's [`HomeWidget.getInstalledWidgets()`](/features/analytics) down to this one widget, so you never have to match the class name or kind yourself:
 
 - **Android** matches the receiver of this schema and returns **one entry per placed instance** — a user with the widget on two screens gets two entries, each with its own `androidWidgetId`.
 - **iOS** matches the widget's `kind` and returns **one entry per family** the widget is placed in. Two medium widgets of the same kind collapse into a single entry, so the list counts sizes, not placements.
+
+For a [configurable widget](/generator/configuration#reading-installed-widgets-and-their-configuration), `getInstalledWidgets()` returns a typed `List<<WidgetClass>InstalledWidget>` instead of `List<HomeWidgetInfo>`. Each entry wraps `info`, adds the widget's resolved `configuration`, exposes `canSaveConfiguration` and `saveConfiguration(...)` for Android, and on iOS 17+ returns one entry per `(family, configuration)` pair.
 
 ```dart
 final placed = await GreetingHomeWidget.isInstalled();

@@ -12,6 +12,7 @@ import '../util/export_options.dart';
 import '../util/font_resolver.dart';
 import '../util/fs.dart';
 import '../util/icon_font_writer.dart';
+import '../util/ios_configuration.dart';
 import '../util/ios_interactivity.dart';
 import '../util/ios_templates.dart';
 import '../util/naming.dart';
@@ -93,6 +94,13 @@ class IosGenerator {
     // preview entry, so the entry has to say which read it was built with.
     final entryCarriesPreview =
         hasDataFields && reResolveAtRender && previewDiffers;
+
+    final configuration = spec.configuration;
+    final configurationClassName = configuration?.configurationClassName;
+    final configurationArg =
+        configuration == null ? '' : ', configuration: configuration';
+    final previewCheck =
+        configuration == null ? 'context.isPreview' : 'isPreview';
 
     final extensionDir = Directory(p.join(iosDir.path, widgetClassName));
     await ensureDir(extensionDir);
@@ -189,6 +197,9 @@ struct ${widgetClassName}Entry: TimelineEntry {
           '  let timedEntries: [(date: Date, values: [String: Any])]',
         );
       }
+      if (configurationClassName != null) {
+        entryBuffer.writeln('  let configuration: $configurationClassName');
+      }
       // A `var` with an initializer keeps the memberwise init, so only the
       // preview call sites have to mention it.
       if (entryCarriesPreview) {
@@ -202,22 +213,22 @@ struct ${widgetClassName}Entry: TimelineEntry {
       if (previewDiffers) {
         if (needsEntryTimedEntries) {
           snapshotBuffer.write('''
-    if context.isPreview {
+    if $previewCheck {
       let prefs: UserDefaults? = $previewPrefsExpr
       let timedEntries = $className.loadTimedEntries(prefs)
       let data = $className.$previewFactory(prefs, timedEntries: timedEntries)
 
-      completion(${widgetClassName}Entry(date: Date(), data: data, timedEntries: timedEntries$previewArg))
+      completion(${widgetClassName}Entry(date: Date(), data: data, timedEntries: timedEntries$configurationArg$previewArg))
       return
     }
 
 ''');
         } else {
           snapshotBuffer.write('''
-    if context.isPreview {
+    if $previewCheck {
       let prefs: UserDefaults? = $previewPrefsExpr
       let data = $className.$previewFactory(prefs)
-      completion(${widgetClassName}Entry(date: Date(), data: data$previewArg))
+      completion(${widgetClassName}Entry(date: Date(), data: data$configurationArg$previewArg))
       return
     }
 
@@ -230,14 +241,14 @@ struct ${widgetClassName}Entry: TimelineEntry {
     let timedEntries = $className.loadTimedEntries(prefs)
     let data = $className.fromUserDefaults(prefs, timedEntries: timedEntries)
 
-    completion(${widgetClassName}Entry(date: Date(), data: data, timedEntries: timedEntries))
+    completion(${widgetClassName}Entry(date: Date(), data: data, timedEntries: timedEntries$configurationArg))
 ''');
       } else {
         snapshotBuffer.write('''
     let prefs = $prefsExpr
     let data = $className.fromUserDefaults(prefs)
 
-    completion(${widgetClassName}Entry(date: Date(), data: data))
+    completion(${widgetClassName}Entry(date: Date(), data: data$configurationArg))
 ''');
       }
       getSnapshotBody = snapshotBuffer.toString();
@@ -246,7 +257,9 @@ struct ${widgetClassName}Entry: TimelineEntry {
       if (hasTimedData) {
         // The trailing comma opens the argument list for the `timedEntries:`
         // line that follows it.
-        final entryComma = needsEntryTimedEntries ? ',' : '';
+        final entryComma =
+            needsEntryTimedEntries || configuration != null ? ',' : '';
+        final timedEntriesComma = configuration != null ? ',' : '';
         timelineBuffer.write('''
     let prefs = $prefsExpr
     let timedEntries = $className.loadTimedEntries(prefs)
@@ -260,7 +273,11 @@ struct ${widgetClassName}Entry: TimelineEntry {
           'prefs, at: now, timedEntries: timedEntries)$entryComma',
         );
         if (needsEntryTimedEntries) {
-          timelineBuffer.writeln('        timedEntries: timedEntries');
+          timelineBuffer
+              .writeln('        timedEntries: timedEntries$timedEntriesComma');
+        }
+        if (configuration != null) {
+          timelineBuffer.writeln('        configuration: configuration');
         }
         timelineBuffer.write('''
       )
@@ -275,7 +292,12 @@ struct ${widgetClassName}Entry: TimelineEntry {
           'prefs, at: timedEntry.date, timedEntries: timedEntries)$entryComma',
         );
         if (needsEntryTimedEntries) {
-          timelineBuffer.writeln('          timedEntries: timedEntries');
+          timelineBuffer.writeln(
+            '          timedEntries: timedEntries$timedEntriesComma',
+          );
+        }
+        if (configuration != null) {
+          timelineBuffer.writeln('          configuration: configuration');
         }
         timelineBuffer.write('''
         )
@@ -288,10 +310,40 @@ struct ${widgetClassName}Entry: TimelineEntry {
     let prefs = $prefsExpr
     let data = $className.fromUserDefaults(prefs)
 
-    completion(Timeline(entries: [${widgetClassName}Entry(date: Date(), data: data)], policy: .atEnd))
+    completion(Timeline(entries: [${widgetClassName}Entry(date: Date(), data: data$configurationArg)], policy: .atEnd))
 ''');
       }
       getTimelineBody = timelineBuffer.toString();
+    } else if (configurationClassName != null) {
+      entryDefinition = '''
+struct ${widgetClassName}Entry: TimelineEntry {
+  let date: Date
+  let configuration: $configurationClassName
+}
+''';
+      getSnapshotBody = '''
+    completion(${widgetClassName}Entry(date: Date(), configuration: configuration))
+''';
+      getTimelineBody = '''
+    completion(Timeline(entries: [${widgetClassName}Entry(date: Date(), configuration: configuration)], policy: .atEnd))
+''';
+    }
+
+    if (configuration != null &&
+        configuration.entities.any((entity) => entity.hasTimedFields)) {
+      getTimelineBody = _swiftEntityTimelineBody(
+        configuration,
+        prefsExpr: prefsExpr,
+        hasDataFields: hasDataFields,
+        needsEntryTimedEntries: needsEntryTimedEntries,
+      );
+    }
+
+    if (configuration != null) {
+      extraContent = [
+        if (extraContent != null) extraContent,
+        _swiftConfigurationContent(configuration),
+      ].join('\n');
     }
 
     // File-scope helpers: the spec resolves every helper the tree renders
@@ -306,6 +358,11 @@ struct ${widgetClassName}Entry: TimelineEntry {
         'private let hwMirroredIcons: Set<Int> = '
             '[${_hexList(spec.mirroredIconCodePoints)}]',
       for (final helper in nativeHelpers) helper.swift!.trim(),
+      for (final option in _translatedChoiceOptions)
+        option.swiftTitleFunction(
+          resourcePrefix: spec.resourcePrefix,
+          defaultLocale: spec.data.localization?.defaultLocale,
+        ),
       if (spec.hasInteractions)
         iosButtonSwift(
           function: HWButton.swiftFunction,
@@ -356,7 +413,12 @@ struct ${widgetClassName}Entry: TimelineEntry {
     };
 
     final viewBuffer = StringBuffer();
-    if (reResolveAtRender) {
+    if (configuration != null) {
+      viewBuffer.writeln(
+        '    let ${HWConfigurationScope.configuration} = entry.configuration',
+      );
+    }
+    if (reResolveAtRender && (hasDataFields || configuration == null)) {
       if (entryCarriesPreview && previewPrefsExpr != prefsExpr) {
         viewBuffer.writeln(
           '    let prefs: UserDefaults? = '
@@ -419,6 +481,8 @@ struct ${widgetClassName}Entry: TimelineEntry {
         widgetClassName: widgetClassName,
         appGroupId: groupId,
         flavorAppGroupIds: flavorAppGroupIds,
+        configurationClassName: configurationClassName,
+        configurationIntentName: configuration?.iosIntentName,
         widgetUrl: spec.iosWidgetUrl?.toSwift(dataExpr),
         // The redacted placeholder is built from the same sample data as the
         // gallery preview, with no store to read at build time. A widget that
@@ -428,6 +492,7 @@ struct ${widgetClassName}Entry: TimelineEntry {
             ? '${widgetClassName}Entry(date: Date(), data: ${spec.className}Data'
                 '.$previewFactory(nil)'
                 '${needsEntryTimedEntries ? ', timedEntries: []' : ''}'
+                '${configuration != null ? ', configuration: .preview' : ''}'
                 '${entryCarriesPreview ? ', preview: true' : ''})'
             : null,
         extraContent: extraContent,
@@ -437,7 +502,8 @@ struct ${widgetClassName}Entry: TimelineEntry {
         extraImports: <String>{
           for (final helper in nativeHelpers) ...helper.swiftImports,
           // `Button(intent:)` only exists where both frameworks are imported.
-          if (spec.hasInteractions) 'import AppIntents',
+          if (spec.hasInteractions || configuration != null)
+            'import AppIntents',
         }.toList(),
         entryDefinition: entryDefinition,
         getSnapshotBody: getSnapshotBody,
@@ -464,6 +530,8 @@ struct ${widgetClassName}Entry: TimelineEntry {
         hasCustomContainerBackground: hasCustomBg,
         hasOptionalContainerBackground: hasOptionalBg,
         applyContentPadding: applyPadding,
+        promptsForUserConfiguration:
+            configuration?.configureOnPlacement ?? false,
       ),
     );
     logger.detail('Generated: ${widgetSwift.path}');
@@ -555,6 +623,14 @@ struct ${widgetClassName}Entry: TimelineEntry {
       extensionDir: extensionDir,
       xcodeproj: xcodeproj,
       widgetClassName: widgetClassName,
+    );
+    await _syncConfiguration(
+      iosDir: iosDir,
+      extensionDir: extensionDir,
+      xcodeproj: xcodeproj,
+      widgetClassName: widgetClassName,
+      groupId: groupId,
+      flavorAppGroupIds: flavorAppGroupIds,
     );
     logger.detail('Updated: ${xcodeproj.path}');
 
@@ -653,6 +729,548 @@ struct ${widgetClassName}Entry: TimelineEntry {
         if (xcodeProjectName(xcodeproj) case final name?) name,
       ],
     );
+  }
+
+  /// Writes the configuration files of a configurable widget and wires them
+  /// into the project, or takes all of it out again for a widget that is no
+  /// longer configurable.
+  ///
+  /// The file shared with `Runner` is written next to `Widget.swift`. The
+  /// `Runner`-only registrations file keeps one section per configurable
+  /// widget, so that a run over a single schema keeps the others; a section
+  /// whose shared file is gone is dropped, and the file goes with its last
+  /// section, as does the line the app delegate runs it with.
+  ///
+  /// The widget's translated titles are written to its own string table in
+  /// `Runner` and wired into it, and taken out once it has none.
+  Future<void> _syncConfiguration({
+    required Directory iosDir,
+    required Directory extensionDir,
+    required File xcodeproj,
+    required String widgetClassName,
+    required String groupId,
+    required Map<String, String> flavorAppGroupIds,
+  }) async {
+    final configuration = spec.configuration;
+    final sharedFileName = _sharedConfigurationFileName(widgetClassName);
+    final sharedFile = File(p.join(extensionDir.path, sharedFileName));
+    final ownsTable = await _isGenerated(sharedFile);
+    if (configuration != null) {
+      await sharedFile.writeAsString(
+        iosConfigurationSharedSwift(
+          configuration: configuration,
+          widgetName: spec.galleryName,
+          appGroupId: groupId,
+          flavorAppGroupIds: flavorAppGroupIds,
+          defaultLocale: spec.data.localization?.defaultLocale,
+        ),
+      );
+      logger.detail('Generated: ${sharedFile.path}');
+    } else if (await _isGenerated(sharedFile)) {
+      await sharedFile.delete();
+    }
+
+    final (appDirectories, appDirectory) = _appDirectories(iosDir, xcodeproj);
+    final registrationsPath =
+        '$appDirectory/$iosConfigurationRegistrationsFileName';
+    final registrationsFile = File(p.join(iosDir.path, registrationsPath));
+    final sections = await _isGenerated(registrationsFile)
+        ? parseConfigurationRegistrationSections(
+            await registrationsFile.readAsString(),
+          )
+        : <String, String>{};
+    sections.remove(widgetClassName);
+    if (configuration != null) {
+      sections[widgetClassName] = iosConfigurationRegistrationSection(
+        configuration: configuration,
+        flavors: spec.declaredFlavors,
+      );
+    }
+
+    final sharedFiles = await _sharedConfigurationFiles(iosDir);
+    final configurable = {
+      for (final file in sharedFiles) p.basename(file.parent.path),
+    };
+    sections.removeWhere((name, _) => !configurable.contains(name));
+
+    if (sections.isNotEmpty) {
+      await registrationsFile.parent.create(recursive: true);
+      await registrationsFile.writeAsString(
+        iosConfigurationRegistrationsSwift(sections),
+      );
+      logger.detail('Generated: ${registrationsFile.path}');
+    } else if (await _isGenerated(registrationsFile)) {
+      await registrationsFile.delete();
+    }
+
+    final conditions = <String>{
+      for (final file in sharedFiles)
+        for (final match in RegExp(r'\bHW_FLAVOR_[A-Za-z0-9_]+')
+            .allMatches(await file.readAsString()))
+          match.group(0)!,
+    };
+    await syncWidgetConfigurationInXcodeProject(
+      pbxprojFile: xcodeproj,
+      widgetClassName: widgetClassName,
+      sharedFileName: sharedFileName,
+      configurable: configuration != null,
+      registrationsPath: registrationsPath,
+      registers: sections.isNotEmpty,
+      runnerFlavorConditions: conditions,
+    );
+
+    if (sections.isNotEmpty) {
+      await ensureAppDelegateConfigurationRegistration(
+        iosDir,
+        appDirectories: appDirectories,
+      );
+    } else {
+      await removeAppDelegateConfigurationRegistration(
+        iosDir,
+        appDirectories: appDirectories,
+      );
+    }
+
+    final tablePath =
+        '$appDirectory/${hwConfigurationStringTableFor(spec.className)}'
+        '.xcstrings';
+    final tableFile = File(p.join(iosDir.path, tablePath));
+    final titles = configuration?.translatedTitles ?? const {};
+    if (titles.isNotEmpty) {
+      await tableFile.parent.create(recursive: true);
+      await tableFile.writeAsString(
+        stringCatalogJson(sourceLanguage: spec.defaultLocale, entries: titles),
+      );
+      logger.detail('Generated: ${tableFile.path}');
+    } else if (ownsTable && tableFile.existsSync()) {
+      await tableFile.delete();
+    }
+    await syncConfigurationStringTableInXcodeProject(
+      pbxprojFile: xcodeproj,
+      path: tablePath,
+      present: titles.isNotEmpty,
+      locales: spec.supportedLocales,
+    );
+  }
+
+  /// The folders of `ios/` the app's sources may live in, and the one of
+  /// them holding `AppDelegate.swift`, else `Runner`.
+  static (List<String>, String) _appDirectories(
+    Directory iosDir,
+    File xcodeproj,
+  ) {
+    final appDirectories = [
+      'Runner',
+      if (xcodeProjectName(xcodeproj) case final name?) name,
+    ];
+    final appDirectory = appDirectories.firstWhere(
+      (directory) => File(p.join(iosDir.path, directory, 'AppDelegate.swift'))
+          .existsSync(),
+      orElse: () => appDirectories.first,
+    );
+    return (appDirectories, appDirectory);
+  }
+
+  /// The file every configurable widget of [iosDir] shares with `Runner`.
+  static Future<List<File>> _sharedConfigurationFiles(Directory iosDir) async {
+    final files = <File>[];
+    for (final directory in iosDir.listSync().whereType<Directory>()) {
+      final name = p.basename(directory.path);
+      final file = File(
+        p.join(directory.path, _sharedConfigurationFileName(name)),
+      );
+      if (await _isGenerated(file)) files.add(file);
+    }
+    return files;
+  }
+
+  /// The file a configurable widget shares with `Runner`, in the folder of
+  /// its extension [widgetClassName].
+  static String _sharedConfigurationFileName(String widgetClassName) =>
+      '${widgetClassName}Configuration.swift';
+
+  static Future<bool> _isGenerated(File file) async =>
+      file.existsSync() &&
+      (await file.readAsString()).trimLeft().startsWith('// GENERATED CODE');
+
+  /// The timeline of a configurable widget with time-based entity fields:
+  /// one entry now and one at every later timestamp of the widget-wide timed
+  /// data and of the resolved entities, each reading the widget's data and
+  /// its entities at its own date.
+  String _swiftEntityTimelineBody(
+    ConfigurationSpec configuration, {
+    required String prefsExpr,
+    required bool hasDataFields,
+    required bool needsEntryTimedEntries,
+  }) {
+    final hasTimedData = spec.hasTimedData;
+    final dataClass = '${spec.className}Data';
+    final entry = '${spec.className}HomeWidgetEntry';
+    final buffer = StringBuffer();
+    if (hasDataFields) buffer.writeln('    let prefs = $prefsExpr');
+    if (hasTimedData) {
+      buffer.writeln(
+        '    let timedEntries = $dataClass.loadTimedEntries(prefs)',
+      );
+    } else if (hasDataFields) {
+      buffer.writeln('    let data = $dataClass.fromUserDefaults(prefs)');
+    }
+    buffer.write('''
+    let now = Date()
+    var dates: Set<Date> = [now]
+''');
+    if (hasTimedData) {
+      buffer.writeln(
+        '    dates.formUnion(timedEntries.map { \$0.date }.filter { \$0 > now })',
+      );
+    }
+    for (final entity in configuration.entities) {
+      if (!entity.hasTimedFields) continue;
+      buffer.writeln(
+        '    dates.formUnion((configuration.${entity.key}?.timedData ?? [])'
+        '.map { \$0.date }.filter { \$0 > now })',
+      );
+    }
+    final arguments = [
+      'date: date',
+      if (hasTimedData)
+        'data: $dataClass.fromUserDefaults('
+            'prefs, at: date, timedEntries: timedEntries)'
+      else if (hasDataFields)
+        'data: data',
+      if (needsEntryTimedEntries) 'timedEntries: timedEntries',
+      'configuration: ${configuration.configurationClassName}'
+          '(configuration, at: date)',
+    ];
+    buffer.write('''
+    let entries = dates.sorted().map { date in
+      $entry(
+''');
+    for (final (index, argument) in arguments.indexed) {
+      buffer.writeln(
+        '        $argument${index == arguments.length - 1 ? '' : ','}',
+      );
+    }
+    buffer.write('''
+      )
+    }
+    completion(Timeline(entries: entries, policy: .atEnd))
+''');
+    return buffer.toString();
+  }
+
+  /// The record of every entity option and the resolved configuration of a
+  /// configurable widget: what `Widget.swift` alone needs of it.
+  String _swiftConfigurationContent(ConfigurationSpec configuration) {
+    final widgetClassName = spec.className;
+    final configurationName = configuration.configurationClassName;
+    final buffer = StringBuffer();
+
+    String entityRead(ConfigurationEntity entity, String id) {
+      final record = entity.swiftRecordName;
+      return '$record.resolve($id, in: $record.all())';
+    }
+
+    String previewRead(ConfigurationEntity entity) {
+      final record = entity.swiftRecordName;
+      final sample = entity.hasPreviewEntity ? '$record.preview' : null;
+      if (!spec.iosUsesLiveDataInPreview) return sample ?? 'nil';
+      final live = entityRead(entity, 'nil');
+      return sample == null ? live : '$live ?? $sample';
+    }
+
+    for (final entity in configuration.entities) {
+      buffer
+        ..write(_swiftEntityRecord(entity))
+        ..writeln();
+    }
+
+    final previewLiterals = {
+      for (final (option, literal) in configuration.swiftPreviewLiterals)
+        option.key: literal,
+    };
+
+    void initializer(String Function(HWConfigurationOption) value) {
+      buffer.writeln('    $configurationName(');
+      final options = configuration.options;
+      for (final (index, option) in options.indexed) {
+        final comma = index == options.length - 1 ? '' : ',';
+        buffer.writeln('      ${option.key}: ${value(option)}$comma');
+      }
+      buffer.writeln('    )');
+    }
+
+    buffer.writeln('struct $configurationName {');
+    for (final option in configuration.options) {
+      buffer.writeln(
+        '  let ${option.key}: ${option.swiftFieldType(widgetClassName)}',
+      );
+    }
+    buffer
+      ..writeln()
+      ..writeln('  static var defaults: $configurationName {');
+    initializer(
+      (option) => switch (option) {
+        HWEntityOption() => entityRead(configuration.entityOf(option), 'nil'),
+        _ =>
+          (option as HWDataType<dynamic>).codegenSwiftDefaultLiteral() ?? 'nil',
+      },
+    );
+    buffer
+      ..writeln('  }')
+      ..writeln()
+      ..writeln('  static var preview: $configurationName {');
+    initializer(
+      (option) => switch (option) {
+        HWEntityOption() => previewRead(configuration.entityOf(option)),
+        _ => previewLiterals[option.key] ?? 'nil',
+      },
+    );
+    buffer.write('''
+  }
+}
+
+@available(iOS 17.0, *)
+extension $configurationName {
+  init(_ intent: ${configuration.iosIntentName}) {
+''');
+    buffer.writeln('    self.init(');
+    final options = configuration.options;
+    for (final (index, option) in options.indexed) {
+      final comma = index == options.length - 1 ? '' : ',';
+      final value = option.swiftIntentValue('intent');
+      final read = option is HWEntityOption
+          ? entityRead(configuration.entityOf(option), value)
+          : value;
+      buffer.writeln('      ${option.key}: $read$comma');
+    }
+    buffer.write('''
+    )
+  }
+}
+''');
+
+    if (configuration.entities.any((entity) => entity.hasTimedFields)) {
+      buffer.write('''
+
+extension $configurationName {
+  init(_ configuration: $configurationName, at date: Date) {
+    self.init(
+''');
+      for (final (index, option) in options.indexed) {
+        final comma = index == options.length - 1 ? '' : ',';
+        final value = switch (option) {
+          HWEntityOption() when configuration.entityOf(option).hasTimedFields =>
+            'configuration.${option.key}.map { '
+                '${configuration.entityOf(option).swiftRecordName}'
+                '(\$0, at: date) }',
+          _ => 'configuration.${option.key}',
+        };
+        buffer.writeln('      ${option.key}: $value$comma');
+      }
+      buffer.write('''
+    )
+  }
+}
+''');
+    }
+    return buffer.toString();
+  }
+
+  /// The record of [entity]: its id, title and subtitle and every field the
+  /// widget reads, read out of the entities file the app saves, and the
+  /// entity the gallery shows when it has one.
+  String _swiftEntityRecord(ConfigurationEntity entity) {
+    final record = entity.swiftRecordName;
+    final flavorEnum = iosFlavorEnumName('${spec.className}HomeWidget');
+    final fields = entity.fields;
+    final timedFields = entity.timedFields;
+    final timed = entity.hasTimedFields;
+    final timedStruct = entity.timedDataClassName;
+    final timedEntryType = '(date: Date, values: $timedStruct)';
+    final buffer = StringBuffer()..write('''
+struct $record {
+  let id: String
+  let title: String
+  let subtitle: String?
+''');
+    for (final field in fields) {
+      buffer.writeln('  let ${field.key}: ${field.data.swiftType}?');
+    }
+    for (final list in entity.lists) {
+      buffer.writeln('  let ${list.key}: [${list.itemClassName}]');
+    }
+    for (final field in timedFields) {
+      buffer.writeln('  let ${field.key}: ${field.data.swiftType}?');
+    }
+    if (timed) buffer.writeln('  let timedData: [$timedEntryType]');
+    buffer.writeln();
+
+    if (entity.hasPreviewEntity) {
+      String timedPreview(HWEntityData<dynamic> field) =>
+          _swiftSampleLiteral(field.data, entity.previewTimedValue(field));
+      final arguments = [
+        'id: ""',
+        'title: "${escapeSwiftStringLiteral(entity.previewTitle)}"',
+        'subtitle: ${entity.previewSubtitle == null ? 'nil' : '"${escapeSwiftStringLiteral(entity.previewSubtitle!)}"'}',
+        for (final field in fields)
+          '${field.key}: '
+              '${_swiftSampleLiteral(field.data, entity.previewValue(field))}',
+        for (final list in entity.lists)
+          '${list.key}: '
+              '${list.sampleItemCount > 0 ? '${list.itemClassName}.previewItems' : '[]'}',
+        for (final field in timedFields) '${field.key}: ${timedPreview(field)}',
+        if (timed)
+          'timedData: [(date: .distantPast, values: $timedStruct('
+              '${[
+            for (final field in timedFields)
+              '${field.key}: ${timedPreview(field)}',
+          ].join(', ')}))]',
+      ];
+      buffer
+        ..writeln('  static let preview = $record(${arguments.join(', ')})')
+        ..writeln();
+    }
+
+    buffer.write('''
+  static func all() -> [$record] {
+    let defaults = UserDefaults(suiteName: $flavorEnum.appGroupId)
+    guard let path = defaults?.string(forKey: "${escapeSwiftStringLiteral(entity.storageKey)}"),
+      let data = FileManager.default.contents(atPath: path),
+      let items = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]]
+    else { return [] }
+    return items.compactMap(fromJson)
+  }
+
+  static func fromJson(_ values: [String: Any]) -> $record? {
+    guard let id = values["id"] as? String, let title = values["title"] as? String else {
+      return nil
+    }
+''');
+    if (timed) {
+      buffer.write('''
+    let timedData = $timedStruct.entries(values["timedData"])
+    let active = $timedStruct.active(timedData, at: Date()) ?? $timedStruct.fromJson([:])
+''');
+    }
+    buffer.write('''
+    return $record(
+      id: id,
+      title: title,
+''');
+    final reads = [
+      'subtitle: values["subtitle"] as? String',
+      for (final field in fields)
+        '${field.key}: ${_swiftJsonNodeRead(
+          structName: record,
+          key: field.key,
+          child: _SwiftJsonNode()..leafType = field.data,
+          preview: false,
+        )}',
+      for (final list in entity.lists)
+        '${list.key}: ${list.itemClassName}.fromJsonArray('
+            'values["${escapeSwiftStringLiteral(list.key)}"]) ?? []',
+      for (final field in timedFields) '${field.key}: active.${field.key}',
+      if (timed) 'timedData: timedData',
+    ];
+    for (final (index, read) in reads.indexed) {
+      buffer.writeln('      $read${index == reads.length - 1 ? '' : ','}');
+    }
+    buffer.write('''
+    )
+  }
+
+  static func resolve(_ id: String?, in all: [$record]) -> $record? {
+    all.first { \$0.id == id } ?? all.first
+  }
+}
+''');
+
+    if (timed) {
+      buffer.write('''
+
+extension $record {
+  init(_ record: $record, at date: Date) {
+    let active = $timedStruct.active(record.timedData, at: date) ?? $timedStruct.fromJson([:])
+    self.init(
+''');
+      final values = [
+        'id: record.id',
+        'title: record.title',
+        'subtitle: record.subtitle',
+        for (final field in fields) '${field.key}: record.${field.key}',
+        for (final list in entity.lists) '${list.key}: record.${list.key}',
+        for (final field in timedFields) '${field.key}: active.${field.key}',
+        'timedData: record.timedData',
+      ];
+      for (final (index, value) in values.indexed) {
+        buffer.writeln('      $value${index == values.length - 1 ? '' : ','}');
+      }
+      buffer.write('''
+    )
+  }
+}
+''');
+      buffer
+        ..writeln()
+        ..write(_swiftEntityTimedStruct(entity));
+    }
+
+    for (final list in entity.lists) {
+      buffer
+        ..writeln()
+        ..write(_swiftListItemStruct(list.group, name: list.itemClassName));
+    }
+    return buffer.toString();
+  }
+
+  /// The struct holding the time-based fields of [entity] from one instant
+  /// on, with the factories reading the `timedData` of an entity and picking
+  /// the entry shown at a date.
+  String _swiftEntityTimedStruct(ConfigurationEntity entity) {
+    final structName = entity.timedDataClassName;
+    final entryType = '(date: Date, values: $structName)';
+    final buffer = StringBuffer()..writeln('struct $structName {');
+    for (final field in entity.timedFields) {
+      buffer.writeln('  let ${field.key}: ${field.data.swiftType}?');
+    }
+    buffer.write('''
+
+  static func entries(_ value: Any?) -> [$entryType] {
+    guard let json = value as? [String: Any] else { return [] }
+    var entries: [$entryType] = []
+    for (key, value) in json {
+      guard let millis = Double(key), let values = value as? [String: Any] else { continue }
+      entries.append((date: Date(timeIntervalSince1970: millis / 1000), values: fromJson(values)))
+    }
+    return entries.sorted { \$0.date < \$1.date }
+  }
+
+  static func active(_ entries: [$entryType], at date: Date) -> $structName? {
+    entries.last { \$0.date <= date }?.values
+  }
+
+  static func fromJson(_ values: [String: Any]) -> $structName {
+    $structName(
+''');
+    final reads = [
+      for (final field in entity.timedFields)
+        '${field.key}: ${_swiftJsonNodeRead(
+          structName: structName,
+          key: field.key,
+          child: _SwiftJsonNode()..leafType = field.data,
+          preview: false,
+        )}',
+    ];
+    for (final (index, read) in reads.indexed) {
+      buffer.writeln('      $read${index == reads.length - 1 ? '' : ','}');
+    }
+    buffer.write('''
+    )
+  }
+}
+''');
+    return buffer.toString();
   }
 
   /// Whether the Swift package Flutter generates for the app's plugins holds
@@ -1167,7 +1785,29 @@ $pad}
       };
     }
 
+    final choiceLocale = localization?.defaultLocale;
+    for (final option in _translatedChoiceOptions) {
+      for (final choice in option.choices) {
+        final name = choice.resourceNameFor(spec.resourcePrefix, choiceLocale);
+        if (name == null) continue;
+        entries[name] = choice.titleLookup(choiceLocale);
+      }
+    }
+
     return entries;
+  }
+
+  /// The choice options with a translated choice title that an `HWText` iOS
+  /// renders shows, in render order, through the extension's string catalog.
+  List<HWChoiceOption> get _translatedChoiceOptions {
+    final options = <HWChoiceOption>[];
+    for (final widget in spec.effectiveWidgetTree.iosDescendants) {
+      if (widget is! HWText) continue;
+      final data = widget.dataType.unwrapped;
+      if (data is! HWChoiceOption || !data.rendersTranslatedTitles) continue;
+      if (!options.contains(data)) options.add(data);
+    }
+    return options;
   }
 
   /// The Swift struct holding the JSON group rooted at [key].
@@ -1515,8 +2155,8 @@ $pad}
   ///
   /// Every property is optional, as on the data struct, so a widget reads an
   /// item field the way it reads a root one; `fromJson` applies the defaults.
-  String _swiftListItemStruct(ListDataGroup group) {
-    final structName = group.itemClassName(spec.className);
+  String _swiftListItemStruct(ListDataGroup group, {String? name}) {
+    final structName = name ?? group.itemClassName(spec.className);
     final buffer = StringBuffer();
     buffer.writeln('struct $structName {');
     for (final field in group.fields) {

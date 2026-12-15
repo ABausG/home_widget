@@ -22,14 +22,24 @@ import '../util/package_config.dart';
 /// yet) the field is skipped silently rather than failing generation.
 ///
 /// Runtime images are never validated: their bytes only exist at runtime —
-/// except for the `previewAsset` a runtime image previews with, and the
-/// `previewValues` of an item image, which are bundled assets and are checked
-/// exactly like a declared one.
+/// except for the `previewAsset` a runtime image previews with, an entity
+/// field's included, time-based or not, and the `previewAsset` and
+/// `previewValues` of an item image, in an entity's list too, which are
+/// bundled assets and are checked exactly like a declared one.
 void validateAssets(WidgetSpec spec, Directory projectRoot) {
   final references = <_AssetReference>[
     for (final image in spec.assetImageFields) _AssetReference.from(image),
     for (final image in spec.previewAssetImageFields)
       _AssetReference.preview(image.previewAsset!),
+    for (final entity
+        in spec.configuration?.entities ?? const <ConfigurationEntity>[])
+      for (final image in [...entity.imageFields, ...entity.timedImageFields])
+        if (image.previewAsset case final asset?)
+          _AssetReference.of(
+            asset,
+            origin: 'previewAsset of HWEntityData(${entity.key}, '
+                "HWImageData('${image.key}'))",
+          ),
     for (final preview in spec.listPreviewAssets)
       _AssetReference.itemPreview(preview),
   ];
@@ -101,10 +111,11 @@ class _AssetReference {
   factory _AssetReference.itemPreview(ListPreviewAsset preview) {
     final index = preview.index;
     final argument = index == null ? 'previewAsset' : 'previewValues[$index]';
+    final entity = preview.entityKey;
     return _AssetReference.of(
       preview.asset,
       origin: '$argument of HWItemData "${preview.fieldKey}" in list '
-          '"${preview.listKey}"',
+          '"${preview.listKey}"${entity == null ? '' : ' of entity "$entity"'}',
     );
   }
 

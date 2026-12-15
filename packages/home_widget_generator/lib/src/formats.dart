@@ -184,12 +184,37 @@ class HWDataCurrency extends HWCurrency {
   HWDataType<dynamic>? get dataField => data;
 
   @override
-  String toSwift(int indent, {required String dataExpr}) =>
-      '${data.unwrapped.swiftAccess(dataExpr)} ?? ""';
+  String toSwift(int indent, {required String dataExpr}) {
+    final value = data.unwrapped;
+    if (value is HWChoiceOption) return value.swiftValueAccess(dataExpr);
+    final read = value.swiftReadExpr(dataExpr);
+    return _mayBeMissing(value, read, value.swiftAccess(dataExpr))
+        ? '$read ?? ""'
+        : read;
+  }
 
   @override
-  String toKotlin(int indent, {required String dataExpr}) =>
-      '${data.unwrapped.kotlinAccess(dataExpr)} ?: ""';
+  String toKotlin(int indent, {required String dataExpr}) {
+    final value = data.unwrapped;
+    if (value is HWChoiceOption) return value.kotlinValueAccess(dataExpr);
+    final read = value.kotlinReadExpr(dataExpr);
+    return _mayBeMissing(value, read, value.kotlinAccess(dataExpr))
+        ? '$read ?: ""'
+        : read;
+  }
+
+  /// Whether [read], the read of [value], can be missing: not where it is
+  /// fixed, an option that always has a value, or a read applying a default
+  /// on top of [access].
+  static bool _mayBeMissing(
+    HWDataType<dynamic> value,
+    String read,
+    String access,
+  ) {
+    if (value.isFixed) return false;
+    if (value case final HWConfigurationOption option) return option.isNullable;
+    return read == access;
+  }
 
   @override
   String toString() => 'HWCurrency.data(${data.key})';
@@ -774,11 +799,17 @@ class HWDataTimeZone extends HWTimeZone {
 
   @override
   String toSwift(int indent, {required String dataExpr}) =>
-      data.unwrapped.swiftAccess(dataExpr);
+      switch (data.unwrapped) {
+        final HWChoiceOption choice => choice.swiftValueAccess(dataExpr),
+        final value => value.swiftReadExpr(dataExpr),
+      };
 
   @override
   String toKotlin(int indent, {required String dataExpr}) =>
-      data.unwrapped.kotlinAccess(dataExpr);
+      switch (data.unwrapped) {
+        final HWChoiceOption choice => choice.kotlinValueAccess(dataExpr),
+        final value => value.kotlinReadExpr(dataExpr),
+      };
 
   @override
   String toString() => 'HWTimeZone.data(${data.key})';

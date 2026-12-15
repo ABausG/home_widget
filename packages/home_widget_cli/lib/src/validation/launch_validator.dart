@@ -170,7 +170,7 @@ void _validateLinkIds(
     }
   }
 
-  final types = <String, Map<String, HWPayloadType>>{};
+  final types = <String, Map<String, HWPayloadEntry>>{};
   for (final site in sites) {
     final link = site.target;
     _validateSharedPayloadTypes(

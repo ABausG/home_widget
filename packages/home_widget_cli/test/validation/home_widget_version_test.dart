@@ -372,6 +372,67 @@ void main() {
     });
   });
 
+  group('validateConfigurationSupport', () {
+    const unit = HWChoiceOption(
+      'unit',
+      title: 'Unit',
+      choices: [HWChoice('a', title: 'A'), HWChoice('b', title: 'B')],
+      defaultValue: 'a',
+    );
+    final configurable = WidgetSpec(
+      data: const HomeWidget(
+        name: 'Weather',
+        iOS: HomeWidgetIOSConfiguration(groupId: 'group.weather'),
+        configuration: HomeWidgetConfiguration(options: [unit]),
+      ),
+      className: 'Weather',
+      widgetTree: const HWText(unit),
+    );
+
+    test('rejects a hosted home_widget without the configuration lookups', () {
+      lock('0.10.0');
+
+      expect(
+        () => validateConfigurationSupport(configurable, tempDir),
+        throwsA(
+          isA<GeneratorError>().having(
+            (e) => e.message,
+            'message',
+            allOf(
+              startsWith('Widget "Weather": this widget is configurable'),
+              contains(
+                'home_widget $minimumConfigurationHomeWidgetVersion or newer',
+              ),
+            ),
+          ),
+        ),
+      );
+    });
+
+    test('accepts the release with them and anything newer', () {
+      for (final version in const [
+        minimumConfigurationHomeWidgetVersion,
+        '0.12.0',
+      ]) {
+        lock(version);
+        expect(
+          () => validateConfigurationSupport(configurable, tempDir),
+          returnsNormally,
+          reason: version,
+        );
+      }
+    });
+
+    test('does not apply to a widget users do not configure', () {
+      lock('0.9.0');
+
+      expect(
+        () => validateConfigurationSupport(_spec(), tempDir),
+        returnsNormally,
+      );
+    });
+  });
+
   group('requireHomeWidgetVersion', () {
     void require() => requireHomeWidgetVersion(
           tempDir,

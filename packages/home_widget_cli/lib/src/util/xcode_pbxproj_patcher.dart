@@ -2046,6 +2046,204 @@ Future<void> ensureWidgetResourceFilesInXcodeProject({
   });
 }
 
+/// Wires what a configurable widget needs into the Xcode project, or takes it
+/// out again when [configurable] is `false`.
+///
+/// `<widgetClassName>/[sharedFileName]` holds the configuration intent and the
+/// entities it picks from. `Runner` resolves them when it reports placed
+/// widgets, so the file becomes a member of the app target as well as the
+/// extension target, the way an interaction intent does. It calls nothing of
+/// `home_widget`, so the extension links nothing for it.
+///
+/// [registrationsPath], relative to `ios/`, is the `Runner`-only file
+/// registering every configurable widget with the plugin. It is wired into
+/// the app target while [registers] is `true`, and taken out otherwise.
+///
+/// The flavor enum of the shared file switches on the `HW_FLAVOR_<X>`
+/// conditions, which only the extension configurations have on their own.
+/// Every app configuration of a flavor gets its condition while
+/// [runnerFlavorConditions] holds it, and loses it otherwise; unflavored app
+/// configurations are left alone. A condition no app configuration takes is
+/// warned about.
+Future<void> syncWidgetConfigurationInXcodeProject({
+  required File pbxprojFile,
+  required String widgetClassName,
+  required String sharedFileName,
+  required bool configurable,
+  required String registrationsPath,
+  required bool registers,
+  required Set<String> runnerFlavorConditions,
+}) async {
+  final projectName = xcodeProjectName(pbxprojFile);
+  final projectDir = _projectDirOf(pbxprojFile);
+  final ids = _InteractivityIds(
+    widgetClassName,
+    sharedFileName,
+    exceptionKey: 'configuration:',
+  );
+  var unmatched = <String>{};
+  var appTarget = 'Runner';
+
+  await _updateXcodeProject(pbxprojFile, (editor) {
+    final runner = _appTarget(editor.project, projectName);
+    appTarget = _appTargetName(editor.project, projectName);
+    final target = editor.project.nativeTargetNamed(widgetClassName);
+    if (!configurable || runner == null || target == null) {
+      editor.removeObjects(ids.intent);
+    } else {
+      _wireIntentFile(
+        editor,
+        ids: ids,
+        widgetClassName: widgetClassName,
+        intentFileName: sharedFileName,
+        runnerTargetId: runner.id,
+      );
+    }
+
+    _syncAppSourceFile(
+      editor,
+      runnerTargetId: runner?.id,
+      path: registrationsPath,
+      present: registers,
+    );
+
+    final matched = <String>{};
+    for (final config in _runnerBuildConfigurations(
+      editor.project,
+      projectDir: projectDir,
+      projectName: projectName,
+    )) {
+      final flavor = config.flavor;
+      if (flavor == null) continue;
+      final condition = flavorCompilationCondition(flavor);
+      final present = runnerFlavorConditions.contains(condition);
+      if (present) matched.add(condition);
+      _updateBuildSettingToken(
+        editor,
+        config.id,
+        _compilationConditionsKey,
+        condition,
+        present: present,
+      );
+    }
+    unmatched = runnerFlavorConditions.difference(matched);
+    return 'Synced the configuration wiring of $widgetClassName.';
+  });
+
+  for (final condition in unmatched) {
+    logger.warn(
+      'Warning: No $appTarget build configuration belongs to the flavor of '
+      '$condition, so its configurable widgets read the base App Group '
+      'there. Add $condition to $_compilationConditionsKey of the app '
+      'configurations of that flavor.',
+    );
+  }
+}
+
+const _compilationConditionsKey = 'SWIFT_ACTIVE_COMPILATION_CONDITIONS';
+
+/// Wires the String Catalog at [path], relative to `ios/`, into the app
+/// target as a resource while [present] is `true`, and takes its file
+/// reference, group entry, build file and Resources entry out otherwise.
+///
+/// The catalog holds the translated titles of the configuration UI, which
+/// the Edit Widget screen reads from the app target alone. While it is
+/// present every one of [locales] is added to `knownRegions`; nothing is
+/// ever removed from there, as other resources may rely on the regions.
+Future<void> syncConfigurationStringTableInXcodeProject({
+  required File pbxprojFile,
+  required String path,
+  required bool present,
+  List<String> locales = const [],
+}) async {
+  final projectName = xcodeProjectName(pbxprojFile);
+  await _updateXcodeProject(pbxprojFile, (editor) {
+    _syncAppSourceFile(
+      editor,
+      runnerTargetId: _appTarget(editor.project, projectName)?.id,
+      path: path,
+      present: present,
+      resource: true,
+    );
+    if (present) _patchKnownRegions(editor, locales: locales);
+    return present
+        ? 'Wired $path into the app target.'
+        : 'Took $path out of the app target.';
+  });
+}
+
+/// Makes the file at [path], relative to `ios/`, a source of the app target
+/// [runnerTargetId] while [present] is `true`, and takes it out otherwise;
+/// with [resource] it is a String Catalog the target copies as a resource.
+///
+/// The file goes into the main group's child group for its folder. An app
+/// target building that folder as a synchronized group already builds the
+/// file, so nothing is added there. Without the group or the build phase the
+/// developer is told to add the file in Xcode.
+void _syncAppSourceFile(
+  PbxprojEditor editor, {
+  required String? runnerTargetId,
+  required String path,
+  required bool present,
+  bool resource = false,
+}) {
+  final fileRefId = xcodeObjectId('fileref:app:$path');
+  final buildFileId = xcodeObjectId('buildfile:app:$path');
+  final project = editor.project;
+  final runner = project.object(runnerTargetId);
+  if (!present || runner == null) {
+    editor.removeObjects({fileRefId, buildFileId});
+    return;
+  }
+
+  final name = p.posix.basename(path);
+  final folder = p.posix.dirname(path);
+  final synchronized = runner
+      .strings('fileSystemSynchronizedGroups')
+      .any((id) => project.object(id)?.string('path') == folder);
+  if (synchronized) return;
+
+  final mainGroup = project.object(project.rootProject?.string('mainGroup'));
+  final groupId = [
+    for (final childId in mainGroup?.strings('children') ?? const <String>[])
+      if (project.objectOfIsa(childId, 'PBXGroup') case final group?)
+        if (group.string('path') == folder) childId,
+  ].firstOrNull;
+  final phaseName = resource ? 'Resources' : 'Sources';
+  final phase = project
+      .buildPhasesOf(runner, 'PBX${phaseName}BuildPhase')
+      .firstOrNull
+      ?.id;
+  final runnerName = runner.string('name') ?? 'Runner';
+  if (groupId == null || phase == null) {
+    logger.warn(
+      'Warning: $name could not be wired into the Xcode project: it needs a '
+      'group for the ios/$folder folder and a $phaseName build phase in '
+      '$runnerName. Add ios/$path to the $runnerName target in Xcode.',
+    );
+    return;
+  }
+
+  final fileType = resource ? 'text.json.xcstrings' : 'sourcecode.swift';
+  if (project.object(fileRefId) == null) {
+    editor.insertObjects('PBXFileReference', '''
+\t\t$fileRefId /* $name */ = {isa = PBXFileReference; lastKnownFileType = $fileType; path = ${pbxLiteral(name)}; sourceTree = "<group>"; };
+''');
+  }
+  if (editor.project.object(buildFileId) == null) {
+    editor.insertObjects('PBXBuildFile', '''
+\t\t$buildFileId /* $name in $phaseName */ = {isa = PBXBuildFile; fileRef = $fileRefId /* $name */; };
+''');
+  }
+  editor.addArrayEntry(
+    phase,
+    'files',
+    buildFileId,
+    comment: '$name in $phaseName',
+  );
+  editor.addArrayEntry(groupId, 'children', fileRefId, comment: name);
+}
+
 /// How a widget extension gets at the `home_widget` plugin its interaction
 /// intent calls.
 enum WidgetPluginLinkage {
@@ -2491,14 +2689,18 @@ String _podsXcconfigContent(
 }
 
 final class _InteractivityIds {
-  _InteractivityIds(String widgetClassName, String intentFileName)
-      : intentFileRefId =
+  _InteractivityIds(
+    String widgetClassName,
+    String intentFileName, {
+    String exceptionKey = '',
+  })  : intentFileRefId =
             xcodeObjectId('fileref:$intentFileName:$widgetClassName'),
         intentBuildFileId =
             xcodeObjectId('buildfile:$intentFileName:$widgetClassName'),
         runnerIntentBuildFileId =
             xcodeObjectId('buildfile:app:$intentFileName:$widgetClassName'),
-        runnerExceptionId = xcodeObjectId('fsex:app:$widgetClassName'),
+        runnerExceptionId =
+            xcodeObjectId('fsex:app:$exceptionKey$widgetClassName'),
         packageProductId = xcodeObjectId('package:plugins:$widgetClassName'),
         packageBuildFileId =
             xcodeObjectId('buildfile:package:plugins:$widgetClassName'),

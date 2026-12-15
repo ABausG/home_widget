@@ -174,7 +174,7 @@ HWBoolConditional(
 
 ### Nesting rules and generation errors
 
-- **Always outermost:** `HWAppearanceData` picks between whole values, so it cannot sit inside `HWJson`, `HWTimedData`, `HWItemData`, or another `HWAppearanceData`. Put the wrapper inside each side instead:
+- **Always outermost:** `HWAppearanceData` picks between whole values, so it cannot sit inside `HWJson`, `HWTimedData`, `HWItemData`, `HWEntityData`, [`HWChoiceData`](/generator/choice-data), or another `HWAppearanceData`, and no side can be an `HWChoiceData`. Put the wrapper inside each side instead:
 
 ```dart
 // Valid
