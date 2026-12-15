@@ -11,6 +11,9 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import androidx.core.os.BundleCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -24,6 +27,11 @@ import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler
 import io.flutter.plugin.common.MethodChannel.Result
 import io.flutter.plugin.common.PluginRegistry
+import java.util.concurrent.Executor
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -70,28 +78,39 @@ class HomeWidgetPlugin :
         if (call.hasArgument("id") && call.hasArgument("data")) {
           val id = call.argument<String>("id")
           val data = call.argument<Any>("data")
-          val prefs = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
-          if (data != null) {
-            prefs.putBoolean("$doubleLongPrefix$id", data is Double)
-            when (data) {
-              is Boolean -> prefs.putBoolean(id, data)
-              is Float -> prefs.putFloat(id, data)
-              is String -> prefs.putString(id, data)
-              is Double -> prefs.putLong(id, java.lang.Double.doubleToRawLongBits(data))
-              is Int -> prefs.putInt(id, data)
-              is Long -> prefs.putLong(id, data)
-              else ->
-                  result.error(
-                      "-10",
-                      "Invalid Type ${data!!::class.java.simpleName}. Supported types are Boolean, Float, String, Double, Long",
-                      IllegalArgumentException(),
-                  )
-            }
-          } else {
-            prefs.remove(id)
-            prefs.remove("$doubleLongPrefix$id")
+          when (data) {
+            null,
+            is Boolean,
+            is Float,
+            is String,
+            is Double,
+            is Int,
+            is Long -> {}
+            else ->
+                return result.error(
+                    "-10",
+                    "Invalid Type ${data::class.java.simpleName}. Supported types are Boolean, Float, String, Double, Long",
+                    IllegalArgumentException(),
+                )
           }
-          result.success(prefs.commit())
+          runOnDataQueue(result) {
+            val prefs = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
+            if (data != null) {
+              prefs.putBoolean("$doubleLongPrefix$id", data is Double)
+              when (data) {
+                is Boolean -> prefs.putBoolean(id, data)
+                is Float -> prefs.putFloat(id, data)
+                is String -> prefs.putString(id, data)
+                is Double -> prefs.putLong(id, java.lang.Double.doubleToRawLongBits(data))
+                is Int -> prefs.putInt(id, data)
+                is Long -> prefs.putLong(id, data)
+              }
+            } else {
+              prefs.remove(id)
+              prefs.remove("$doubleLongPrefix$id")
+            }
+            prefs.commit()
+          }
         } else {
           result.error(
               "-1",
@@ -105,14 +124,16 @@ class HomeWidgetPlugin :
           val id = call.argument<String>("id")
           val defaultValue = call.argument<Any>("defaultValue")
 
-          val prefs = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+          runOnDataQueue(result) {
+            val prefs = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 
-          val value = prefs.all[id] ?: defaultValue
+            val value = prefs.all[id] ?: defaultValue
 
-          if (value is Long && prefs.getBoolean("$doubleLongPrefix$id", false)) {
-            result.success(java.lang.Double.longBitsToDouble(value))
-          } else {
-            result.success(value)
+            if (value is Long && prefs.getBoolean("$doubleLongPrefix$id", false)) {
+              java.lang.Double.longBitsToDouble(value)
+            } else {
+              value
+            }
           }
         } else {
           result.error(
@@ -124,15 +145,17 @@ class HomeWidgetPlugin :
       }
       "updateWidget" -> {
         val javaClass = resolveWidgetClass(call, result, "-3") ?: return
-        val intent = Intent(context, javaClass)
-        intent.action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-        val ids: IntArray =
-            AppWidgetManager.getInstance(context.applicationContext)
-                .getAppWidgetIds(ComponentName(context, javaClass))
-        intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-        intent.putExtra(HomeWidgetPlugin.TRIGGERED_FROM_HOME_WIDGET, true)
-        context.sendBroadcast(intent)
-        result.success(true)
+        runAfterPendingData(result) {
+          val intent = Intent(context, javaClass)
+          intent.action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+          val ids: IntArray =
+              AppWidgetManager.getInstance(context.applicationContext)
+                  .getAppWidgetIds(ComponentName(context, javaClass))
+          intent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+          intent.putExtra(HomeWidgetPlugin.TRIGGERED_FROM_HOME_WIDGET, true)
+          context.sendBroadcast(intent)
+          true
+        }
       }
       "updateWidgetPreview" -> {
         val javaClass = resolveWidgetClass(call, result, "-8") ?: return
@@ -271,6 +294,41 @@ class HomeWidgetPlugin :
   }
 
   /**
+   * Runs [block] on the queue that serializes all access to the Widget data and completes [result]
+   * with its outcome on the main thread.
+   *
+   * Saving and reading share the queue, so they take effect in the order they were called in, and
+   * none of the disk access happens on the main thread.
+   */
+  private fun runOnDataQueue(result: Result, block: () -> Any?) {
+    pendingDataTasks.incrementAndGet()
+    dataQueue.execute {
+      val outcome = runCatching(block)
+      pendingDataTasks.decrementAndGet()
+      mainHandler.post {
+        outcome
+            .mapCatching { result.success(it) }
+            .onFailure { result.error("error", it.message, Log.getStackTraceString(it)) }
+      }
+    }
+  }
+
+  /**
+   * Runs [block], which does not touch the disk, after everything that is waiting on the data
+   * queue.
+   *
+   * With nothing waiting it runs right away, so a call that is not awaited still takes effect
+   * before the caller goes on, for example before a background task ends.
+   */
+  private fun runAfterPendingData(result: Result, block: () -> Any?) {
+    if (pendingDataTasks.get() == 0) {
+      result.success(block())
+    } else {
+      runOnDataQueue(result, block)
+    }
+  }
+
+  /**
    * Resolves the AppWidgetProvider the call refers to.
    *
    * Returns `null` after completing [result] with [errorCode] when no name was given or no such
@@ -362,6 +420,20 @@ class HomeWidgetPlugin :
 
     private const val SAVED_STATE_KEY = "es.antonborri.home_widget.savedState"
     private const val LAUNCH_INTENT_KEY = "es.antonborri.home_widget.launchIntent"
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    /**
+     * A single thread shared by every engine of the process, so the main and the background isolate
+     * write in one order.
+     */
+    private val dataQueue: Executor =
+        ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, LinkedBlockingQueue()) {
+              Thread(it, "home_widget-data")
+            }
+            .apply { allowCoreThreadTimeOut(true) }
+
+    private val pendingDataTasks = AtomicInteger()
 
     private fun callbackHandleKey(key: String?): String =
         if (key == null) CALLBACK_HANDLE else "$CALLBACK_HANDLE.$key"
