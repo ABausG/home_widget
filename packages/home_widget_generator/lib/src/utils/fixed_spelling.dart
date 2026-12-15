@@ -19,4 +19,9 @@ String spellFixedValue(HWDataType<dynamic> value) => switch (value) {
       HWPayload() ||
       HWAppearanceData() =>
         '${value.runtimeType}',
+      HWLinearGradient() => 'HWGradient.linear',
+      HWRadialGradient() => 'HWGradient.radial',
+      HWEllipticalGradient() => 'HWGradient.elliptical',
+      HWSweepGradient() => 'HWGradient.sweep',
+      HWGradient(:final key) => 'HWGradient("$key")',
     };

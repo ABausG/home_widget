@@ -180,5 +180,189 @@ void main() {
         expect(result, contains('GlanceTheme.colors.onSurface'));
       });
     });
+
+    group('around a child painting its own background', () {
+      const outer = HWColor.fixed(0xFF0000FF);
+      const inner = HWColor.fixed(0xFFFF0000);
+      const outerFill = 'background(ColorProvider(day = Color(0xFF0000FF), '
+          'night = Color(0xFF0000FF)))';
+      const innerFill = 'background(ColorProvider(day = Color(0xFFFF0000), '
+          'night = Color(0xFFFF0000)))';
+      const decorated = HWDecoratedBox(
+        decoration: HWBoxDecoration(
+          color: inner,
+          borderRadius: HWBorderRadius.circular(12),
+        ),
+        child: HWText(HWString.fixed('t')),
+      );
+
+      for (final (name, node, room) in [
+        (
+          'expanded',
+          const HWSizedBox.expand(
+            child: HWColoredBox(color: outer, child: decorated),
+          ),
+          'fillMaxSize()',
+        ),
+        (
+          'sized',
+          const HWSizedBox(
+            width: 40,
+            height: 20,
+            child: HWColoredBox(color: outer, child: decorated),
+          ),
+          'width(40.0.dp).height(20.0.dp)',
+        ),
+      ]) {
+        test('a $name box gives the child all of it', () {
+          final kotlin = node.toKotlin(0, dataExpr: 'data');
+          expect(
+            kotlin,
+            startsWith('Box(\n    modifier = GlanceModifier.$room.$outerFill'),
+          );
+          expect(
+            kotlin,
+            contains('Text(modifier = GlanceModifier.fillMaxSize()'
+                '.$innerFill.cornerRadius(12.0.dp)'),
+          );
+        });
+      }
+
+      test('a weight in a row gives the child the width it takes', () {
+        final kotlin = const HWRow(
+          children: [
+            HWSizedBox(
+              width: double.infinity,
+              child: HWColoredBox(color: outer, child: decorated),
+            ),
+          ],
+        ).toKotlin(0, dataExpr: 'data');
+        expect(kotlin, contains('modifier = GlanceModifier.defaultWeight()'));
+        expect(
+          kotlin,
+          contains('Text(modifier = GlanceModifier.fillMaxWidth()'
+              '.$innerFill.cornerRadius(12.0.dp)'),
+        );
+      });
+
+      test('a button inside keeps the whole box as its tap target', () {
+        final kotlin = const HWSizedBox(
+          width: 120,
+          height: 40,
+          child: HWColoredBox(
+            color: outer,
+            child: HWButton(
+              'go',
+              child: HWColoredBox(
+                color: inner,
+                child: HWText(HWString.fixed('go')),
+              ),
+            ),
+          ),
+        ).toKotlin(0, dataExpr: 'data');
+        expect(
+          kotlin,
+          contains('Text(modifier = GlanceModifier.fillMaxSize().clickable('),
+        );
+        expect(kotlin, contains(innerFill));
+      });
+
+      const wide = HWSizedBox(
+        width: double.infinity,
+        child: HWText(HWString.fixed('w')),
+      );
+      const paintedWide = HWColoredBox(color: inner, child: wide);
+
+      test('a choice inside gets the background on each branch', () {
+        final kotlin = const HWRow(
+          children: [
+            HWColoredBox(
+              color: outer,
+              child: HWDataExists(
+                data: HWString('x'),
+                whenPresent: paintedWide,
+                whenAbsent: wide,
+              ),
+            ),
+            HWText(HWString.fixed('tail')),
+          ],
+        ).toKotlin(0, dataExpr: 'data');
+        expect(
+          kotlin,
+          startsWith('Row(modifier = GlanceModifier.fillMaxWidth()'),
+        );
+        expect(
+          kotlin,
+          contains('Box(\n            modifier = GlanceModifier.defaultWeight()'
+              '.$outerFill'),
+        );
+        expect(
+          kotlin,
+          contains('Text(modifier = GlanceModifier.$outerFill.defaultWeight()'),
+        );
+      });
+
+      for (final (name, choice, painted) in [
+        (
+          'an align in a branch',
+          const HWDataExists(
+            data: HWString('x'),
+            whenPresent: HWColoredBox(
+              color: inner,
+              child: HWText(HWString.fixed('t')),
+            ),
+            whenAbsent: HWAlign(
+              alignment: HWAlignment.bottomEnd,
+              child: HWText(HWString.fixed('t')),
+            ),
+          ),
+          'Box(modifier = GlanceModifier.$outerFill.fillMaxSize(), '
+              'contentAlignment = Alignment.BottomEnd)',
+        ),
+        (
+          'a bool conditional',
+          const HWBoolConditional(
+            data: HWBool('on', defaultValue: false),
+            whenTrue: paintedWide,
+            whenFalse: HWText(HWString.fixed('t')),
+          ),
+          'Box(\n        modifier = GlanceModifier.fillMaxWidth().$outerFill',
+        ),
+        (
+          'an appearance adaptive',
+          const HWAppearanceAdaptive(
+            light: paintedWide,
+            dark: HWText(HWString.fixed('t')),
+          ),
+          'Box(\n        modifier = GlanceModifier.fillMaxWidth().$outerFill',
+        ),
+        (
+          'a size adaptive',
+          const HWSizeAdaptive(
+            small: HWText(HWString.fixed('t')),
+            medium: paintedWide,
+          ),
+          'modifier = GlanceModifier.fillMaxWidth().$outerFill',
+        ),
+        (
+          'a padded choice',
+          const HWPadding(
+            padding: HWEdgeInsets.all(4),
+            child: HWDataExists(
+              data: HWString('x'),
+              whenPresent: paintedWide,
+              whenAbsent: wide,
+            ),
+          ),
+          'Box(modifier = GlanceModifier.$outerFill.fillMaxWidth().padding(',
+        ),
+      ]) {
+        test('$name keeps the room each branch takes', () {
+          final kotlin = HWColoredBox(color: outer, child: choice)
+              .toKotlin(0, dataExpr: 'data');
+          expect(kotlin, contains(painted));
+        });
+      }
+    });
   });
 }

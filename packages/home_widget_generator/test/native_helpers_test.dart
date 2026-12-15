@@ -72,6 +72,10 @@ void main() {
                 startsWith('private struct '),
                 contains('\nfunc ${helper.name}('),
               ),
+              allOf(
+                startsWith('enum '),
+                contains('\nfunc ${helper.name}('),
+              ),
             ),
             reason: '${helper.name} Swift body',
           );
@@ -87,6 +91,10 @@ void main() {
             // function it is emitted as after that.
             allOf(
               startsWith('private val '),
+              contains('\nprivate fun ${helper.kotlinName}('),
+            ),
+            allOf(
+              startsWith('private data class '),
               contains('\nprivate fun ${helper.kotlinName}('),
             ),
           ),
@@ -310,6 +318,8 @@ void main() {
         HWNativeHelper.hwDayNight,
         HWNativeHelper.hwAppearanceColor,
         HWNativeHelper.hwAppearanceImage,
+        HWNativeHelper.hwGradientImages,
+        HWNativeHelper.hwDecodeGradient,
       };
       for (final helper in HWNativeHelper.values) {
         expect(
@@ -354,6 +364,43 @@ void main() {
           helper.kotlinImports,
           isNot(contains(startsWith('import java.time'))),
           reason: '${helper.name} needs desugaring on API 23',
+        );
+      }
+    });
+  });
+
+  group('kotlinIn', () {
+    test('names every Kotlin type after the widget declaring it', () {
+      for (final helper in HWNativeHelper.values) {
+        final body = helper.kotlinIn('Brand');
+        if (body == null) continue;
+        for (final type in HWNativeHelper.kotlinScopedTypes) {
+          expect(body, isNot(contains(type)), reason: helper.name);
+        }
+      }
+      expect(
+        HWNativeHelper.hwGradient.kotlinIn('Brand'),
+        contains('private data class BrandGradientValue('),
+      );
+      expect(
+        HWNativeHelper.hwDecodeGradient.kotlinIn('Other'),
+        contains('private fun hwDecodeGradient(raw: String?): '
+            'OtherGradientValue?'),
+      );
+    });
+
+    test('declares no other class at file scope', () {
+      for (final helper in HWNativeHelper.values) {
+        final body = helper.kotlin;
+        if (body == null) continue;
+        final declared = RegExp(
+          r'^(?:private )?(?:data |enum )?class (\w+)',
+          multiLine: true,
+        ).allMatches(body).map((match) => match.group(1));
+        expect(
+          declared,
+          everyElement(isIn(HWNativeHelper.kotlinScopedTypes)),
+          reason: helper.name,
         );
       }
     });

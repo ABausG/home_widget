@@ -1,0 +1,594 @@
+---
+title: HWGradient
+description: Stored Flutter gradients and schema-written linear, radial, elliptical, and sweep gradients for widget backgrounds and decorated boxes.
+---
+
+# HWGradient
+
+`HWGradient` paints a gradient in [`HWBoxDecoration.gradient`](/generator/styling/hw-box-decoration) or as the widget's `backgroundGradient` on Android and iOS.
+
+There are two ways to supply a gradient:
+
+1. **Stored whole by your app (`HWGradient('key')`)** — pass a Flutter `LinearGradient`, `RadialGradient`, or `SweepGradient` straight from your app (such as a design-system or theme-extension gradient) to `saveData`.
+2. **Written in the schema (`HWGradient.linear`, `.radial`, `.elliptical`, `.sweep`)** — define the gradient geometry in the widget annotation, with constant, role, appearance-picked, or runtime stored stop colors (`HWColor('key')`).
+
+```dart
+import 'package:home_widget_generator/home_widget_generator.dart';
+
+const brandGradient = HWGradient(
+  'brand',
+  defaultValue: HWGradient.linear(
+    colors: [
+      HWColor.fixed(0xFF1565C0),
+      HWColor.fixed(0xFF42A5F5),
+    ],
+    begin: HWAlignment.topStart,
+    end: HWAlignment.bottomEnd,
+  ),
+);
+
+@HomeWidget(
+  name: 'Weather',
+  android: HomeWidgetAndroidConfiguration(
+    backgroundGradient: brandGradient,
+  ),
+  iOS: HomeWidgetIOSConfiguration(
+    groupId: 'group.com.example.app',
+    backgroundGradient: brandGradient,
+  ),
+  widget: HWText(
+    HWString('temp', defaultValue: '21°'),
+    style: HWTextStyle(
+      color: HWColor.fixed(0xFFFFFFFF),
+      fontSize: 28,
+    ),
+  ),
+)
+class Weather {}
+```
+
+In your Flutter app, save any supported Flutter `Gradient` directly:
+
+```dart
+await WeatherHomeWidget.saveData(
+  brand: const LinearGradient(
+    colors: [Color(0xFF0D47A1), Color(0xFF29B6F6)],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  ),
+  temp: '18°',
+);
+await WeatherHomeWidget.updateWidget();
+```
+
+## Stored gradients (`HWGradient('key')`)
+
+Use `HWGradient('key')` when the gradient comes from your app at runtime — its type, colors, stops, and points can all change without regenerating the widget.
+
+| Name | Type | Default | Description |
+| --- | --- | --- | --- |
+| `key` | `String` | required | Storage key for the gradient. |
+| `defaultValue` | `HWGradient?` | `null` | Fallback gradient used when nothing is stored. Must be written with `HWGradient.linear`, `HWGradient.radial`, or `HWGradient.sweep` using `HWColor.fixed` colors only. |
+| `previewValue` | `HWGradient?` | `null` | Sample gradient shown in the [widget gallery](/generator/previews) when nothing is stored. Same rules as `defaultValue`. |
+
+Passing a stored `HWGradient`, an `HWGradient.elliptical`, a stored `HWColor`, or an `HWDefaultColor` inside `defaultValue` or `previewValue` fails generation — both defaults are written into the widget as constant JSON, and Flutter has no elliptical `Gradient` for `getData()` to return. Likewise, `saveData` cannot store an elliptical gradient.
+
+```dart
+const heroGradient = HWGradient(
+  'hero',
+  defaultValue: HWGradient.linear(
+    colors: [HWColor.fixed(0xFF2196F3), HWColor.fixed(0xFF9C27B0)],
+    begin: HWAlignment.topStart,
+    end: HWAlignment.bottomEnd,
+  ),
+  previewValue: HWGradient.radial(
+    colors: [HWColor.fixed(0xFFFFD54F), HWColor.fixed(0xFFE65100)],
+    radius: 0.8,
+  ),
+);
+```
+
+### Saving and reading gradients
+
+In the generated Dart helper, every stored gradient uses Flutter's `Gradient` from `package:flutter/painting.dart`:
+
+```dart
+// Pass a LinearGradient, RadialGradient, or SweepGradient directly:
+await WeatherHomeWidget.saveData(
+  brand: const LinearGradient(
+    colors: [Color(0xFF3949AB), Color(0xFF00ACC1)],
+    stops: [0.0, 1.0],
+    begin: Alignment(-0.4, -1.0),
+    end: Alignment(0.8, 1.0),
+  ),
+);
+await WeatherHomeWidget.updateWidget();
+
+// Or pass a gradient from your app's design system / ThemeExtension:
+final brandTheme = Theme.of(context).extension<BrandTheme>()!;
+await WeatherHomeWidget.saveData(brand: brandTheme.heroGradient);
+await WeatherHomeWidget.updateWidget();
+
+final data = await WeatherHomeWidget.getData(); // ({Gradient? brand, ...})
+await WeatherHomeWidget.deleteData(brand: true);
+```
+
+- `saveData` accepts Flutter's `LinearGradient`, `RadialGradient`, and `SweepGradient`, including free `Alignment(x, y)` or `AlignmentDirectional(start, y)` coordinates.
+- Colors are stored as 32-bit sRGB ARGB integers (wide-gamut colors convert to sRGB on save, matching [`HWColor`](/generator/styling/hw-color)). Stored gradients carry plain ARGB values, not system color roles.
+- `getData()` returns `Gradient?` (decoded back as `LinearGradient`, `RadialGradient`, or `SweepGradient`) and applies `defaultValue` when nothing is stored. It returns `null` for any stored value the widget would not draw (unreadable JSON or invalid fields).
+- `deleteData(brand: true)` removes the stored gradient so the slot falls back to `defaultValue` or the adjacent solid color.
+- `Alignment` points are stored as absolute coordinates and **never mirror** in right-to-left layouts. Flutter's default `begin` / `end` on `LinearGradient` (and `center` on `RadialGradient` and `SweepGradient`) are `Alignment`, so a gradient left at its defaults does not mirror in right-to-left. `AlignmentDirectional` points mirror in right-to-left layouts, matching the schema spellings.
+- Reusing a key that previously held another type (for example, changing `HWColor('brand')` to `HWGradient('brand')`) is safe: on Android, iOS, and in `getData()`, the leftover value counts as no value, so `defaultValue` and the usual fallback apply until a gradient is saved.
+
+### What `saveData` rejects
+
+`saveData` validates the gradient before saving and throws an `ArgumentError` for anything the widget cannot draw:
+
+| Rejected by `saveData` | Reason |
+| --- | --- |
+| Any `Gradient` other than `LinearGradient`, `RadialGradient`, or `SweepGradient` | Custom `Gradient` subclasses are not supported. |
+| A `transform` (such as `GradientRotation`) | Gradient transforms are not supported. |
+| A `tileMode` other than `TileMode.clamp` | `repeated`, `mirror`, and `decal` tile modes are not supported. |
+| A `LinearGradient` where `begin == end` | A linear gradient needs distinct start and end points. |
+| A `RadialGradient` with `focal != null` or `focalRadius != 0.0` | Focal points are not supported. |
+| A `RadialGradient` with `radius <= 0` or a non-finite `radius` | Radius must be a finite number greater than `0`. |
+| A `SweepGradient` with non-finite angles, `startAngle < 0`, `endAngle > 2 * math.pi`, or `startAngle >= endAngle` | Sweep angles must be finite, lie within `0` to `2π`, and increase. |
+| Fewer than two `colors` | Every gradient needs at least two colors. |
+| `stops` whose length differs from `colors`, or containing a non-finite value, a value outside `0.0` to `1.0`, or decreasing values | Stops must be finite, match `colors`, run from `0.0` to `1.0`, and never decrease. |
+| Non-finite point coordinates (`NaN` or infinity) | All gradient points must be finite. |
+| Mixing `Alignment` and `AlignmentDirectional` (or another `AlignmentGeometry`) | All points of one gradient must be `Alignment` or all `AlignmentDirectional`. |
+
+### Stored gradients in conditionals and `HWDataOnly`
+
+A stored `HWGradient('key')` is a data field, so it works in [`HWDataOnly`](/generator/widgets/hw-data-only) and [`HWDataExists`](/generator/widgets/hw-conditional) (including an [`HWAppearanceData`](/generator/appearance#conditionals) whose `light` and `dark` sides are stored gradients). In `HWDataExists`, a stored gradient counts as present when what is stored can be drawn — an unreadable value in storage takes `whenAbsent`.
+
+```dart
+HWDataExists(
+  data: HWGradient('brand'),
+  whenPresent: HWDecoratedBox(
+    decoration: HWBoxDecoration(
+      gradient: HWGradient('brand'),
+      borderRadius: HWBorderRadius.circular(12),
+    ),
+    child: HWText(HWString('title')),
+  ),
+  whenAbsent: HWText(HWString('title')),
+)
+```
+
+A stored `HWGradient('key')` cannot sit inside `HWJson`, `HWTimedData`, or `HWItemData`, cannot be rendered as text (`HWText`), and cannot be sent in a [tap payload](/generator/data#payloads).
+
+## Schema-written gradients
+
+When the geometry stays fixed in the schema — or when you want an elliptical gradient, system color roles (`HWDefaultColor`), or `HWJson`, `HWTimedData`, or `HWItemData` stop colors — use `HWGradient.linear`, `HWGradient.radial`, `HWGradient.elliptical`, or `HWGradient.sweep`.
+
+All four constructors take `colors` (at least two [color values](/generator/styling/hw-color)) and an optional `stops` list:
+
+- **`colors`** must contain at least two non-null color values.
+- **`stops`** is optional. When omitted, colors are spread evenly from `0.0` to `1.0`. When given, it must have the same length as `colors`, with every value in `0.0` to `1.0` and never decreasing. Two equal adjacent stops draw a hard edge.
+- **`begin`**, **`end`**, and **`center`** use the directional [`HWAlignment`](/generator/styling/hw-alignment) values and mirror in right-to-left layouts.
+
+### Linear (`HWGradient.linear`)
+
+Runs in a straight line from `begin` (the first color) to `end` (the last color), like Flutter's `LinearGradient`.
+
+| Name | Type | Default | Description |
+| --- | --- | --- | --- |
+| `colors` | `List<HWDataType<int>>` | required | Stop colors along the line, at least two. |
+| `stops` | `List<double>?` | `null` | Position of each color from `0.0` to `1.0`, one per color, non-decreasing. |
+| `begin` | `HWAlignment` | `HWAlignment.centerStart` | Start point of the gradient. Must differ from `end`. |
+| `end` | `HWAlignment` | `HWAlignment.centerEnd` | End point of the gradient. Must differ from `begin`. |
+
+Setting `begin` and `end` to the same alignment fails generation.
+
+```dart
+HWDecoratedBox(
+  decoration: HWBoxDecoration(
+    gradient: HWGradient.linear(
+      colors: [
+        HWColor.fixed(0xFF2196F3),
+        HWColor.fixed(0xFF9C27B0),
+      ],
+      begin: HWAlignment.topStart,
+      end: HWAlignment.bottomEnd,
+    ),
+    borderRadius: HWBorderRadius.circular(12),
+  ),
+  child: HWPadding(
+    padding: HWEdgeInsets.all(12),
+    child: HWText(
+      HWString.fixed('Linear'),
+      style: HWTextStyle(color: HWColor.fixed(0xFFFFFFFF)),
+    ),
+  ),
+)
+```
+
+On Android, give a box with a diagonal gradient a fixed width and height (for example with [`HWSizedBox`](/generator/widgets/hw-sized-box)); otherwise the bitmap is drawn square and stretched, tilting the diagonal — see [Android](#android).
+
+### Radial (`HWGradient.radial`)
+
+Radiates outward in a circle from `center` (the first color) to `radius` (the last color), like Flutter's `RadialGradient`.
+
+| Name | Type | Default | Description |
+| --- | --- | --- | --- |
+| `colors` | `List<HWDataType<int>>` | required | Stop colors from center outward, at least two. |
+| `stops` | `List<double>?` | `null` | Position of each color from `0.0` to `1.0`, one per color, non-decreasing. |
+| `center` | `HWAlignment` | `HWAlignment.center` | Center point of the circle. |
+| `radius` | `double` | `0.5` | Radius as a fraction of the box's shortest side. Must be finite and greater than `0`; may exceed `1.0`. |
+
+A `radius` of `0.5` reaches the midpoint of the box's shorter edges. Values greater than `1.0` extend past the shorter edges. Setting `radius` to `0`, a negative number, or a non-finite number fails generation. On Android, give the box a fixed width and height so the circle is not stretched into an ellipse — see [Android](#android).
+
+```dart
+HWSizedBox(
+  width: 120,
+  height: 80,
+  child: HWDecoratedBox(
+    decoration: HWBoxDecoration(
+      gradient: HWGradient.radial(
+        colors: [
+          HWColor.fixed(0xFFFFD54F),
+          HWColor.fixed(0xFFE65100),
+        ],
+        stops: [0.0, 1.0],
+        center: HWAlignment.topCenter,
+        radius: 0.8,
+      ),
+      borderRadius: HWBorderRadius.circular(12),
+    ),
+    child: HWText(HWString.fixed('Radial')),
+  ),
+)
+```
+
+### Elliptical (`HWGradient.elliptical`)
+
+A radial gradient stretched to the box's proportions, like SwiftUI's `EllipticalGradient` (Flutter has no equivalent).
+
+| Name | Type | Default | Description |
+| --- | --- | --- | --- |
+| `colors` | `List<HWDataType<int>>` | required | Stop colors from center outward, at least two. |
+| `stops` | `List<double>?` | `null` | Position of each color from `0.0` to `1.0`, one per color, non-decreasing. |
+| `center` | `HWAlignment` | `HWAlignment.center` | Center point of the ellipse. |
+| `radius` | `double` | `0.5` | Fraction of the box's width horizontally and of its height vertically. Must be finite and greater than `0`; may exceed `1.0`. |
+
+A `radius` of `0.5` around `HWAlignment.center` touches all four edges. Setting `radius` to `0`, a negative number, or a non-finite number fails generation.
+
+Stop colors can be stored `HWColor('key')` values, roles, or `HWAppearanceData`, just like the other schema-written kinds. `HWGradient.elliptical` cannot be used as `defaultValue` or `previewValue` of a stored `HWGradient('key')` (and cannot be saved through `saveData`), because Flutter has no elliptical `Gradient`.
+
+On Android, an elliptical gradient is exact whether or not the box size is known, so it is a good fit for glows in boxes without a fixed size.
+
+```dart
+HWDecoratedBox(
+  decoration: HWBoxDecoration(
+    gradient: HWGradient.elliptical(
+      colors: [
+        HWColor.fixed(0x99FFB300),
+        HWColor.fixed(0x00FFB300),
+      ],
+      center: HWAlignment.bottomEnd,
+      radius: 0.6,
+    ),
+    borderRadius: HWBorderRadius.circular(12),
+  ),
+  child: HWPadding(
+    padding: HWEdgeInsets.all(12),
+    child: HWText(HWString.fixed('Elliptical')),
+  ),
+)
+```
+
+### Sweep (`HWGradient.sweep`)
+
+Sweeps clockwise around `center` from `startAngle` to `endAngle`, like Flutter's `SweepGradient`.
+
+| Name | Type | Default | Description |
+| --- | --- | --- | --- |
+| `colors` | `List<HWDataType<int>>` | required | Stop colors around the sweep, at least two. |
+| `stops` | `List<double>?` | `null` | Position of each color from `0.0` to `1.0`, one per color, non-decreasing. |
+| `center` | `HWAlignment` | `HWAlignment.center` | Center point the gradient sweeps around. |
+| `startAngle` | `double` | `0.0` | Start angle in radians, within `0` to `2 * math.pi`. |
+| `endAngle` | `double` | `2 * math.pi` | End angle in radians, within `0` to `2 * math.pi` and greater than `startAngle`. |
+
+Angle `0` points toward the end edge (3 o'clock in left-to-right layouts). Before `startAngle` the first color shows; after `endAngle` the last color shows. Angles outside `0` to `2 * math.pi`, or `endAngle <= startAngle`, fail generation. On Android, give the box a fixed width and height so the sweep is not stretched to the box's aspect ratio — see [Android](#android).
+
+```dart
+import 'dart:math' as math;
+
+HWSizedBox(
+  width: 80,
+  height: 80,
+  child: HWDecoratedBox(
+    decoration: HWBoxDecoration(
+      gradient: HWGradient.sweep(
+        colors: [
+          HWColor.fixed(0xFF4CAF50),
+          HWColor.fixed(0xFF2196F3),
+          HWColor.fixed(0xFF9C27B0),
+        ],
+        stops: [0.0, 0.5, 1.0],
+        startAngle: 0.0,
+        endAngle: math.pi,
+      ),
+      borderRadius: HWBorderRadius.circular(40),
+    ),
+    child: HWText(HWString.fixed('Sweep')),
+  ),
+)
+```
+
+### Runtime stop colors
+
+Every entry in `colors` of a schema-written gradient can be any [color value](/generator/styling/hw-color):
+
+- A constant color: `HWColor.fixed(0xFF2196F3)` or `HWDefaultColor(HWColorRole.contentAccent)`
+- A runtime stored color: `HWColor('skyTop', defaultValue: 0xFF1565C0)`
+- A wrapped stored color: `HWJson`, `HWTimedData`, or `HWItemData`
+- An appearance-picked color: `HWAppearanceData(light: ..., dark: ...)`
+
+Each stored color becomes its own parameter on the generated `saveData`, `getData`, and `deleteData` methods (or a field on its JSON group, timed entry, or list item class):
+
+```dart
+const skyGradient = HWGradient.linear(
+  colors: [
+    HWColor('skyTop', defaultValue: 0xFF1565C0),
+    HWColor('skyBottom', defaultValue: 0xFF42A5F5),
+  ],
+  begin: HWAlignment.topCenter,
+  end: HWAlignment.bottomCenter,
+);
+```
+
+```dart
+await SkyHomeWidget.saveData(
+  skyTop: const Color(0xFF0D47A1),
+  skyBottom: const Color(0xFF29B6F6),
+);
+await SkyHomeWidget.updateWidget();
+```
+
+Wrap individual stop colors in `HWJson`, `HWTimedData`, or `HWItemData` to drive a gradient from structured, scheduled, or list data:
+
+```dart
+HWColumn.builder(
+  'rows',
+  maxItems: 3,
+  item: HWDecoratedBox(
+    decoration: HWBoxDecoration(
+      gradient: HWGradient.linear(
+        colors: [
+          HWItemData(HWColor('rowStart', defaultValue: 0xFF1E88E5)),
+          HWItemData(HWColor('rowEnd', defaultValue: 0xFF8E24AA)),
+        ],
+      ),
+      borderRadius: HWBorderRadius.circular(8),
+    ),
+    child: HWText(HWItemData(HWString('label'))),
+  ),
+)
+```
+
+## Where a gradient goes
+
+Both stored and schema-written gradients fit into two places:
+
+- **`HWBoxDecoration.gradient`** on [`HWDecoratedBox`](/generator/widgets/hw-decorated-box). When the gradient has a value, it paints instead of `HWBoxDecoration.color`. `borderRadius` rounds the gradient along with the border, while `HWBoxBorder` remains single-color.
+- **`backgroundGradient`** on [`HomeWidgetAndroidConfiguration`](/generator/annotation#homewidgetandroidconfiguration) and [`HomeWidgetIOSConfiguration`](/generator/annotation#homewidgetiosconfiguration). When the gradient has a value, it paints as the widget's background instead of `backgroundColor`.
+
+```dart
+const cardGradient = HWGradient.linear(
+  colors: [
+    HWColor('from', defaultValue: 0xFF3949AB),
+    HWColor('to', defaultValue: 0xFF00ACC1),
+  ],
+  begin: HWAlignment.topStart,
+  end: HWAlignment.bottomEnd,
+);
+
+@HomeWidget(
+  name: 'Dashboard',
+  android: HomeWidgetAndroidConfiguration(
+    backgroundGradient: cardGradient,
+    backgroundColor: HWColor.fixed(0xFF3949AB),
+  ),
+  iOS: HomeWidgetIOSConfiguration(
+    groupId: 'group.com.example.app',
+    backgroundGradient: cardGradient,
+    backgroundColor: HWColor.fixed(0xFF3949AB),
+  ),
+  widget: HWDecoratedBox(
+    decoration: HWBoxDecoration(
+      gradient: HWGradient('highlight'),
+      color: HWColor.fixed(0x22FFFFFF),
+      borderRadius: HWBorderRadius.circular(12),
+    ),
+    child: HWPadding(
+      padding: HWEdgeInsets.all(12),
+      child: HWText(HWString('title', defaultValue: 'Today')),
+    ),
+  ),
+)
+class Dashboard {}
+```
+
+### Layering gradients
+
+Combine a widget `backgroundGradient` with an [`HWStack`](/generator/widgets/hw-stack)`(fit: HWStackFit.expand)` and a translucent `HWGradient.elliptical` layer to add a corner glow behind your content. Set `applyContentPadding: false` on both platform configurations so the glow layer reaches the widget edges, and apply your own `HWPadding` around the foreground content:
+
+```dart
+const baseGradient = HWGradient.linear(
+  colors: [
+    HWColor.fixed(0xFF1A237E),
+    HWColor.fixed(0xFF0D1333),
+  ],
+  begin: HWAlignment.topStart,
+  end: HWAlignment.bottomEnd,
+);
+
+@HomeWidget(
+  name: 'GlowCard',
+  android: HomeWidgetAndroidConfiguration(
+    backgroundGradient: baseGradient,
+    applyContentPadding: false,
+  ),
+  iOS: HomeWidgetIOSConfiguration(
+    groupId: 'group.com.example.app',
+    backgroundGradient: baseGradient,
+    applyContentPadding: false,
+  ),
+  widget: HWStack(
+    fit: HWStackFit.expand,
+    children: [
+      HWDecoratedBox(
+        decoration: HWBoxDecoration(
+          gradient: HWGradient.elliptical(
+            center: HWAlignment.bottomEnd,
+            radius: 0.6,
+            colors: [
+              HWColor.fixed(0x80FFB300),
+              HWColor.fixed(0x00FFB300),
+            ],
+          ),
+        ),
+        child: HWSizedBox.expand(),
+      ),
+      HWPadding(
+        padding: HWEdgeInsets.all(16),
+        child: HWText(
+          HWString('title', defaultValue: 'Today'),
+          style: HWTextStyle(color: HWColor.fixed(0xFFFFFFFF)),
+        ),
+      ),
+    ],
+  ),
+)
+class GlowCard {}
+```
+
+## When a gradient has no value
+
+A gradient has no value when:
+
+- A stored `HWGradient('key')` was never saved (or was cleared) and has no `defaultValue`, or what is in storage cannot be decoded.
+- Any stop color of a schema-written gradient has no value (for example, a stored `HWColor('from')` without a `defaultValue`, or an `HWAppearanceData` color whose sides all have no value).
+
+When a gradient has no value, it is not painted and the slot falls back in order:
+
+1. The solid color next to it: `HWBoxDecoration.color` for a decorated box, or `backgroundColor` for the widget background.
+2. If that color is also unset or missing, the slot's usual default: transparent for `HWBoxDecoration` (except on Android with a border, where the border color fills the box), or, for the widget background, what the widget paints without a gradient: the platform's default widget background, or nothing on Android when `backgroundColor` is set to `null`.
+
+A stored transparent color (`const Color(0x00000000)`) is a value like any other and does not trigger the fallback.
+
+Give a stored `HWGradient` or stored stop colors a `defaultValue` — or pair the gradient with a fallback `color` / `backgroundColor` — so the widget still has a background before the app saves data.
+
+## Appearance
+
+You can adapt gradients to light mode, dark mode, and iOS rendering modes in two ways:
+
+1. **Wrap whole gradients in [`HWAppearanceData`](/generator/appearance).** Use this for stored gradients (which carry plain ARGB colors) or whenever light and dark need different gradients. The `light`, `dark`, `iosAccented`, and `iosVibrant` sides can mix stored `HWGradient('key')` values with schema-written ones, and mix linear, radial, elliptical, and sweep types.
+2. **Adapt individual stop colors** in a schema-written gradient using `HWDefaultColor` roles or `HWAppearanceData` colors.
+
+```dart
+const brandSurface = HWAppearanceData(
+  light: HWGradient('brandLight'),
+  dark: HWGradient(
+    'brandDark',
+    defaultValue: HWGradient.radial(
+      colors: [
+        HWColor.fixed(0xFF283593),
+        HWColor.fixed(0xFF0D1333),
+      ],
+      radius: 0.9,
+    ),
+  ),
+);
+```
+
+```dart
+await WeatherHomeWidget.saveData(
+  brandLight: const LinearGradient(
+    colors: [Color(0xFFE3F2FD), Color(0xFFBBDEFB)],
+  ),
+  brandDark: const RadialGradient(
+    colors: [Color(0xFF283593), Color(0xFF0D1333)],
+    radius: 0.9,
+  ),
+);
+await WeatherHomeWidget.updateWidget();
+```
+
+When the picked side of an `HWAppearanceData` of gradients has no value, `HWAppearanceData` follows its usual [missing-variant fallback](/generator/appearance#missing-variant-fallback) across sides before falling back to `color` or `backgroundColor`.
+
+On Android, only a widget `backgroundGradient` switches live between light and dark mode (Android 12+ with `fillWidgetContent: true`); an `HWBoxDecoration.gradient` changes at the next widget update.
+
+### iOS Tinted, Clear, and Lock Screen
+
+On a Home Screen set to **Tinted** (iOS 18+) or **Clear / Liquid Glass** (iOS 26+), and on the **Lock Screen**, iOS removes the widget's container background — including `HomeWidgetIOSConfiguration.backgroundGradient`.
+
+Inside the widget layout, an `HWBoxDecoration.gradient` behaves like a solid fill: in Tinted and Clear modes, opaque colors flatten into a single tinted block, which can hide text placed on top of it.
+
+To keep decoration gradients readable in those modes, provide `iosAccented` and `iosVibrant` sides in `HWAppearanceData` (either on the whole gradient or on its colors) using translucent alpha stops:
+
+```dart
+HWDecoratedBox(
+  decoration: HWBoxDecoration(
+    gradient: HWAppearanceData(
+      light: HWGradient.linear(
+        colors: [HWColor.fixed(0xFF1976D2), HWColor.fixed(0xFF512DA8)],
+      ),
+      dark: HWGradient.linear(
+        colors: [HWColor.fixed(0xFF0D47A1), HWColor.fixed(0xFF311B92)],
+      ),
+      iosAccented: HWGradient.linear(
+        colors: [HWColor.fixed(0x33FFFFFF), HWColor.fixed(0x0DFFFFFF)],
+      ),
+      iosVibrant: HWGradient.linear(
+        colors: [HWColor.fixed(0x26FFFFFF), HWColor.fixed(0x0AFFFFFF)],
+      ),
+    ),
+    borderRadius: HWBorderRadius.circular(12),
+  ),
+  child: HWPadding(
+    padding: HWEdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    child: HWText(HWString('badge', defaultValue: 'Active')),
+  ),
+)
+```
+
+If you want to remove the gradient container altogether or switch to a border or plain layout in Tinted, Clear, or Lock Screen modes, use [`HWAppearanceAdaptive`](/generator/widgets/hw-appearance-adaptive).
+
+## Platform behavior and limits
+
+### Right-to-left layouts
+
+- Schema-written gradients (`HWAlignment`) and stored gradients using `AlignmentDirectional` mirror horizontally in right-to-left layouts on both platforms; on Android, a widget drawing a gradient refreshes when the device language changes, so directional gradients follow a switch between left-to-right and right-to-left. For sweep gradients — including a stored `SweepGradient` with an `AlignmentDirectional` center — mirroring flips the whole gradient, so it turns counter-clockwise in right-to-left layouts (unlike in Flutter).
+- Stored gradients using `Alignment` keep their left-to-right coordinates and never mirror. Use a plain `Alignment` center on a stored `SweepGradient` to keep it clockwise without mirroring.
+
+### Android
+
+Glance has no native gradient modifier, so the generated Android widget draws each gradient into a bitmap (at most 256 px on its long side) and applies it as an image background.
+
+- **Bitmap proportions:** Where the box's dimensions are known, the bitmap is drawn at the box's real aspect ratio (inset by border thickness and any padding in between):
+  - The widget's `backgroundGradient` when `fillWidgetContent` is `true` (the default), following the size the widget is composed at: its exact size, or the declared size it is composed against when [`HWSizeAdaptive`](/generator/widgets/hw-size-adaptive) declares the widget's sizes.
+  - Content filling the whole widget when `fillWidgetContent` is `true` — including full-size children of an [`HWStack`](/generator/widgets/hw-stack)`(fit: HWStackFit.expand)` — which uses the size the widget is composed at (minus root padding when `applyContentPadding` is `true`). A `.radial` layer filling the widget in an expanded stack draws as a circle on Android as on iOS.
+  - An `HWDecoratedBox` given both a finite `width` and a finite `height` by an enclosing [`HWSizedBox`](/generator/widgets/hw-sized-box) — including through wrappers that pass size on (`HWPadding`, `HWColoredBox`, `HWLink`, `HWButton`, borders, and full-size children of an expanded `HWStack`) — or by a direct `HWSizedBox` child.
+  Elsewhere — such as content-sized boxes without fixed dimensions, children placed by alignment inside a stack, or a `backgroundGradient` with `fillWidgetContent: false` — the bitmap is square and stretches to fill the box. Horizontal and vertical linear gradients and `HWGradient.elliptical` are exact either way, while diagonal linear, radial, and sweep gradients follow the box's proportions and stretch into ellipses or tilted lines in non-square boxes.
+- **Exact size mode:** A widget with a linear, radial, or sweep gradient drawn at the widget's size is composed at its exact size so the bitmap matches it. A widget whose sizes are declared by `HWSizeAdaptive` keeps its declared sizes, and a widget whose widget-sized gradients are all elliptical keeps its size mode, since a stretched elliptical bitmap is already exact.
+- **Live appearance switching:** A widget `backgroundGradient` switches live between light and dark mode on Android 12+ (API 31+) when `fillWidgetContent` is `true` and the gradient depends on the appearance (an `HWAppearanceData` of stored or schema-written gradients, or a schema-written gradient containing an `HWAppearanceData` color or `HWDefaultColor`). That live path requires `home_widget` 0.11.0 or newer; if `pubspec.lock` resolves an older hosted `home_widget`, `home_widget generate` fails and asks you to raise the constraint in `pubspec.yaml` and run `flutter pub get`. Below Android 12, and for all `HWBoxDecoration.gradient` fills or a `backgroundGradient` with `fillWidgetContent: false`, appearance changes take effect at the next widget update.
+- **Corner radius:** `borderRadius` clips the gradient on Android 12+ only, matching solid fills.
+- **Baseline rows:** On Android, an `HWDecoratedBox` with a gradient wraps its child in a Glance `Box`, so text inside it in an `HWRow` with [`HWCrossAxisAlignment.baseline`](/generator/styling/hw-alignment#hwcrossaxisalignment) loses baseline alignment, as with a border.
+- **Gallery and pin previews (Android 16):** On Android 16, the widget gallery or pin preview can stretch a content-sized box with a gradient; the placed widget renders at the correct size.
+
+### iOS
+
+- Rendered natively with SwiftUI `LinearGradient`, `RadialGradient` (sized against `min(width, height)` via `GeometryReader`), `EllipticalGradient` (iOS 15+; scaled `RadialGradient` below iOS 15), and `AngularGradient`, flipped in right-to-left layouts unless stored with `Alignment`, and clipped with `RoundedRectangle(cornerRadius:)`.
+- `HomeWidgetIOSConfiguration.backgroundGradient` uses `containerBackground(for: .widget)` on iOS 17+ and falls back to `.background(...)` on earlier versions.
+- Appearance changes switch live between light, dark, Tinted, Clear, and Lock Screen modes.
+
+## Not supported
+
+- Gradient text, icons, or borders (`HWBoxBorder` is single-color).
+- Tile modes other than clamp, focal points, and transforms (such as `GradientRotation`).
+- Storing an elliptical gradient through `saveData`, or using `HWGradient.elliptical` as `defaultValue` or `previewValue` of a stored `HWGradient('key')` (Flutter has no elliptical `Gradient`).
+- Free `(x, y)` coordinates in schema-written gradients (only the nine [`HWAlignment`](/generator/styling/hw-alignment) constants are accepted there; use a stored `HWGradient('key')` for arbitrary `Alignment(x, y)` points).
+- Wrapping `HWGradient` itself in `HWJson`, `HWTimedData`, or `HWItemData` (wrap the stop colors of a schema-written gradient instead), rendering a gradient as text (`HWText`), or sending one in a tap payload. Schema-written gradients are also rejected in `HWDataOnly`, `HWDataExists`, and `HWBoolConditional`.

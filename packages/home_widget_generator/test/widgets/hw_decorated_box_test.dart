@@ -424,11 +424,18 @@ void main() {
             child: tall,
           );
           expect(colored.kotlinRoomIn(HWAxis.vertical).weight, isTrue);
+          final result =
+              const HWColumn(children: [colored]).toKotlin(0, dataExpr: 'data');
           expect(
-            const HWColumn(children: [colored]).toKotlin(0, dataExpr: 'data'),
-            contains('modifier = GlanceModifier.background(ColorProvider('
-                'day = Color(0xFF00FF00), night = Color(0xFF00FF00)))'
-                '.defaultWeight().background('),
+            result,
+            contains('    Box(\n'
+                '        modifier = GlanceModifier.defaultWeight()'
+                '.background(ColorProvider(day = Color(0xFF00FF00), '
+                'night = Color(0xFF00FF00)))\n'
+                '    ) {\n'
+                '        Box(\n'
+                '            modifier = GlanceModifier.fillMaxHeight()'
+                '.background(ColorProvider(day = Color(0xFF000000), '),
           );
         });
 

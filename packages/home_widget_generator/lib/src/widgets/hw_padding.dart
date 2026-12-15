@@ -65,6 +65,29 @@ class HWPadding extends HWSingleChildWidget {
   HWPadding _wrapping(HWWidget widget) =>
       HWPadding(padding: padding, child: widget);
 
+  /// The child is laid out in what the insets leave, inside a `Box` of the
+  /// padding's own or inside the child's composable the padding is put on.
+  @override
+  HWWidget _kotlinGradientSized(
+          _HWKotlinLength width, _HWKotlinLength height) =>
+      _kotlinGradientFilled(width, height);
+
+  /// The child decides on its own whether it fills what the insets leave,
+  /// each widget a choice picks from among them.
+  @override
+  HWWidget _kotlinGradientFilled(
+    _HWKotlinLength width,
+    _HWKotlinLength height, [
+    HWEmitContext? context,
+  ]) =>
+      _wrapping(
+        child._kotlinGradientFilled(
+          width.inset(padding.left + padding.right),
+          height.inset(padding.top + padding.bottom),
+          context,
+        ),
+      );
+
   /// While the child takes the size, less the insets on a finite axis: a
   /// Flutter padding hands its child what is left. On Glance only the child
   /// of the padding's own `Box` is sized, to fill it.

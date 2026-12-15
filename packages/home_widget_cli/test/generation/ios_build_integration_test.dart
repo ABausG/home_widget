@@ -2,6 +2,7 @@ import 'package:test/test.dart';
 
 import 'helpers/build_scenario_runner.dart';
 import 'scenarios/appearance_scenarios.dart';
+import 'scenarios/gradient_scenarios.dart';
 import 'scenarios/platform_split_scenarios.dart';
 import 'scenarios/shared_scenarios.dart';
 
@@ -10,6 +11,7 @@ void main() {
     ...sharedBuildScenarios,
     ...appearanceBuildScenarios,
     ...platformSplitBuildScenarios,
+    ...gradientBuildScenarios,
   ];
 
   for (final scenario in scenarios) {

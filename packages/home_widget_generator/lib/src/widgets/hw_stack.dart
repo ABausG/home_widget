@@ -70,17 +70,26 @@ class HWStack extends HWMultiChildWidget {
       return _kotlinFillingRoom(enclosingLinearAxis);
     }
 
-    var fillsWidth = false;
-    var fillsHeight = false;
-    for (final widget in children.expand(_kotlinLandings)) {
-      final room = widget.kotlinRoomIn(null);
-      fillsWidth |= room.fillsWidth;
-      fillsHeight |= room.fillsHeight;
-    }
+    final rooms = children.map(_kotlinLandingRoom);
     return _kotlinFillingRoom(
       enclosingLinearAxis,
-      fillsWidth: fillsWidth,
-      fillsHeight: fillsHeight,
+      fillsWidth: rooms.any((room) => room.fillsWidth),
+      fillsHeight: rooms.any((room) => room.fillsHeight),
+    );
+  }
+
+  /// Under [HWStackFit.expand], the stack's size passed on to each child
+  /// filling it; a child placed by [alignment] keeps its own.
+  @override
+  HWWidget _kotlinGradientSized(_HWKotlinLength width, _HWKotlinLength height) {
+    if (fit != HWStackFit.expand) return this;
+    return HWStack(
+      alignment: alignment,
+      fit: fit,
+      children: [
+        for (final child in children)
+          child._kotlinGradientFilled(width, height),
+      ],
     );
   }
 

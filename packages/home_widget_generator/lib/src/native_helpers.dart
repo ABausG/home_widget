@@ -1379,6 +1379,439 @@ private fun hwColor(argb: Long?) =
     localeDependent: false,
   ),
 
+  /// A gradient as a value, `HwGradientValue`, and what paints one.
+  ///
+  /// `hwGradient` builds the value out of its colors, or returns null when
+  /// any color has none. The points are unit coordinates — x from the start
+  /// edge to the end edge, y from the top — and the whole gradient is
+  /// mirrored where the layout runs right to left, save for one an app stored
+  /// with absolute points, whose x runs from the left; a radial radius is a
+  /// fraction of the shortest side, an elliptical one of the width
+  /// horizontally and of the height vertically, and sweep angles are radians
+  /// clockwise from the end edge, drawn as a full turn whose stops are
+  /// rescaled to the angles, the first color before them and the last one
+  /// after them.
+  ///
+  /// SwiftUI draws it with `HwGradientView`, and `HwGradientBackground` fills
+  /// a rounded box with it, or with a fallback color while it has no value.
+  /// Glance has no gradient: `hwGradientBackground` sets a bitmap of it as the
+  /// background, drawn at the pixel size of the box given, at most 256 px on
+  /// its long side, or 256 px square without one, and kept weakly per
+  /// gradient, size, mirroring and density. The bitmap reports a size of
+  /// about one pixel, so a box sized by its content is not stretched to it.
+  /// A directional gradient is mirrored in a right-to-left layout, which a
+  /// language switch changes, so this helper depends on the locale.
+  ///
+  /// The Kotlin value type is named after the widget, see [kotlinIn], since
+  /// two files of one package cannot both declare it.
+  hwGradient(
+    swift: '''
+enum HwGradientKind: String {
+  case linear, radial, elliptical, sweep
+}
+
+struct HwGradientValue {
+  let kind: HwGradientKind
+  let colors: [Color]
+  let stops: [Double]?
+  let points: [Double]
+  let radius: Double
+  let startAngle: Double
+  let endAngle: Double
+  let absolute: Bool
+}
+
+func hwGradient(
+  _ kind: HwGradientKind,
+  colors: [Color?],
+  stops: [Double]?,
+  points: [Double],
+  radius: Double = 0,
+  startAngle: Double = 0,
+  endAngle: Double = 0,
+  absolute: Bool = false
+) -> HwGradientValue? {
+  var resolved: [Color] = []
+  for color in colors {
+    guard let color else { return nil }
+    resolved.append(color)
+  }
+  return HwGradientValue(
+    kind: kind, colors: resolved, stops: stops, points: points, radius: radius,
+    startAngle: startAngle, endAngle: endAngle, absolute: absolute)
+}
+
+struct HwGradientView: View {
+  let value: HwGradientValue
+
+  private func point(_ index: Int) -> UnitPoint {
+    UnitPoint(x: value.points[index], y: value.points[index + 1])
+  }
+
+  private var locations: [Double] {
+    let count = value.colors.count
+    return value.stops
+      ?? (0..<count).map { count > 1 ? Double(\$0) / Double(count - 1) : 0 }
+  }
+
+  private var gradient: Gradient {
+    Gradient(
+      stops: zip(value.colors, locations).map { Gradient.Stop(color: \$0, location: CGFloat(\$1)) })
+  }
+
+  private var sweepGradient: Gradient {
+    let turn = 2 * Double.pi
+    let span = value.endAngle - value.startAngle
+    var stops = zip(value.colors, locations).map {
+      Gradient.Stop(color: \$0, location: CGFloat((value.startAngle + \$1 * span) / turn))
+    }
+    if value.startAngle > 0, let first = value.colors.first {
+      stops.insert(Gradient.Stop(color: first, location: 0), at: 0)
+    }
+    if value.endAngle < turn, let last = value.colors.last {
+      stops.append(Gradient.Stop(color: last, location: 1))
+    }
+    return Gradient(stops: stops)
+  }
+
+  var body: some View {
+    gradientView.flipsForRightToLeftLayoutDirection(!value.absolute)
+  }
+
+  @ViewBuilder private var gradientView: some View {
+    switch value.kind {
+    case .linear:
+      LinearGradient(gradient: gradient, startPoint: point(0), endPoint: point(2))
+    case .radial:
+      GeometryReader { proxy in
+        RadialGradient(
+          gradient: gradient,
+          center: point(0),
+          startRadius: 0,
+          endRadius: CGFloat(value.radius) * min(proxy.size.width, proxy.size.height))
+      }
+    case .elliptical:
+      if #available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *) {
+        EllipticalGradient(
+          gradient: gradient, center: point(0), startRadiusFraction: 0,
+          endRadiusFraction: CGFloat(value.radius))
+      } else {
+        GeometryReader { proxy in
+          RadialGradient(
+            gradient: gradient, center: point(0), startRadius: 0,
+            endRadius: CGFloat(value.radius) * proxy.size.width
+          )
+          .frame(width: proxy.size.width, height: proxy.size.width)
+          .scaleEffect(
+            x: 1, y: proxy.size.height / max(proxy.size.width, 1), anchor: .topLeading)
+        }
+      }
+    case .sweep:
+      AngularGradient(
+        gradient: sweepGradient, center: point(0), startAngle: .zero,
+        endAngle: .radians(2 * Double.pi))
+    }
+  }
+}
+
+struct HwGradientBackground: View {
+  let gradient: HwGradientValue?
+  let fallback: Color?
+  let cornerRadius: CGFloat
+
+  var body: some View {
+    if let gradient {
+      HwGradientView(value: gradient).clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+    } else if let fallback {
+      RoundedRectangle(cornerRadius: cornerRadius).fill(fallback)
+    }
+  }
+}''',
+    swiftImports: {'import SwiftUI'},
+    kotlin: '''
+private data class HwGradientValue(
+    val kind: String,
+    val colors: List<Int>,
+    val stops: List<Float>?,
+    val points: List<Float>,
+    val radius: Float,
+    val startAngle: Float,
+    val endAngle: Float,
+    val absolute: Boolean,
+)
+
+private fun hwGradient(
+    context: Context,
+    kind: String,
+    colors: List<androidx.glance.unit.ColorProvider?>,
+    stops: List<Float>?,
+    points: List<Float>,
+    radius: Float = 0f,
+    startAngle: Float = 0f,
+    endAngle: Float = 0f,
+): HwGradientValue? {
+    val resolved = colors.map { it?.getColor(context)?.toArgb() ?: return null }
+    return HwGradientValue(kind, resolved, stops, points, radius, startAngle, endAngle, false)
+}
+
+private val hwGradientBitmaps = mutableMapOf<String, WeakReference<Bitmap>>()
+
+private fun hwGradientBitmap(
+    context: Context,
+    gradient: HwGradientValue,
+    widthDp: Float?,
+    heightDp: Float?,
+): Bitmap {
+    val metrics = context.resources.displayMetrics
+    val sized = widthDp != null && heightDp != null && widthDp > 0f && heightDp > 0f
+    val boxWidth = if (sized) widthDp!! * metrics.density else 256f
+    val boxHeight = if (sized) heightDp!! * metrics.density else 256f
+    val scale = minOf(1f, 256f / maxOf(boxWidth, boxHeight))
+    val width = (boxWidth * scale).roundToInt().coerceAtLeast(1)
+    val height = (boxHeight * scale).roundToInt().coerceAtLeast(1)
+    val rtl = context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+    val densityDpi = metrics.densityDpi
+    val mirrored = rtl && !gradient.absolute
+    val key = listOf(gradient, width, height, mirrored, densityDpi).joinToString("|")
+    synchronized(hwGradientBitmaps) { hwGradientBitmaps[key]?.get()?.let { return it } }
+
+    fun x(value: Float) = value * width
+    fun y(value: Float) = value * height
+    val points = gradient.points
+    val colors = gradient.colors.toIntArray()
+    val stops = gradient.stops?.toFloatArray()
+    val shader =
+        when (gradient.kind) {
+            "radial" ->
+                RadialGradient(
+                    x(points[0]),
+                    y(points[1]),
+                    (gradient.radius * minOf(width, height)).coerceAtLeast(0.01f),
+                    colors,
+                    stops,
+                    Shader.TileMode.CLAMP,
+                )
+            "elliptical" ->
+                RadialGradient(
+                        x(points[0]),
+                        y(points[1]),
+                        (gradient.radius * width).coerceAtLeast(0.01f),
+                        colors,
+                        stops,
+                        Shader.TileMode.CLAMP,
+                    )
+                    .apply {
+                        setLocalMatrix(
+                            Matrix().apply {
+                                setScale(1f, height.toFloat() / width, x(points[0]), y(points[1]))
+                            }
+                        )
+                    }
+            "sweep" -> {
+                val turn = (2 * PI).toFloat()
+                val count = gradient.colors.size
+                val span = gradient.endAngle - gradient.startAngle
+                val positions =
+                    (gradient.stops ?: List(count) { if (count > 1) it / (count - 1f) else 0f })
+                        .map { (gradient.startAngle + it * span) / turn }
+                        .toMutableList()
+                val sweepColors = gradient.colors.toMutableList()
+                if (gradient.startAngle > 0f) {
+                    positions.add(0, 0f)
+                    sweepColors.add(0, gradient.colors.first())
+                }
+                if (gradient.endAngle < turn) {
+                    positions.add(1f)
+                    sweepColors.add(gradient.colors.last())
+                }
+                SweepGradient(
+                    x(points[0]),
+                    y(points[1]),
+                    sweepColors.toIntArray(),
+                    positions.toFloatArray(),
+                )
+            }
+            else ->
+                LinearGradient(
+                    x(points[0]),
+                    y(points[1]),
+                    x(points[2]),
+                    y(points[3]),
+                    colors,
+                    stops,
+                    Shader.TileMode.CLAMP,
+                )
+        }
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    if (mirrored) canvas.scale(-1f, 1f, width / 2f, height / 2f)
+    canvas.drawPaint(Paint(Paint.ANTI_ALIAS_FLAG).apply { this.shader = shader })
+    bitmap.density = minOf(width, height) * densityDpi
+    synchronized(hwGradientBitmaps) {
+        hwGradientBitmaps.values.removeAll { it.get() == null }
+        hwGradientBitmaps[key] = WeakReference(bitmap)
+    }
+    return bitmap
+}
+
+private fun GlanceModifier.hwGradientBackground(
+    context: Context,
+    gradient: HwGradientValue?,
+    fallback: androidx.glance.unit.ColorProvider?,
+    widthDp: Float? = null,
+    heightDp: Float? = null,
+): GlanceModifier =
+    when {
+        gradient != null ->
+            background(
+                ImageProvider(hwGradientBitmap(context, gradient, widthDp, heightDp)),
+                ContentScale.FillBounds,
+            )
+        fallback != null -> background(fallback)
+        else -> this
+    }''',
+    kotlinImports: {
+      'import android.content.Context',
+      'import android.graphics.Bitmap',
+      'import android.graphics.Canvas',
+      'import android.graphics.LinearGradient',
+      'import android.graphics.Matrix',
+      'import android.graphics.Paint',
+      'import android.graphics.RadialGradient',
+      'import android.graphics.Shader',
+      'import android.graphics.SweepGradient',
+      'import android.view.View',
+      'import androidx.compose.ui.graphics.toArgb',
+      'import androidx.glance.GlanceModifier',
+      'import androidx.glance.ImageProvider',
+      'import androidx.glance.background',
+      'import androidx.glance.layout.ContentScale',
+      'import java.lang.ref.WeakReference',
+      'import kotlin.math.PI',
+      'import kotlin.math.roundToInt',
+    },
+  ),
+
+  /// The bitmaps of a gradient in either appearance, which the launcher
+  /// switches between itself, or null when neither has a value.
+  ///
+  /// `gradient` builds the value against the context it is handed, the one
+  /// of the light or the dark appearance; each side without a value falls
+  /// back to the other. Where the launcher does not switch by itself only the
+  /// current appearance is drawn.
+  hwGradientImages(
+    kotlin: '''
+private inline fun hwGradientImages(
+    context: Context,
+    widthDp: Float?,
+    heightDp: Float?,
+    gradient: (Context) -> HwGradientValue?,
+): HomeWidgetAppearance.DayNight<Bitmap>? {
+    val day = HomeWidgetAppearance.configurationContext(context, night = false)
+    val night = HomeWidgetAppearance.configurationContext(context, night = true)
+    return HomeWidgetAppearance.pick(
+        context,
+        { gradient(day)?.let { hwGradientBitmap(day, it, widthDp, heightDp) } },
+        { gradient(night)?.let { hwGradientBitmap(night, it, widthDp, heightDp) } },
+    )
+}''',
+    kotlinImports: {
+      'import android.content.Context',
+      'import android.graphics.Bitmap',
+      'import es.antonborri.home_widget.HomeWidgetAppearance',
+    },
+    dependencies: [HWNativeHelper.hwGradient],
+    localeDependent: false,
+  ),
+
+  /// A gradient an app stored, a JSON object, as the value [hwGradient]
+  /// paints, or null while nothing readable is stored.
+  ///
+  /// The object holds `type` (`linear`, `radial` or `sweep`), `colors` as
+  /// 32-bit ARGB values, optional `stops`, `points` in unit coordinates
+  /// (begin and end, or a center), `radius`, `angles` and `absolute`, true
+  /// where the points do not follow the layout direction. Anything else —
+  /// not JSON, a missing or mistyped member, stops not matching the colors —
+  /// counts as no value.
+  hwDecodeGradient(
+    swift: '''
+func hwDecodeGradient(_ raw: String?) -> HwGradientValue? {
+  guard let raw, let data = raw.data(using: .utf8),
+    let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+    let kind = (json["type"] as? String).flatMap(HwGradientKind.init(rawValue:)), kind != .elliptical,
+    let argb = json["colors"] as? [NSNumber], argb.count >= 2,
+    let points = (json["points"] as? [NSNumber])?.map({ \$0.doubleValue }),
+    points.count == (kind == .linear ? 4 : 2)
+  else { return nil }
+  let stops = (json["stops"] as? [NSNumber])?.map { \$0.doubleValue }
+  let radius = (json["radius"] as? NSNumber)?.doubleValue ?? 0.5
+  let angles = (json["angles"] as? [NSNumber])?.map { \$0.doubleValue } ?? [0, 2 * Double.pi]
+  guard json["stops"] == nil || stops?.count == argb.count, radius > 0, angles.count == 2,
+    angles[0] < angles[1]
+  else { return nil }
+  let colors = argb.map { number -> Color in
+    let value = UInt32(truncatingIfNeeded: number.int64Value)
+    return Color(
+      .sRGB,
+      red: Double((value >> 16) & 0xFF) / 255,
+      green: Double((value >> 8) & 0xFF) / 255,
+      blue: Double(value & 0xFF) / 255,
+      opacity: Double((value >> 24) & 0xFF) / 255)
+  }
+  return hwGradient(
+    kind, colors: colors, stops: stops, points: points, radius: radius,
+    startAngle: angles[0], endAngle: angles[1], absolute: json["absolute"] as? Bool ?? false)
+}''',
+    swiftImports: {'import SwiftUI'},
+    kotlin: '''
+private fun hwDecodeGradient(raw: String?): HwGradientValue? {
+    if (raw == null) return null
+    return runCatching {
+        val json = JSONObject(raw)
+        val kind = json.getString("type")
+        val colorsJson = json.getJSONArray("colors")
+        val colors = List(colorsJson.length()) { colorsJson.getLong(it).toInt() }
+        val stops =
+            json.optJSONArray("stops")?.let { array ->
+                List(array.length()) { array.getDouble(it).toFloat() }
+            }
+        val pointsJson = json.getJSONArray("points")
+        val points = List(pointsJson.length()) { pointsJson.getDouble(it).toFloat() }
+        val radius = json.optDouble("radius", 0.5).toFloat()
+        val angles = json.optJSONArray("angles")
+        val startAngle = angles?.getDouble(0)?.toFloat() ?: 0f
+        val endAngle = angles?.getDouble(1)?.toFloat() ?: (2 * PI).toFloat()
+        val valid =
+            kind in setOf("linear", "radial", "sweep") &&
+                colors.size >= 2 &&
+                (stops == null || stops.size == colors.size) &&
+                points.size == (if (kind == "linear") 4 else 2) &&
+                radius > 0f &&
+                startAngle < endAngle
+        if (!valid) {
+            null
+        } else {
+            HwGradientValue(
+                kind,
+                colors,
+                stops,
+                points,
+                radius,
+                startAngle,
+                endAngle,
+                json.optBoolean("absolute", false),
+            )
+        }
+    }.getOrNull()
+}''',
+    kotlinImports: {
+      'import kotlin.math.PI',
+      'import org.json.JSONObject',
+    },
+    dependencies: [HWNativeHelper.hwGradient],
+    localeDependent: false,
+  ),
+
   /// The color stored under a preferences key, or null while none is.
   ///
   /// A Dart int is stored as an Int only while it fits 32 bits, and an opaque
@@ -1677,6 +2110,27 @@ private fun HwAppearanceImage(
   /// both arguments are ignored.
   @override
   String toKotlin(int indent, {required String dataExpr}) => kotlin ?? '';
+
+  /// The types the Kotlin bodies declare, each named after the widget whose
+  /// file declares it: two files of one package cannot both declare a class
+  /// of one name, private or not.
+  static const List<String> kotlinScopedTypes = ['HwGradientValue'];
+
+  /// The Kotlin body as the file of the widget [scope] declares it, every one
+  /// of [kotlinScopedTypes] renamed from `Hw<Name>` to `<scope><Name>`, the
+  /// way the widget's data class is `<scope>Data`; null for a helper Android
+  /// does not have.
+  String? kotlinIn(String scope) {
+    var body = kotlin;
+    if (body == null) return null;
+    for (final type in kotlinScopedTypes) {
+      body = body!.replaceAll(
+        RegExp('\\b$type\\b'),
+        '$scope${type.substring(2)}',
+      );
+    }
+    return body;
+  }
 }
 
 final RegExp _nativeIsoDatePattern = RegExp(

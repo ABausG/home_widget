@@ -82,6 +82,7 @@ String iosWidgetSwiftTemplate({
   Set<String>? swiftViewModifiers,
   bool hasCustomContainerBackground = false,
   bool hasOptionalContainerBackground = false,
+  bool hasGradientContainerBackground = false,
   bool applyContentPadding = true,
   String? header,
 }) {
@@ -230,7 +231,9 @@ struct $widgetClassName: Widget {
 ''');
 
   if (includesContainerBackground &&
-      (!hasCustomContainerBackground || hasOptionalContainerBackground)) {
+      (!hasCustomContainerBackground ||
+          hasOptionalContainerBackground ||
+          hasGradientContainerBackground)) {
     buffer.write('''
 extension View {
   @ViewBuilder
@@ -271,6 +274,24 @@ extension View {
   func applyContainerBackground(optional backgroundColor: Color?) -> some View {
     if let backgroundColor {
       self.applyContainerBackground(backgroundColor)
+    } else {
+      self.applyContainerBackground()
+    }
+  }
+}
+
+''');
+  }
+
+  if (includesContainerBackground && hasGradientContainerBackground) {
+    buffer.write('''
+extension View {
+  @ViewBuilder
+  func applyContainerBackground(gradient: HwGradientValue?, fallback: Color?) -> some View {
+    if let gradient {
+      self.applyContainerBackground(HwGradientView(value: gradient))
+    } else if let fallback {
+      self.applyContainerBackground(fallback)
     } else {
       self.applyContainerBackground()
     }

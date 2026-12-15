@@ -6,9 +6,10 @@ WidgetSpec _spec({
   String name = 'TestWidget',
   List<HWDataType<dynamic>> dataFields = const [],
   HWWidget? widgetTree,
+  HomeWidgetAndroidConfiguration? android,
 }) {
   return WidgetSpec(
-    data: HomeWidget(name: name),
+    data: HomeWidget(name: name, android: android),
     className: name,
     dataFields: dataFields,
     widgetTree: widgetTree,
@@ -1682,6 +1683,16 @@ void main() {
 
     test('a tree using every helper resolves all of them, deps first', () {
       final spec = _spec(
+        android: const HomeWidgetAndroidConfiguration(
+          backgroundGradient: HWAppearanceData(
+            light: HWGradient.linear(
+              colors: [HWColor.fixed(0xFF000000), HWColor.fixed(0xFFFFFFFF)],
+            ),
+            dark: HWGradient.sweep(
+              colors: [HWColor.fixed(0xFFFFFFFF), HWColor.fixed(0xFF000000)],
+            ),
+          ),
+        ),
         dataFields: const [
           HWDateTime('when'),
           HWString('zone'),
@@ -1774,6 +1785,10 @@ void main() {
                 light: HWString.fixed('day'),
                 dark: HWString('zone'),
               ),
+            ),
+            HWDecoratedBox(
+              decoration: HWBoxDecoration(gradient: HWGradient('brand')),
+              child: HWText(HWString.fixed('brand')),
             ),
           ],
         ),

@@ -7,7 +7,7 @@ description: Adapt widget values and layouts to light mode, dark mode, and iOS T
 
 Adapt widget data and layouts to how the system is displaying the widget: light mode, dark mode, and on iOS the Tinted, Clear (Liquid Glass), Lock Screen, and StandBy styles.
 
-Use `HWAppearanceData` when only a value changes (a brand color, logo, icon, or label) and [`HWAppearanceAdaptive`](/generator/widgets/hw-appearance-adaptive) when the widget layout itself needs to change. Both share the same four slots and selection order.
+Use `HWAppearanceData` when only a value changes (a brand color, gradient, logo, icon, or label) and [`HWAppearanceAdaptive`](/generator/widgets/hw-appearance-adaptive) when the widget layout itself needs to change. Both share the same four slots and selection order.
 
 ```dart
 import 'package:home_widget_generator/home_widget_generator.dart';
@@ -68,7 +68,7 @@ await BrandHomeWidget.updateWidget();
 ```
 
 <Info>
-A widget that renders an `HWAppearanceData` color, image, or icon on Android needs `home_widget` 0.11.0 or newer — only a pair of two `HWColor.fixed` colors does not. An `HWAppearanceData` used only on iOS (in `HomeWidgetIOSConfiguration.backgroundColor`, on the `ios` side of an `HWAdaptive`, or in an `iosAccented` or `iosVibrant` slot of an `HWAppearanceAdaptive`) does not trigger this check. When `pubspec.lock` resolves an older hosted `home_widget`, `home_widget generate` fails with a message naming the widget and asking you to raise the constraint.
+A widget on Android needs `home_widget` 0.11.0 or newer when it renders an `HWAppearanceData` color (other than a pair of two `HWColor.fixed` colors), image, or icon, or when it uses an appearance-dependent `HomeWidgetAndroidConfiguration.backgroundGradient` with `fillWidgetContent: true`. An `HWAppearanceData` used only on iOS (in `HomeWidgetIOSConfiguration.backgroundColor` or `backgroundGradient`, on the `ios` side of an `HWAdaptive`, or in an `iosAccented` or `iosVibrant` slot of an `HWAppearanceAdaptive`) does not trigger this check. When `pubspec.lock` resolves an older hosted `home_widget`, `home_widget generate` fails with a message naming the widget and asking you to raise the constraint.
 </Info>
 
 ## Slots and selection order
@@ -103,6 +103,7 @@ On iOS, a widget cannot tell Tinted and Clear (Liquid Glass) apart, and every su
 Every data type works inside `HWAppearanceData`:
 
 - [`HWColor`](/generator/styling/hw-color) (stored, `HWColor.fixed`, `HWDefaultColor`)
+- [`HWGradient`](/generator/styling/hw-gradient) (stored `HWGradient('key')` and schema-written `.linear`, `.radial`, `.elliptical`, `.sweep`; sides may mix forms and gradient types)
 - [`HWImageData`](/generator/widgets/hw-image) (runtime and `.asset`)
 - [`HWIconData`](/generator/widgets/hw-icon) (runtime and `.fixed`)
 - `HWString` (plain, `.fixed`, `.localized`, `.localizedFixed`)
@@ -132,7 +133,7 @@ When the selected side of an `HWAppearanceData` has no value (never saved, delet
 1. Selected rendering-mode side (`iosAccented` or `iosVibrant`, iOS only, if provided)
 2. Current color-scheme side (`light` or `dark`)
 3. Other color-scheme side (`dark` or `light`)
-4. What the widget renders for a missing value of that type (nothing for an image or icon, the [slot default](/generator/styling/hw-color#missing-values) for a color, `false` for an `HWBool`, empty text for text, numbers, or dates)
+4. What the widget renders for a missing value of that type (nothing for an image or icon, the [slot default](/generator/styling/hw-color#missing-values) for a color, `color` or `backgroundColor` for a gradient, `false` for an `HWBool`, empty text for text, numbers, or dates)
 
 A brand with only one logo can save `logoLight` alone and dark mode will display it automatically.
 
@@ -140,7 +141,7 @@ A brand with only one logo can save `logoLight` alone and dark mode will display
 
 `HWAppearanceData` can be passed to both [`HWConditional`](/generator/widgets/hw-conditional) widgets:
 
-- **`HWDataExists`** evaluates to `true` when the variant chosen after the missing-variant chain is present. Each side counts as present the way a standalone `HWDataExists` on it would: a stored side while it is stored, a constant side (only allowed in `iosAccented` or `iosVibrant`) is always present, and an asset image side (`HWImageData.asset`, likewise only in `iosAccented` or `iosVibrant`) is present when the asset exists. A top-level stored field with a `defaultValue` always counts as present — inside an `HWAppearanceData` just as in a plain `HWDataExists` — so a check with a `defaultValue` on `light` or `dark` never takes `whenAbsent`; by contrast, a `defaultValue` on an unsaved `HWJson` leaf does not make it present. Because every pick falls back to both `light` and `dark`, giving either `light` or `dark` a value that is always present (a `.fixed` value, `HWImageData.asset`, `HWDefaultColor`, `HWString.localized`, or `HWString.localizedFixed`) is a generation error: `whenAbsent` could never render.
+- **`HWDataExists`** evaluates to `true` when the variant chosen after the missing-variant chain is present. Each side counts as present the way a standalone `HWDataExists` on it would: a stored side while it is stored (and readable, for `HWGradient('key')`), a constant side (only allowed in `iosAccented` or `iosVibrant`) is always present, and an asset image side (`HWImageData.asset`, likewise only in `iosAccented` or `iosVibrant`) is present when the asset exists. Schema-written gradients (`HWGradient.linear`, `.radial`, `.elliptical`, `.sweep`) cannot be tested by `HWDataExists`. A top-level stored field with a `defaultValue` always counts as present — inside an `HWAppearanceData` just as in a plain `HWDataExists` — so a check with a `defaultValue` on `light` or `dark` never takes `whenAbsent`; by contrast, a `defaultValue` on an unsaved `HWJson` leaf does not make it present. Because every pick falls back to both `light` and `dark`, giving either `light` or `dark` a value that is always present (a `.fixed` value, `HWImageData.asset`, `HWDefaultColor`, `HWString.localized`, or `HWString.localizedFixed`) is a generation error: `whenAbsent` could never render.
 
 ```dart
 HWDataExists(
@@ -187,12 +188,12 @@ HWAppearanceData(
 // HWTimedData(HWAppearanceData(light: HWColor('phaseLight'), dark: HWColor('phaseDark')))
 ```
 
-- **Matching kinds:** every side must hold the same kind of value (for example, all colors or all strings). Mixing kinds such as `HWString` and `HWInt` is a generation error.
+- **Matching kinds:** every side must hold the same kind of value (for example, all colors or all strings). Mixing kinds such as `HWString` and `HWInt` is a generation error. Stored `HWGradient('key')` and schema-written [`HWGradient`](/generator/styling/hw-gradient) constructors (`.linear`, `.radial`, `.elliptical`, and `.sweep`) share one kind and may be mixed across sides.
 - **One icon font:** for `HWIconData` sides, all sides must come from the same icon font family. Mixing icon fonts across sides is a generation error.
 - **Not in `HWDataOnly`:** passing an `HWAppearanceData` to [`HWDataOnly`](/generator/widgets/hw-data-only) is a generation error. List the stored fields of its sides in `HWDataOnly` instead.
 - **No tap payloads:** `HWAppearanceData` is not allowed in `HWLink.data`, `HWButton.data`, `widgetUrlData`, or `HWPayload`.
 - **No format settings:** `HWAppearanceData` is not allowed in `HWCurrency.data` or `HWTimeZone.data`. Use `HWAppearanceAdaptive` to pick between layouts with different formatting if needed.
-- **Colors, images, and icons are not text:** binding an `HWAppearanceData` of `HWColor`, `HWImageData`, or `HWIconData` values to `HWText` is a generation error.
+- **Colors, gradients, images, and icons are not text:** binding an `HWAppearanceData` of `HWColor`, `HWGradient`, `HWImageData`, or `HWIconData` values to `HWText` is a generation error. `HWGradient` values are also rejected by `HWBoolConditional`, and schema-written gradients are rejected by `HWDataExists` (stored `HWGradient('key')` sides work in `HWDataExists`).
 
 ## `HWAppearanceAdaptive` vs `HWAppearanceData`
 
@@ -244,6 +245,8 @@ On Android, toggling dark mode does not re-run widget code: the launcher re-infl
 | Colors in `HWAppearanceData` (fixed, stored, system role, or mixed; including `HWJson`, `HWTimedData`, and `HWItemData` sides) in any color slot | Live | Next widget update (not tested) |
 | `HWImage` with `HWAppearanceData` | Live | Next widget update (not tested) |
 | `HWIcon` with `HWAppearanceData` (glyph and tint) | Live | Next widget update (not tested) |
+| `HomeWidgetAndroidConfiguration.backgroundGradient` with `fillWidgetContent: true` (an `HWAppearanceData` of stored or schema-written gradients, or a schema-written gradient with `HWAppearanceData` / `HWDefaultColor` stops) | Live | Next widget update (not tested) |
+| `HWBoxDecoration.gradient`, or `backgroundGradient` with `fillWidgetContent: false` | Next widget update | Next widget update (not tested) |
 | Text, numbers, and dates in `HWAppearanceData` | Next widget update | Next widget update (not tested) |
 | `HWBoolConditional` and `HWDataExists` over `HWAppearanceData` | Next widget update | Next widget update (not tested) |
 | `HWAppearanceAdaptive` layouts | Next widget update | Next widget update (not tested) |
@@ -262,9 +265,9 @@ Keep these Android details in mind:
 When the user sets their iOS Home Screen to **Tinted** (iOS 18+) or **Clear / Liquid Glass** (iOS 26+):
 
 - **Stored and fixed colors do not show.** The system replaces text, icons, and solid fills with the Home Screen tint.
-- **Text inside a filled box disappears.** Because both the fill and the text are flattened to the same tint color, a pill or badge with a solid background turns into a solid tinted rectangle.
+- **Text inside a filled box disappears.** Because both the fill and the text are flattened to the same tint color, a pill or badge with a solid background or an opaque [`HWGradient`](/generator/styling/hw-gradient#ios-tinted-clear-and-lock-screen) turns into a solid tinted rectangle.
 - **Hierarchy relies on opacity and borders.** `HWDefaultColor(HWColorRole.contentSecondary)` keeps its reduced opacity in Tinted and Clear modes.
-- **Widget backgrounds are replaced.** `HomeWidgetIOSConfiguration.backgroundColor` is replaced by the system's tinted or glass platter material.
+- **Widget backgrounds are replaced.** `HomeWidgetIOSConfiguration.backgroundColor` and `backgroundGradient` are replaced by the system's tinted or glass platter material.
 
 To make a widget look right in Tinted and Clear modes:
 

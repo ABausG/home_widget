@@ -158,6 +158,19 @@ bool _kotlinColorIsConstant(HWDataType<dynamic> color) =>
     hwIsConstantColor(color) ||
     (color is HWAppearanceData && _kotlinFixedPair(color) != null);
 
+/// The Glance `ColorProvider` [color] paints with, nullable unless it always
+/// has a value: what a gradient resolves each of its colors from.
+String hwKotlinColorValue(HWDataType<dynamic> color, String dataExpr) =>
+    _kotlinColorValue(color, dataExpr);
+
+/// The Kotlin imports [hwKotlinColorValue] needs for [color], besides those
+/// of the helpers it calls.
+Set<String> hwKotlinColorValueImports(HWDataType<dynamic> color) => {
+      ...HWAppearanceChoice.kotlinColorPairImports,
+      if (color.readValues.any((value) => value is HWDefaultColor))
+        'import androidx.glance.GlanceTheme',
+    };
+
 /// The Glance `ColorProvider` a slot paints with for [color], falling back to
 /// [fallback] while the color has no value.
 String hwKotlinColor(
