@@ -25,6 +25,7 @@ ignorePaths:
         "**/build.gradle",
         "**/*.kts",
         "**/proguard-rules.pro",
+        "**/consumer-rules.pro",
         "**/.github/**",
         "**/.gitignore",
         "**/*.intentdefinition",
