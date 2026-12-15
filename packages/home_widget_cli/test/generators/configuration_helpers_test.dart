@@ -142,6 +142,51 @@ void main() {
       expect(city.previewTitle, 'Berlin');
     });
 
+    test('folds compatible reads of one entity field into one', () {
+      final city = _spec(
+        tree: const HWColumn(
+          children: [
+            HWText.number(HWEntityData(_city, HWDouble('celsius'))),
+            HWText.number(
+              HWEntityData(_city, HWDouble('celsius', previewValue: 21)),
+            ),
+          ],
+        ),
+        options: const [_city],
+      ).configuration!.entities.single;
+      expect(city.fields, [
+        const HWEntityData<dynamic>.resolved(
+          _city,
+          HWDouble('celsius', previewValue: 21),
+        ),
+      ]);
+      expect(city.previewValue(city.fields.single), 21);
+    });
+
+    test('compares a builder by library, name and class', () {
+      const builder = ConfigurationBuilder(
+        libraryUri: 'package:app/weather_configuration.dart',
+        name: 'buildWeatherConfiguration',
+      );
+      final copy = ConfigurationBuilder(
+        libraryUri: builder.libraryUri,
+        name: builder.name,
+      );
+      expect(identical(copy, builder), isFalse);
+      expect(copy, builder);
+      expect(copy.hashCode, builder.hashCode);
+      expect(
+        copy,
+        isNot(
+          ConfigurationBuilder(
+            libraryUri: builder.libraryUri,
+            name: builder.name,
+            className: 'Builders',
+          ),
+        ),
+      );
+    });
+
     test('splits the options by kind', () {
       expect(configuration.entityOptions, [_city]);
       expect(configuration.choiceOptions, [_unit]);
@@ -661,6 +706,11 @@ WeatherConfiguration configuration) async {
       expect(todos.fields.map((field) => field.key), ['title', 'photo']);
       expect(todos.imageFields.single.key, 'photo');
       expect(todos.sampleItemCount, 4);
+      expect(todos.sampleValue(todos.fields.first, 0), 'Milk');
+      expect(
+        todos.sampleValue(todos.fields.first, 3),
+        todos.group.sampleValue(todos.fields.first, 3),
+      );
       expect(list.hasAnyImages, isTrue);
     });
 
@@ -816,6 +866,32 @@ final class TodoConfigurationOptionInfo {
         contains(
           "TodoZone.tokyo => const <String, String>{'en': 'Tokyo', 'de': 'Tokio'},",
         ),
+      );
+    });
+
+    test('titles an untranslated choice the same in every locale', () {
+      final mixed = _generate(
+        _todoSpec(options: const [_list, _goal, _steps, _zone, _unit]),
+      );
+      expect(
+        mixed,
+        contains(r'''
+  /// What the configuration UI shows this choice as.
+  String get title => _$baseTitle;
+
+  /// What the configuration UI shows this choice as in [locale], which is
+  /// [title] in every locale.
+  String titleFor(Locale locale) => _$baseTitle;
+'''),
+      );
+      expect(
+        mixed,
+        contains('''
+  String get _\$baseTitle => switch (this) {
+        TodoUnit.celsius => '°C',
+        TodoUnit.fahrenheit => '°F',
+      };
+'''),
       );
     });
 

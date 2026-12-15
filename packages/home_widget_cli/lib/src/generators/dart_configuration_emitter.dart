@@ -1163,18 +1163,15 @@ class $className {
     final options = configuration.options;
 
     String parameterOf(HWConfigurationOption option) => switch (option) {
-          HWEntityOption() ||
-          HWStringOption(isNullable: true) =>
-            'this.${option.key}',
           HWStringOption(:final defaultValue?) =>
             "this.${option.key} = '${escapeDartStringLiteral(defaultValue)}'",
+          HWEntityOption() || HWStringOption() => 'this.${option.key}',
           HWBoolOption(:final defaultValue) =>
             'this.${option.key} = $defaultValue',
           HWIntOption(:final defaultValue) =>
             'this.${option.key} = $defaultValue',
           HWChoiceOption() => 'this.${option.key} = '
               '${configuration.choiceEnumName(option)}.${option.defaultValue}',
-          HWStringOption() => 'this.${option.key}',
         };
 
     final buffer = StringBuffer();

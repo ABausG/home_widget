@@ -86,6 +86,12 @@ void main() {
       expect(_label.codegenKotlinDefaultLiteral(), isNull);
       expect(_label.codegenSwiftPreviewLiteral(), isNull);
     });
+
+    test('is stored as text', () {
+      expect(_label.dartType, 'String');
+      expect(_label.kotlinType, 'String');
+      expect(_label.swiftType, 'String');
+    });
   });
 
   group('HWBoolOption', () {
@@ -115,6 +121,30 @@ void main() {
         r'@Parameter(title: "Show \"feels like\"", default: false) '
         'var showFeelsLike: Bool',
       );
+      expect(_showFeelsLike.swiftIntentValue('intent'), 'intent.showFeelsLike');
+      expect(
+        _showFeelsLike.swiftReportedValue('intent'),
+        'intent.showFeelsLike',
+      );
+    });
+
+    test('is stored as a flag with literals for its default and preview', () {
+      expect(_showFeelsLike.dartType, 'bool');
+      expect(_showFeelsLike.kotlinType, 'Boolean');
+      expect(_showFeelsLike.swiftType, 'Bool');
+      expect(_showFeelsLike.codegenKotlinDefaultLiteral(), 'false');
+      expect(_showFeelsLike.codegenSwiftDefaultLiteral(), 'false');
+      expect(_showFeelsLike.codegenKotlinPreviewLiteral(), isNull);
+      expect(_showFeelsLike.codegenSwiftPreviewLiteral(), isNull);
+      const previewed = HWBoolOption(
+        'compact',
+        title: 'Compact',
+        defaultValue: true,
+        previewValue: false,
+      );
+      expect(previewed.codegenKotlinDefaultLiteral(), 'true');
+      expect(previewed.codegenKotlinPreviewLiteral(), 'false');
+      expect(previewed.codegenSwiftPreviewLiteral(), 'false');
     });
   });
 
@@ -162,6 +192,14 @@ void main() {
         '@Parameter(title: "Unit", default: .celsius) var unit: WeatherUnit',
       );
       expect(_unit.swiftReportedValue('intent'), 'intent.unit.rawValue');
+      expect(_unit.swiftIntentValue('intent'), 'intent.unit');
+    });
+
+    test('always has a value, stored as its id', () {
+      expect(_unit.isNullable, isFalse);
+      expect(_unit.dartType, 'String');
+      expect(_unit.kotlinType, 'String');
+      expect(_unit.swiftType, 'String');
     });
   });
 
@@ -201,6 +239,28 @@ void main() {
           ),
         ),
       );
+      expect(
+        () => _city.androidToString(outerValue: 'x', innerValue: 'x'),
+        throwsA(
+          isA<GeneratorError>().having(
+            (e) => e.message,
+            'message',
+            "HWText cannot render HWEntityOption('city') directly. Read one "
+                'of its fields instead, such as HWEntityData.title(city).',
+          ),
+        ),
+      );
+    });
+
+    test('stores the id of the picked entity and has no default', () {
+      expect(_city.isNullable, isTrue);
+      expect(_city.swiftReportedValue('intent'), 'intent.city?.id');
+      expect(_city.defaultValue, isNull);
+      expect(_city.previewValue, isNull);
+      expect(_city.dartType, 'String');
+      expect(_city.kotlinType, 'String');
+      expect(_city.swiftType, 'String');
+      expect(_city.dartApiType('Weather'), 'WeatherCityEntity');
     });
   });
 
@@ -211,6 +271,7 @@ void main() {
       expect(_unit.spelling, "HWChoiceOption('unit')");
       expect(_city.spelling, "HWEntityOption('city')");
       expect(spellFixedValue(_unit), "HWChoiceOption('unit')");
+      expect(spellFixedValue(_city), "HWEntityOption('city')");
     });
 
     test('is compatible only with the very same declaration', () {
@@ -235,6 +296,81 @@ void main() {
         _city.isCompatibleWith(const HWEntityOption('city', title: 'City')),
         isFalse,
       );
+    });
+
+    test('merges only with itself', () {
+      expect(_showFeelsLike.mergedWith(_showFeelsLike), _showFeelsLike);
+      expect(_goal.mergedWith(_goal), _goal);
+      expect(_unit.mergedWith(_unit), _unit);
+      expect(_city.mergedWith(_city), _city);
+      expect(
+        () => _city.mergedWith(const HWEntityOption('city', title: 'Town')),
+        throwsA(isA<GeneratorError>()),
+      );
+    });
+
+    test('hashes equal declarations alike', () {
+      HWConfigurationOption copyOf(HWConfigurationOption option) =>
+          switch (option) {
+            HWStringOption() => HWStringOption(
+                option.key,
+                title: option.title,
+                titleTranslations: option.titleTranslations,
+                defaultValue: option.defaultValue,
+                previewValue: option.previewValue,
+              ),
+            HWBoolOption() => HWBoolOption(
+                option.key,
+                title: option.title,
+                titleTranslations: option.titleTranslations,
+                defaultValue: option.defaultValue,
+                previewValue: option.previewValue,
+              ),
+            HWIntOption() => HWIntOption(
+                option.key,
+                title: option.title,
+                titleTranslations: option.titleTranslations,
+                defaultValue: option.defaultValue,
+                min: option.min,
+                max: option.max,
+                previewValue: option.previewValue,
+              ),
+            HWChoiceOption() => HWChoiceOption(
+                option.key,
+                title: option.title,
+                titleTranslations: option.titleTranslations,
+                choices: [...option.choices],
+                defaultValue: option.defaultValue,
+                previewValue: option.previewValue,
+              ),
+            HWEntityOption() => HWEntityOption(
+                option.key,
+                title: option.title,
+                titleTranslations: option.titleTranslations,
+                previewTitle: option.previewTitle,
+                previewSubtitle: option.previewSubtitle,
+              ),
+          };
+
+      for (final option in const <HWConfigurationOption>[
+        _label,
+        _greeting,
+        _showFeelsLike,
+        _goal,
+        _unit,
+        _accent,
+        _city,
+      ]) {
+        final copy = copyOf(option);
+        expect(identical(copy, option), isFalse);
+        expect(copy, option);
+        expect(copy.hashCode, option.hashCode);
+      }
+      expect(
+        _label.hashCode,
+        isNot(const HWStringOption('label', title: 'Name').hashCode),
+      );
+      expect({_accent, _unit, _zone}, hasLength(3));
     });
 
     test('is a data dependency nothing reads natively', () {
@@ -311,6 +447,110 @@ void main() {
         () => const HWEntityData(_city, HWImageData('photo'))
             .iosToString(outerValue: 'x', innerValue: 'x'),
         throwsA(isA<GeneratorError>()),
+      );
+      expect(
+        () => const HWEntityData(_city, HWImageData('photo'))
+            .androidToString(outerValue: 'x', innerValue: 'x'),
+        throwsA(isA<GeneratorError>()),
+      );
+    });
+
+    test('renders a translated field with its translations while missing', () {
+      const greeting = HWLocalizedString.resolved(
+        'greeting',
+        defaultTranslations: {'en': 'Hi', 'de': 'Hallo'},
+        isConstant: false,
+        defaultLocale: 'en',
+      );
+      const field = HWEntityData(_city, greeting);
+      expect(
+        field.androidToString(outerValue: 'x', innerValue: 'x'),
+        field.kotlinReadExpr('data').replaceFirst(
+              'hwConfiguration.city?.greeting',
+              'x',
+            ),
+      );
+      expect(
+        field.androidToString(outerValue: 'x', innerValue: 'x'),
+        allOf(startsWith('(x ?: hwResolveLocalized('), endsWith('?: "Hi")')),
+      );
+    });
+
+    test('types, encodes and defaults like the field it reads', () {
+      const field = HWDouble('celsius', defaultValue: 1.5, previewValue: 2.5);
+      const read = HWEntityData(_city, field);
+      const accent = HWEntityData(_city, HWColor('accent'));
+      expect(
+        accent.dartDecode('raw', 'Weather'),
+        const HWColor('accent').dartDecode('raw', 'Weather'),
+      );
+      expect(accent.dartDecode('raw', 'Weather'), r'_$color(raw)');
+      expect(
+        accent.dartEncode('value', 'Weather'),
+        'value.withValues(colorSpace: ColorSpace.sRGB).toARGB32()',
+      );
+      expect(read.defaultValue, field.defaultValue);
+      expect(read.previewValue, field.previewValue);
+      expect(read.dartType, field.dartType);
+      expect(read.kotlinType, field.kotlinType);
+      expect(read.swiftType, field.swiftType);
+      expect(read.dartApiType('Weather'), field.dartApiType('Weather'));
+      expect(
+        read.dartGetDataType('Weather'),
+        field.dartGetDataType('Weather'),
+      );
+      expect(
+        read.dartDecode('raw', 'Weather'),
+        field.dartDecode('raw', 'Weather'),
+      );
+      expect(
+        read.dartEncode('value', 'Weather'),
+        field.dartEncode('value', 'Weather'),
+      );
+      expect(
+        read.codegenDartDefaultLiteral(),
+        field.codegenDartDefaultLiteral(),
+      );
+      expect(
+        read.codegenKotlinDefaultLiteral(),
+        field.codegenKotlinDefaultLiteral(),
+      );
+      expect(
+        read.codegenSwiftDefaultLiteral(),
+        field.codegenSwiftDefaultLiteral(),
+      );
+      expect(
+        read.codegenKotlinPreviewLiteral(),
+        field.codegenKotlinPreviewLiteral(),
+      );
+      expect(
+        read.codegenSwiftPreviewLiteral(),
+        field.codegenSwiftPreviewLiteral(),
+      );
+      expect(read.defaultValue, 1.5);
+      expect(read.swiftType, 'Double');
+      expect(read.codegenSwiftPreviewLiteral(), '2.5');
+      expect(read.codegenKotlinFallbackLiteral(), '1.5');
+      expect(read.codegenKotlinFallbackLiteral(preview: true), '2.5');
+      expect(read.codegenSwiftFallbackLiteral(), '1.5');
+      expect(read.codegenSwiftFallbackLiteral(preview: true), '2.5');
+      expect(
+        const HWEntityData(_city, HWDateTime('at')).timedNativeHelpers,
+        [HWNativeHelper.hwParseIsoDate],
+      );
+    });
+
+    test('hashes equal reads alike', () {
+      final copy = HWEntityData<double>(
+        _city,
+        const HWDouble('celsius', defaultValue: 0),
+      );
+      expect(identical(copy, celsius), isFalse);
+      expect(copy, celsius);
+      expect(copy.hashCode, celsius.hashCode);
+      expect(
+        {celsius, condition, const HWEntityData<String>.title(_city), copy},
+        hasLength(3),
       );
     });
 
@@ -426,6 +666,12 @@ void main() {
       expect(_goal.kotlinAccess('data'), 'hwConfiguration.goal');
       expect(_goal.codegenKotlinDefaultLiteral(), '8L');
       expect(_goal.codegenSwiftPreviewLiteral(), '3');
+      expect(_goal.codegenSwiftDefaultLiteral(), '8');
+      expect(_goal.codegenKotlinPreviewLiteral(), '3L');
+      expect(_steps.codegenKotlinPreviewLiteral(), isNull);
+      expect(_goal.dartType, 'int');
+      expect(_goal.kotlinType, 'Long');
+      expect(_goal.swiftType, 'Int');
     });
 
     test('declares its range on the intent and clamps what it reads', () {
@@ -608,6 +854,53 @@ void main() {
         isNull,
       );
     });
+
+    test('render a choice title through a function reading the resource', () {
+      final blue = _accent.choices.first.resourceNameFor(
+        'home_widget_todo',
+        'en',
+      );
+      expect(_accent.rendersTranslatedTitles, isTrue);
+      expect(_unit.rendersTranslatedTitles, isFalse);
+      expect(
+        _accent.kotlinTitleFunction(
+          resourcePrefix: 'home_widget_todo',
+          defaultLocale: 'en',
+        ),
+        'private fun hwAccentTitle(context: Context, id: String): String = '
+        'when (id) { "blue" -> context.getString(R.string.$blue); '
+        '"green" -> "Green"; else -> "" }',
+      );
+      expect(
+        _accent.swiftTitleFunction(
+          resourcePrefix: 'home_widget_todo',
+          defaultLocale: 'en',
+        ),
+        '''
+fileprivate func hwAccentTitle(_ id: String) -> String {
+  switch id {
+  case "blue":
+    return NSLocalizedString("$blue", comment: "")
+  case "green":
+    return "Green"
+  default:
+    return ""
+  }
+}''',
+      );
+      expect(
+        _accent.androidToString(outerValue: 'x', innerValue: 'x'),
+        'hwAccentTitle(context, x)',
+      );
+      expect(
+        _accent.iosToString(outerValue: 'x', innerValue: 'x'),
+        'hwAccentTitle(x)',
+      );
+    });
+
+    test('name a choice by its id', () {
+      expect(_accent.choices.first.toString(), 'HWChoice(blue)');
+    });
   });
 
   group('choice values', () {
@@ -644,6 +937,91 @@ void main() {
       expect(
         currency.toSwift(0, dataExpr: 'entry'),
         _zone.swiftValueAccess('entry'),
+      );
+    });
+  });
+
+  group('HWChoiceData', () {
+    test('compares and hashes by option, cases and fallback', () {
+      const data = HWChoiceData(
+        _unit,
+        cases: {'celsius': HWString('c'), 'fahrenheit': HWString('f')},
+      );
+      final copy = HWChoiceData<String>(
+        _unit,
+        cases: const {'fahrenheit': HWString('f'), 'celsius': HWString('c')},
+      );
+      expect(identical(copy, data), isFalse);
+      expect(copy, data);
+      expect(copy.hashCode, data.hashCode);
+      expect(
+        data,
+        isNot(
+          const HWChoiceData(
+            _unit,
+            cases: {'celsius': HWString('c')},
+            fallback: HWString('f'),
+          ),
+        ),
+      );
+    });
+  });
+
+  group('HWChoiceConditional', () {
+    const conditional = HWChoiceConditional(
+      data: _unit,
+      cases: {
+        'celsius': HWText(HWString.fixed('C')),
+        'fahrenheit': HWImage(HWImageData('photo')),
+      },
+    );
+
+    test('is generated as the chain it lowers to', () {
+      final lowered = conditional.lowered;
+      expect(
+        conditional.toSwift(0, dataExpr: 'entry'),
+        lowered.toSwift(0, dataExpr: 'entry'),
+      );
+      expect(
+        conditional.toSwift(0, dataExpr: 'entry'),
+        startsWith('if hwConfiguration.unit.rawValue == "celsius" {'),
+      );
+      expect(
+        conditional.toKotlin(0, dataExpr: 'data'),
+        lowered.toKotlin(0, dataExpr: 'data'),
+      );
+      expect(
+        conditional.childWidgets.single.toKotlin(0, dataExpr: 'data'),
+        lowered.toKotlin(0, dataExpr: 'data'),
+      );
+      expect(conditional.kotlinImports, lowered.kotlinImports);
+      expect(conditional.swiftViewModifiers, lowered.swiftViewModifiers);
+    });
+
+    test('depends on its option', () {
+      expect(conditional.dataDependencies, contains(_unit));
+    });
+
+    test('sizes each branch of the chain on its own', () {
+      const decorated = HWChoiceConditional(
+        data: _unit,
+        cases: {
+          'celsius': HWColoredBox(
+            color: HWColor.fixed(0xFF3366FF),
+            child: HWText(HWString.fixed('C')),
+          ),
+        },
+        fallback: HWText(HWString.fixed('F')),
+      );
+      final swift = HWSizedBox(width: 40, height: 40, child: decorated.lowered)
+          .toSwift(0, dataExpr: 'entry');
+      expect(
+        swift,
+        startsWith('if hwConfiguration.unit.rawValue == "celsius" {'),
+      );
+      expect(
+        RegExp(r'\.frame\(width: 40\.0, height: 40\.0').allMatches(swift),
+        hasLength(2),
       );
     });
   });

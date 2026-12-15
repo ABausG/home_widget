@@ -41,4 +41,17 @@ void main() {
       expect(readPubspecName(root), isNull);
     });
   });
+
+  group('readPubspecName', () {
+    test('is null for a pubspec that does not parse or holds no map', () {
+      write('pubspec.yaml', 'name: [unclosed\n');
+      expect(readPubspecName(root), isNull);
+
+      write('pubspec.yaml', '- a list\n');
+      expect(readPubspecName(root), isNull);
+
+      File(p.join(root.path, 'pubspec.yaml')).deleteSync();
+      expect(readPubspecName(root), isNull);
+    });
+  });
 }

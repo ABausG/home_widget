@@ -1118,9 +1118,7 @@ fileprivate func $swiftTitleFunctionName(_ id: String) -> String {
 /// only ever reads fields of.
 ///
 /// Only `HWDataExists` takes an entity option directly.
-final class HWEntityRef {
-  const HWEntityRef._();
-}
+abstract final class HWEntityRef {}
 
 /// An entity the user picks per placed widget, out of the ones the app saves,
 /// such as a city or an account.

@@ -49,6 +49,7 @@ void main() {
       String? builders,
       bool relativeImport = false,
       String declarations = '',
+      String imports = '',
       String iosArguments = '',
       String options = '[city, unit]',
       String widget = '''
@@ -69,6 +70,7 @@ HWDataExists(
       await file.writeAsString('''
 import 'package:home_widget_generator/home_widget_generator.dart';
 ${builders == null ? '' : relativeImport ? "import '../lib/${name}_builders.dart';" : "import 'package:cli_test/${name}_builders.dart';"}
+$imports
 
 $_options
 
@@ -259,6 +261,95 @@ Object buildX(Object request) => request;
             contains('in_schema.dart. Move it into a library under lib/: the '
                 'generated Dart imports it, and the schema is not part of the '
                 'app.'),
+          ),
+        ),
+      );
+    });
+
+    test('rejects a constructor as the builder', () async {
+      await expectLater(
+        parseWeather(
+          'constructor',
+          androidBuilder: 'Screen.new',
+          declarations: '''
+class Screen {
+  Screen(Object request);
+}
+''',
+        ),
+        _throwsMessage(
+          allOf(
+            startsWith('Widget "Weather": androidBuilder names Screen'),
+            endsWith(
+              ', which is not a top-level or static function. The '
+              'configuration screen runs it without an instance of anything, '
+              'so use a top-level or static function.',
+            ),
+          ),
+        ),
+      );
+    });
+
+    test('rejects a builder taking more than the request', () async {
+      await expectLater(
+        parseWeather(
+          'two_parameters',
+          androidBuilder: 'buildX',
+          builders: '''
+import 'package:flutter/widgets.dart';
+
+Widget buildX(Object request, Object other) => const SizedBox();
+''',
+        ),
+        _throwsMessage(
+          'Widget "Weather": androidBuilder names buildX, which has to take '
+          'exactly one positional parameter: the WeatherConfigurationRequest '
+          'of the widget being configured.',
+        ),
+      );
+    });
+
+    test('names a builder of another package by its package URI', () async {
+      final nested = Directory(p.join(project.root.path, 'tools', 'screens'));
+      File(p.join(nested.path, 'pubspec.yaml'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('name: screens\n');
+      File(p.join(nested.path, 'lib', 'builders.dart'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('''
+import 'package:flutter/widgets.dart';
+
+Widget buildX(Object request) => const SizedBox();
+''');
+
+      final spec = await parseWeather(
+        'nested_package',
+        androidBuilder: 'buildX',
+        imports: "import '../tools/screens/lib/builders.dart';",
+      );
+
+      expect(
+        spec.androidConfigurationBuilder?.libraryUri,
+        'package:screens/builders.dart',
+      );
+    });
+
+    test('rejects a builder under a lib/ of no package', () async {
+      File(p.join(project.root.path, 'tools', 'lib', 'builders.dart'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('Object buildX(Object request) => request;\n');
+
+      await expectLater(
+        parseWeather(
+          'lib_without_package',
+          androidBuilder: 'buildX',
+          imports: "import '../tools/lib/builders.dart';",
+        ),
+        _throwsMessage(
+          allOf(
+            startsWith('Widget "Weather": androidBuilder names buildX, which '
+                'is declared in '),
+            contains('builders.dart. Move it into a library under lib/'),
           ),
         ),
       );

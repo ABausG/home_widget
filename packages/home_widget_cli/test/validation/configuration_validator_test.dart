@@ -1083,6 +1083,21 @@ void main() {
       );
     });
 
+    test('take no name of a member of the entity class', () {
+      expect(
+        () => validateWidgetData(
+          listSpec(
+            const HWColumn.builder('timedData', of: _city, item: HWSizedBox()),
+          ),
+        ),
+        _throwsMessage(
+          "Widget \"Weather\": HWColumn.builder('timedData', of: city) would "
+          'clash with a member of the generated WeatherCityEntity. Rename the '
+          'list.',
+        ),
+      );
+    });
+
     test('share no name with a field of the entity', () {
       expect(
         () => validateWidgetData(

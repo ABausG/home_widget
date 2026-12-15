@@ -1436,6 +1436,25 @@ void main() {
       expect(storedFiles(), ['myKey.json']);
     });
 
+    test('fails when the temporary file cannot be written', () async {
+      final key = 'k' * 245;
+
+      await expectLater(
+        HomeWidget.saveFile(key, Uint8List.fromList([1]), extension: 'json'),
+        throwsA(
+          isA<Exception>().having(
+            (e) => e.toString(),
+            'message',
+            allOf(
+              contains('Failed to save file to widget container'),
+              contains('FileSystemException'),
+            ),
+          ),
+        ),
+      );
+      expect(storedFiles(), isEmpty);
+    });
+
     test('rejects invalid key', () async {
       expect(() => HomeWidget.saveFile('', Uint8List(0)), throwsArgumentError);
       expect(

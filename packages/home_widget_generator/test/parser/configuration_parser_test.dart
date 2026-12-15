@@ -195,6 +195,14 @@ class BareAppearance {}
 @HomeWidget(name: 'TitleAsNumber', widget: HWText.number(HWEntityData.title(city)))
 class TitleAsNumber {}
 
+@HomeWidget(name: 'TitleAsDate', widget: HWText.dateTime(HWEntityData.title(city)))
+class TitleAsDate {}
+
+const HWDataType<int> idAsInt = HWEntityData.id(city);
+const HWDataType<double> idAsDouble = HWEntityData.id(city);
+const HWDataType<bool> subtitleAsBool = HWEntityData.subtitle(city);
+const HWDataType<Object?> titleAsObject = HWEntityData.title(city);
+
 @HomeWidget(
   name: 'EntityColor',
   widget: HWColoredBox(
@@ -524,6 +532,48 @@ void main() {
         throwsScoped(
           'HWEntityData.title(city) is used as a number; built-in entity '
           'fields are text. Use HWEntityData(city, HWDouble(...)) for a number.',
+        ),
+      );
+      expect(
+        () => decoded('idAsInt'),
+        throwsScoped(
+          'HWEntityData.id(city) is used as a number; built-in entity fields '
+          'are text. Use HWEntityData(city, HWDouble(...)) for a number.',
+        ),
+      );
+      expect(
+        () => decoded('idAsDouble'),
+        throwsScoped(startsWith('HWEntityData.id(city) is used as a number;')),
+      );
+      expect(
+        () => decoded('subtitleAsBool'),
+        throwsScoped(
+          'HWEntityData.subtitle(city) is used as a bool; built-in entity '
+          'fields are text. Use HWEntityData(city, HWBool(...)) for a bool.',
+        ),
+      );
+      expect(
+        () => widgetOf('TitleAsDate'),
+        throwsScoped(
+          'HWEntityData.title(city) is used as a DateTime; built-in entity '
+          'fields are text. Read a field of that type with '
+          'HWEntityData(city, ...).',
+        ),
+      );
+    });
+
+    test('a field every entity has read as any value', () {
+      expect(
+        decoded('titleAsObject'),
+        const HWEntityData<dynamic>.resolved(
+          HWEntityOption(
+            'city',
+            title: 'City',
+            previewTitle: 'Berlin',
+            previewSubtitle: 'Germany',
+          ),
+          HWString('title'),
+          builtIn: 'title',
         ),
       );
     });
