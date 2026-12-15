@@ -338,7 +338,7 @@ Flutter release builds only compile Dart libraries reachable from `lib/main.dart
 Both `<WidgetClass>ConfigurationRequest` and `<WidgetClass>InstalledWidget` expose public constructors for widget tests:
 
 ```dart
-testWidgets('saves chosen unit', (tester) async {
+testWidgets('saves the chosen city', (tester) async {
   ConfigurableWeatherConfiguration? saved;
   final request = ConfigurableWeatherConfigurationRequest(
     widgetId: 42,
@@ -349,10 +349,9 @@ testWidgets('saves chosen unit', (tester) async {
     onCancel: () async {},
   );
   await tester.pumpWidget(buildConfigurableWeatherConfiguration(request));
-  await tester.tap(find.text('°F'));
-  await tester.tap(find.text('Save'));
+  await tester.tap(find.text('Berlin'));
   await tester.pumpAndSettle();
-  expect(saved?.unit, ConfigurableWeatherUnit.fahrenheit);
+  expect(saved?.city?.id, 'berlin');
 });
 ```
 
@@ -371,7 +370,8 @@ On Android 8 (API 26) and newer, pinning a widget from inside your app skips the
 if (await ConfigurableWeatherHomeWidget.isRequestPinWidgetSupported()) {
   await ConfigurableWeatherHomeWidget.requestPinWidget(
     configuration: ConfigurableWeatherConfiguration(
-      city: tokyo, unit: ConfigurableWeatherUnit.fahrenheit, showFeelsLike: true,
+      city: tokyo,
+      unit: ConfigurableWeatherUnit.fahrenheit,
     ),
   );
 }

@@ -330,7 +330,9 @@ String androidGlanceReceiverTemplate({
       'import android.content.Intent',
     ],
     if (configurationClassName != null) ...const [
+      'import android.appwidget.AppWidgetManager',
       'import android.content.Context',
+      'import android.os.Bundle',
       'import es.antonborri.home_widget.HomeWidgetPlugin',
     ],
     'import es.antonborri.home_widget.HomeWidgetGlanceWidgetReceiver',
@@ -397,6 +399,10 @@ class ${widgetClassName}Receiver : HomeWidgetGlanceWidgetReceiver<$widgetClassNa
       }
     }
     editor.apply()
+    val manager = AppWidgetManager.getInstance(context)
+    val restored = Bundle()
+    restored.putBoolean(AppWidgetManager.OPTION_APPWIDGET_RESTORE_COMPLETED, true)
+    newWidgetIds.forEach { manager.updateAppWidgetOptions(it, restored) }
   }
 ''');
   }

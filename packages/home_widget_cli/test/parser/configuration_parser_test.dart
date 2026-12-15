@@ -338,6 +338,7 @@ const goal = HWIntOption('goal', title: 'Goal', defaultValue: 8);
       final file = File(
         p.join(project.root.path, 'home_widget', 'placement.dart'),
       );
+      await file.parent.create(recursive: true);
       await file.writeAsString('''
 import 'package:home_widget_generator/home_widget_generator.dart';
 

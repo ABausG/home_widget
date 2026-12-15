@@ -56,7 +56,8 @@ Renders a number formatted for the device locale (grouping and
 decimal separators, percentages, currencies, compact forms). `data` must be an
 `HWInt` or `HWDouble`, optionally wrapped in `HWTimedData`, `HWJson`,
 `HWEntityData`, `HWAppearanceData`, `HWChoiceData`, or, inside
-a [list item](/generator/lists), `HWItemData`.
+a [list item](/generator/lists), `HWItemData`. An `HWIntOption` of a
+[configurable widget](/generator/configuration#whole-numbers) works too.
 
 ```dart
 HWText.number(HWDouble('total'), format: HWNumberFormat.currency(currency: HWCurrency.code('EUR')))

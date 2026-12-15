@@ -390,7 +390,7 @@ void main() {
     );
 
     test('rejects a hosted home_widget without the configuration lookups', () {
-      lock('0.10.0');
+      lock('0.11.0');
 
       expect(
         () => validateConfigurationSupport(configurable, tempDir),

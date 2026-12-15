@@ -369,6 +369,13 @@ void main() {
       expect(
         receiver,
         contains(
+          'restored.putBoolean('
+          'AppWidgetManager.OPTION_APPWIDGET_RESTORE_COMPLETED, true)',
+        ),
+      );
+      expect(
+        receiver,
+        contains(
           'editor.putString(WeatherConfiguration.instanceKey(newWidgetId), '
           'configuration)',
         ),

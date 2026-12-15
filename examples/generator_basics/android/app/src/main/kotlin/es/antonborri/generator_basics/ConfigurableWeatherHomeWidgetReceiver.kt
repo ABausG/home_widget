@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import es.antonborri.home_widget.HomeWidgetGlanceWidgetReceiver
 import es.antonborri.home_widget.HomeWidgetPlugin
 
@@ -46,5 +47,9 @@ class ConfigurableWeatherHomeWidgetReceiver :
       }
     }
     editor.apply()
+    val manager = AppWidgetManager.getInstance(context)
+    val restored = Bundle()
+    restored.putBoolean(AppWidgetManager.OPTION_APPWIDGET_RESTORE_COMPLETED, true)
+    newWidgetIds.forEach { manager.updateAppWidgetOptions(it, restored) }
   }
 }
