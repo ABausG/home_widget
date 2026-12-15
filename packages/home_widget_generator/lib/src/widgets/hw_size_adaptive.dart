@@ -421,8 +421,21 @@ class HWSizeAdaptive extends HWWidget {
   }
 
   @override
-  List<HWWidget> _androidChildWidgetsIn(HWEmitContext context) =>
-      _kotlinChoices(context);
+  List<HWWidget> _androidChildWidgetsIn(HWEmitContext context) {
+    final declared = context.declaredAndroidSizes;
+    if (declared == null || declared.isEmpty) return _kotlinChoices(context);
+
+    final table = HWWidgetFamily.androidSizeTable(
+      context.androidSizeTable ?? androidSizes,
+    );
+    final rendered = <HWWidget>[];
+    for (final size in declared) {
+      final widget = renderAtAndroid(size, table)!;
+      if (rendered.any((other) => identical(other, widget))) continue;
+      rendered.add(widget);
+    }
+    return rendered;
+  }
 
   /// The slots [toSwift] writes for the families [context] reaches.
   @override

@@ -1431,6 +1431,21 @@ when (LocalSize.current) {
         );
       });
 
+      test('follow the sizes Android declares, where it declares them', () {
+        const context = HWEmitContext(
+          reachableFamilies: {HWWidgetFamily.systemMedium},
+          declaredAndroidSizes: [HWSize(1, 1), HWSize(1, 1)],
+        );
+        expect(
+          adaptive.renderAtAndroid(
+            const HWSize(1, 1),
+            HWWidgetFamily.androidSizeTable(null),
+          ),
+          same(small),
+        );
+        expect(tree.androidDescendantsIn(context), [tree, adaptive, small]);
+      });
+
       test('fall back to the first slot when no family is reachable', () {
         const none = HWEmitContext(reachableFamilies: {});
         expect(tree.iosDescendantsIn(none), [tree, adaptive, small]);
