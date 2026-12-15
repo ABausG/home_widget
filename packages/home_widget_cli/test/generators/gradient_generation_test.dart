@@ -164,6 +164,32 @@ void main() {
       );
     });
 
+    test('opens the app from a live gradient background', () async {
+      final manifest = File(
+        p.join(tempDir.path, 'android/app/src/main/AndroidManifest.xml'),
+      )..createSync(recursive: true);
+      manifest.writeAsStringSync('''
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.brand">
+    <application>
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+''');
+      final content = await kotlin(_spec(androidGradient: _picked));
+      expect(
+        content,
+        contains('else it }.fillMaxSize()'
+            '.clickable(onClick = actionStartActivity<MainActivity>()), '
+            'contentAlignment = Alignment.Center) {'),
+      );
+    });
+
     test('switches a gradient following the appearance live', () async {
       final content = await kotlin(
         _spec(androidGradient: _picked, androidColor: const HWColor('bg')),

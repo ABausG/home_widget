@@ -193,6 +193,133 @@ void main() {
       expect(hwGradientFollowsAppearance(_linear), isFalse);
       expect(hwGradientFollowsAppearance(_sweep), isFalse);
     });
+
+    test('stretches exactly only where every side Android paints does', () {
+      expect(hwGradientStretchesExactly(_elliptical), isTrue);
+      expect(
+        hwGradientStretchesExactly(
+          const HWAppearanceData<HWGradient>(
+            light: _elliptical,
+            dark: _elliptical,
+            iosAccented: _linear,
+          ),
+        ),
+        isTrue,
+      );
+      expect(
+        hwGradientStretchesExactly(
+          const HWAppearanceData<HWGradient>(light: _elliptical, dark: _radial),
+        ),
+        isFalse,
+      );
+      expect(hwGradientStretchesExactly(const HWGradient('stored')), isFalse);
+    });
+
+    test('spells a fixed gradient the way a schema writes it', () {
+      expect(
+        _linear.toString(),
+        'HWGradient.linear(colors: [HWColor.fixed(0xFF000000), '
+        'HWColor("accent")], begin: HWAlignment.topStart, '
+        'end: HWAlignment.bottomEnd)',
+      );
+      expect(
+        _radial.toString(),
+        'HWGradient.radial(colors: [HWDefaultColor(HWColorRole.contentAccent), '
+        'HWColor.fixed(0xFFFFFFFF)], stops: [0.2, 1.0], '
+        'center: HWAlignment.center, radius: 0.75)',
+      );
+      expect(
+        _appearanceColors.toString(),
+        startsWith('HWGradient.linear(colors: [HWAppearanceData<int>, '),
+      );
+    });
+
+    test('is no field of its own and stores only its colors', () {
+      expect(_linear.defaultValue, isNull);
+      expect(_linear.previewValue, isNull);
+      expect(_linear.isCompatibleWith(_linear), isFalse);
+      for (final read in [
+        () => _linear.androidReadValue(store: 'prefs', key: 'k'),
+        () => _linear.iosReadValue(store: 'defaults', key: 'k'),
+      ]) {
+        expect(
+          read,
+          throwsA(
+            isA<GeneratorError>().having(
+              (e) => e.message,
+              'message',
+              'HWGradient.linear is not stored: only its colors are.',
+            ),
+          ),
+        );
+      }
+      expect(
+        _appearanceColors.swiftViewModifiers,
+        {HWAppearanceChoice.swiftEnvironmentDeclaration},
+      );
+      expect(_linear.swiftViewModifiers, isEmpty);
+    });
+  });
+
+  group('a stored gradient', () {
+    const defaultJson = '{"type":"linear","colors":[4278190080,4294967295],'
+        '"points":[0.0,0.5,1.0,0.5]}';
+    const nativeJson = r'{\"type\":\"linear\",\"colors\":[4278190080,'
+        r'4294967295],\"points\":[0.0,0.5,1.0,0.5]}';
+    const brand = HWGradient(
+      'brand',
+      defaultValue: HWGradient.linear(colors: [_black, _white]),
+      previewValue: HWGradient.linear(colors: [_black, _white]),
+    );
+    const bare = HWGradient('bare');
+
+    test('crosses into Dart as a Flutter Gradient stored as JSON', () {
+      expect(brand.dartType, 'String');
+      expect(brand.dartApiType('Brand'), 'Gradient');
+      expect(brand.dartDecode('raw', 'Brand'), r'_$gradient(raw)');
+      expect(brand.dartEncode('value', 'Brand'), r'_$encodeGradient(value)');
+      expect(brand.codegenDartDefaultLiteral(), "'$defaultJson'");
+      expect(bare.codegenDartDefaultLiteral(), isNull);
+    });
+
+    test('is read natively as a string, falling back to its literals', () {
+      expect(brand.kotlinType, 'String');
+      expect(brand.swiftType, 'String');
+      expect(brand.codegenKotlinPreviewLiteral(), '"$nativeJson"');
+      expect(brand.codegenSwiftPreviewLiteral(), '"$nativeJson"');
+      expect(bare.codegenKotlinPreviewLiteral(), isNull);
+      expect(
+        brand.iosReadValue(store: 'defaults', key: 'brand'),
+        '(defaults?.object(forKey: "brand") as? String ?? "$nativeJson")',
+      );
+      expect(brand.renderHelpers, {HWNativeHelper.hwDecodeGradient});
+    });
+
+    test('is drawn through the helper decoding what is stored', () {
+      expect(
+        hwSwiftGradient(bare, 'entry.data'),
+        'hwDecodeGradient(entry.data.bare)',
+      );
+      expect(
+        hwKotlinGradient(bare, 'data'),
+        'hwDecodeGradient(data.bare)',
+      );
+    });
+
+    test('merges with another declaration of its key', () {
+      final merged = const HWGradient(
+        'brand',
+        defaultValue: HWGradient.linear(colors: [_black, _white]),
+      ).mergedWith(
+        const HWGradient(
+          'brand',
+          previewValue: HWGradient.radial(colors: [_black, _white]),
+        ),
+      );
+      expect(merged.key, 'brand');
+      expect(merged.defaultValue, isA<HWLinearGradient>());
+      expect(merged.previewValue, isA<HWRadialGradient>());
+    });
   });
 
   group('Swift', () {
@@ -484,6 +611,53 @@ void main() {
       }
     });
 
+    test('passes a known size on to the full-size layers of a loose stack', () {
+      const layer = HWDecoratedBox(
+        decoration: HWBoxDecoration(gradient: _radial),
+        child: HWSizedBox.expand(),
+      );
+      const words = HWText(HWString.fixed('t'));
+      const aligned = HWAlign(
+        alignment: HWAlignment.bottomEnd,
+        child: HWDecoratedBox(
+          decoration: HWBoxDecoration(gradient: _sweep),
+          child: words,
+        ),
+      );
+      const wide = HWSizedBox(
+        width: double.infinity,
+        child: HWDecoratedBox(
+          decoration: HWBoxDecoration(gradient: _linear),
+          child: words,
+        ),
+      );
+      final kotlin = const HWSizedBox(
+        width: 200,
+        height: 100,
+        child: HWStack(children: [layer, aligned, wide, words]),
+      ).toKotlin(0, dataExpr: 'data');
+      expect(
+        kotlin,
+        contains('${hwKotlinGradient(_radial, 'data')}, null, 200.0f, 100.0f)'),
+      );
+      expect(kotlin, contains('${hwKotlinGradient(_sweep, 'data')}, null)'));
+      expect(kotlin, contains('${hwKotlinGradient(_linear, 'data')}, null)'));
+      expect(
+        const HWStack(children: [layer, words])
+            .kotlinFillingWidget(inset: 16)
+            .toKotlin(0, dataExpr: 'data'),
+        contains('${hwKotlinGradient(_radial, 'data')}, null, '
+            'maxOf(0f, LocalSize.current.width.value - 32.0f), '
+            'maxOf(0f, LocalSize.current.height.value - 32.0f))'),
+      );
+      expect(
+        const HWStack(children: [aligned, words])
+            .kotlinFillingWidget(inset: 16)
+            .toKotlin(0, dataExpr: 'data'),
+        isNot(contains('LocalSize')),
+      );
+    });
+
     test('passes a known size on to the full-size layers of a stack', () {
       const layer = HWDecoratedBox(
         decoration: HWBoxDecoration(gradient: _radial),
@@ -725,6 +899,11 @@ void main() {
             whenAbsent: words,
           ),
         ),
+        (
+          'an appearance adaptive',
+          const HWAppearanceAdaptive(light: layer, dark: words),
+        ),
+        ('a platform adaptive', const HWAdaptive(ios: words, android: layer)),
       ]) {
         test('to the branch of $name filling the widget', () {
           final sized = choice.kotlinFillingWidget(inset: 16);
@@ -788,6 +967,25 @@ void main() {
           );
         });
       }
+
+      test('reports the room any widget picked from fills', () {
+        final room = const HWDataExists(
+          data: HWString('x'),
+          whenPresent: layer,
+          whenAbsent: words,
+        ).kotlinLandingRoom;
+        expect((
+          room.fillsWidth,
+          room.fillsHeight,
+          room.weight
+        ), (
+          true,
+          true,
+          false,
+        ));
+        final text = words.kotlinLandingRoom;
+        expect((text.fillsWidth, text.fillsHeight), (false, false));
+      });
 
       test('not to a branch rendering nothing', () {
         expect(

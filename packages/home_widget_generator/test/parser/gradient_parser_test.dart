@@ -120,6 +120,8 @@ const inTimed = HWTimedData(linear);
 const inItem = HWItemData(linear);
 const mixedAppearance = HWAppearanceData(light: linear, dark: HWColor('c'));
 const notAGradient = HWColor('c');
+const pickedColors = HWAppearanceData(light: HWColor('a'), dark: HWColor('b'));
+const notData = HWEdgeInsets.all(1);
 const pastTurn = HWGradient.sweep(
   colors: [HWColor.fixed(0xFF000000), HWColor.fixed(0xFFFFFFFF)],
   endAngle: 7,
@@ -528,6 +530,16 @@ void main() {
           'HWGradient("key"), or an HWAppearanceData of gradients — got '
           'HWColor.',
         ),
+      );
+      expect(
+        () => gradient('pickedColors'),
+        throwsGeneratorError(
+          endsWith('got an HWAppearanceData of HWColor values.'),
+        ),
+      );
+      expect(
+        () => gradient('notData'),
+        throwsGeneratorError(endsWith('got HWEdgeInsets.')),
       );
     });
 

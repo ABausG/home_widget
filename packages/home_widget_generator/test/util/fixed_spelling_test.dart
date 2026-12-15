@@ -26,6 +26,23 @@ void main() {
         (HWInt.fixed(3), 'HWInt.fixed(3)'),
         (HWDouble.fixed(2.5), 'HWDouble.fixed(2.5)'),
         (HWBool.fixed(true), 'HWBool.fixed(true)'),
+        (
+          HWGradient.linear(colors: [HWColor('a'), HWColor('b')]),
+          'HWGradient.linear',
+        ),
+        (
+          HWGradient.radial(colors: [HWColor('a'), HWColor('b')]),
+          'HWGradient.radial',
+        ),
+        (
+          HWGradient.elliptical(colors: [HWColor('a'), HWColor('b')]),
+          'HWGradient.elliptical',
+        ),
+        (
+          HWGradient.sweep(colors: [HWColor('a'), HWColor('b')]),
+          'HWGradient.sweep',
+        ),
+        (HWGradient('brand'), 'HWGradient("brand")'),
       ];
 
       for (final (value, spelling) in spellings) {

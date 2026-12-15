@@ -318,7 +318,7 @@ sealed class HWFixedGradient extends HWGradient {
     required String key,
     bool preview = false,
   }) =>
-      throw _notStored; // coverage:ignore-line
+      throw _notStored;
 
   /// Always throws: only the colors of a schema-written gradient are stored.
   @override
@@ -327,7 +327,7 @@ sealed class HWFixedGradient extends HWGradient {
     required String key,
     bool preview = false,
   }) =>
-      throw _notStored; // coverage:ignore-line
+      throw _notStored;
 
   GeneratorError get _notStored => GeneratorError(
         '$_spelling is not stored: only its colors are.',

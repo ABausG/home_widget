@@ -78,11 +78,11 @@ class HWStack extends HWMultiChildWidget {
     );
   }
 
-  /// Under [HWStackFit.expand], the stack's size passed on to each child
-  /// filling it; a child placed by [alignment] keeps its own.
+  /// The stack's size passed on to each child filling it, which the stack's
+  /// `Box` takes under either [fit]; a child placed by [alignment] keeps its
+  /// own.
   @override
   HWWidget _kotlinGradientSized(_HWKotlinLength width, _HWKotlinLength height) {
-    if (fit != HWStackFit.expand) return this;
     return HWStack(
       alignment: alignment,
       fit: fit,

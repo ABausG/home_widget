@@ -301,10 +301,7 @@ class WidgetValueDecoder {
     final rawColors = getField(obj, 'colors')?.toListValue() ?? const [];
     final colors = [
       for (final (index, raw) in rawColors.indexed)
-        decodeColor(raw, slot: '$spelling colors[$index]') ??
-            (throw GeneratorError(
-              '$spelling colors[$index] is null. Every stop needs a color.',
-            )),
+        decodeColor(raw, slot: '$spelling colors[$index]')!,
     ];
     if (colors.length < 2) {
       throw GeneratorError(
