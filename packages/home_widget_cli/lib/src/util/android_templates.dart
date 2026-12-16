@@ -32,6 +32,17 @@ const String _defaultHeader = '// GENERATED CODE - DO NOT MODIFY BY HAND';
 ///                widget then measures the size it is at again and forgets what
 ///                it knew of the others, whose item keys went stale with it.
 ///                Only a body that [measuresTextBounds] has one.
+/// [measuredItemCountsArguments]: What `hwMeasuredItemCounts` is called with,
+///                out of `hwState` and `hwConfiguration`.
+/// [configurationClassName]: The Kotlin configuration class of a configurable
+///                widget. `WidgetContent` then takes the resolved
+///                configuration as `hwConfiguration` on every compose path:
+///                the placed instance's own, resolved once per state before
+///                anything counts the items of its entity's lists, and the
+///                preview configuration in the gallery.
+/// [configurationPreviewArguments]: What the preview configuration is read
+///                with after its preferences, such as the locales a preview
+///                entity resolves its translations against.
 /// [header]: Optional header comment. Defaults to "GENERATED CODE...".
 String androidGlanceWidgetTemplate({
   required String packageName,
@@ -45,9 +56,13 @@ String androidGlanceWidgetTemplate({
   String? previewFingerprint,
   bool measuresTextBounds = false,
   String? measuredItemCounts,
+  String measuredItemCountsArguments = 'hwState',
+  String? configurationClassName,
+  String configurationPreviewArguments = '',
   String? header,
 }) {
   final head = header ?? _defaultHeader;
+  final configurable = configurationClassName != null;
 
   final extraImports = additionalImports?.difference({
         'import androidx.compose.runtime.Composable',
@@ -81,8 +96,33 @@ String androidGlanceWidgetTemplate({
 
   // The state the body renders from, read once so counting the items of its
   // lists and rendering them agree on what is stored.
-  final stateExpression =
-      measuredItemCounts == null ? 'currentState()' : 'hwState';
+  final stateExpression = measuredItemCounts == null && !configurable
+      ? 'currentState()'
+      : 'hwState';
+
+  final configurationRead = '      val hwConfiguration = remember(hwState) { '
+      '$configurationClassName.forWidget(hwState.preferences, hwAppWidgetId) }';
+  // The item counts read the lists of the picked entities, so the
+  // configuration is resolved before them.
+  final configurationLines = StringBuffer();
+  if (configurable && measuredItemCounts == null) {
+    configurationLines
+      ..writeln('      val hwState: HomeWidgetGlanceState = currentState()')
+      ..writeln(configurationRead);
+  }
+  final measuredStateLines = StringBuffer()
+    ..writeln('      val hwState: HomeWidgetGlanceState = currentState()');
+  if (configurable) measuredStateLines.writeln(configurationRead);
+  final appWidgetIdLine = configurable
+      ? '''
+    val hwAppWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
+'''
+      : '';
+  final configurationArgument = configurable ? ', hwConfiguration' : '';
+  final measuringConfigurationArgument = configurable
+      ? ', $configurationClassName.forWidget('
+          'HomeWidgetPlugin.getData(context), hwAppWidgetId)'
+      : '';
 
   // A size the launcher hands the running widget later is measured when it
   // comes up; a list that changed length invalidates every size at once.
@@ -95,10 +135,9 @@ String androidGlanceWidgetTemplate({
         }
       }'''
       : '''
-      val hwState: HomeWidgetGlanceState = currentState()
-      // Counting reads every list back off disk, which only the state it was
+$measuredStateLines      // Counting reads every list back off disk, which only the state it was
       // stored in can change; a recomposition against new bounds reuses it.
-      val itemCounts = remember(hwState) { hwMeasuredItemCounts(hwState) }
+      val itemCounts = remember(hwState) { hwMeasuredItemCounts($measuredItemCountsArguments) }
       var textBounds by remember { mutableStateOf(measured) }
       var measuredItems by remember { mutableStateOf(itemCounts) }
       LaunchedEffect(size, itemCounts) {
@@ -122,10 +161,10 @@ String androidGlanceWidgetTemplate({
   final provideGlance = measuresTextBounds
       ? '''
   override suspend fun provideGlance(context: Context, id: GlanceId) {
-    val measuring: (HomeWidgetFonts.TextBounds) -> GlanceAppWidget = { bounds ->
+$appWidgetIdLine    val measuring: (HomeWidgetFonts.TextBounds) -> GlanceAppWidget = { bounds ->
       object : GlanceAppWidget() {
         override suspend fun provideGlance(context: Context, id: GlanceId) {
-          provideContent { WidgetContent(context, HomeWidgetGlanceState(HomeWidgetPlugin.getData(context)), textBounds = bounds) }
+          provideContent { WidgetContent(context, HomeWidgetGlanceState(HomeWidgetPlugin.getData(context))$measuringConfigurationArgument, textBounds = bounds) }
         }
       }
     }
@@ -133,11 +172,19 @@ String androidGlanceWidgetTemplate({
     provideContent {
       val size = LocalSize.current
 $boundsEffect
-      WidgetContent(context, $stateExpression, textBounds = textBounds)
+$configurationLines      WidgetContent(context, $stateExpression$configurationArgument, textBounds = textBounds)
     }
   }
 '''
-      : '''
+      : configurable
+          ? '''
+  override suspend fun provideGlance(context: Context, id: GlanceId) {
+$appWidgetIdLine    provideContent {
+$configurationLines      WidgetContent(context, hwState, hwConfiguration)
+    }
+  }
+'''
+          : '''
   override suspend fun provideGlance(context: Context, id: GlanceId) {
     provideContent { WidgetContent(context, currentState()) }
   }
@@ -192,13 +239,25 @@ class $widgetClassName : GlanceAppWidget() {
       ..writeln(sizeMode);
   }
 
+  final previewArguments =
+      '${previewParameter ? ', preview = true' : ''}$previewTextBounds';
+  final providePreview = configurable
+      ? '''
+  override suspend fun providePreview(context: Context, widgetCategory: Int) {
+    val hwPreferences = $previewPreferences
+    provideContent { WidgetContent(context, HomeWidgetGlanceState(hwPreferences), $configurationClassName.preview(hwPreferences$configurationPreviewArguments)$previewArguments) }
+  }
+'''
+      : '''
+  override suspend fun providePreview(context: Context, widgetCategory: Int) {
+    provideContent { WidgetContent(context, HomeWidgetGlanceState($previewPreferences)$previewArguments) }
+  }
+''';
+
   buffer.write('''
 
 $provideGlance
-  override suspend fun providePreview(context: Context, widgetCategory: Int) {
-    provideContent { WidgetContent(context, HomeWidgetGlanceState($previewPreferences)${previewParameter ? ', preview = true' : ''}$previewTextBounds) }
-  }
-''');
+$providePreview''');
 
   if (previewFingerprint != null) {
     buffer
@@ -215,7 +274,7 @@ $provideGlance
   buffer.write('''
 
   @Composable
-  private fun WidgetContent(context: Context, currentState: HomeWidgetGlanceState${previewParameter ? ', preview: Boolean = false' : ''}$textBoundsParameter) {
+  private fun WidgetContent(context: Context, currentState: HomeWidgetGlanceState${configurable ? ', hwConfiguration: $configurationClassName' : ''}${previewParameter ? ', preview: Boolean = false' : ''}$textBoundsParameter) {
 $body
   }
 }
@@ -247,12 +306,17 @@ ${extraContent ?? ''}
 /// [handleTimeChange]: Whether the widget re-renders on `ACTION_TIME_CHANGED`,
 ///                which the system sends when the user changes the clock or
 ///                its 12-/24-hour setting.
+/// [configurationClassName]: The Kotlin configuration class of a configurable
+///                widget. The receiver then removes the configuration stored
+///                for a deleted instance and moves it to the new id of a
+///                restored one.
 /// [header]: Optional header comment. Defaults to "GENERATED CODE...".
 String androidGlanceReceiverTemplate({
   required String packageName,
   required String widgetClassName,
   bool previewFingerprint = false,
   bool handleTimeChange = false,
+  String? configurationClassName,
   String? header,
 }) {
   final head = header ?? _defaultHeader;
@@ -264,6 +328,12 @@ String androidGlanceReceiverTemplate({
       'import android.content.ComponentName',
       'import android.content.Context',
       'import android.content.Intent',
+    ],
+    if (configurationClassName != null) ...const [
+      'import android.appwidget.AppWidgetManager',
+      'import android.content.Context',
+      'import android.os.Bundle',
+      'import es.antonborri.home_widget.HomeWidgetPlugin',
     ],
     'import es.antonborri.home_widget.HomeWidgetGlanceWidgetReceiver',
   }.toList()
@@ -306,11 +376,75 @@ class ${widgetClassName}Receiver : HomeWidgetGlanceWidgetReceiver<$widgetClassNa
 ''');
   }
 
+  if (configurationClassName != null) {
+    buffer.write('''
+
+  override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+    super.onDeleted(context, appWidgetIds)
+    val editor = HomeWidgetPlugin.getData(context).edit()
+    appWidgetIds.forEach { editor.remove($configurationClassName.instanceKey(it)) }
+    editor.apply()
+  }
+
+  override fun onRestored(context: Context, oldWidgetIds: IntArray, newWidgetIds: IntArray) {
+    super.onRestored(context, oldWidgetIds, newWidgetIds)
+    val prefs = HomeWidgetPlugin.getData(context)
+    val stored = oldWidgetIds.map { prefs.getString($configurationClassName.instanceKey(it), null) }
+    val editor = prefs.edit()
+    oldWidgetIds.forEach { editor.remove($configurationClassName.instanceKey(it)) }
+    stored.forEachIndexed { index, configuration ->
+      val newWidgetId = newWidgetIds.getOrNull(index)
+      if (configuration != null && newWidgetId != null) {
+        editor.putString($configurationClassName.instanceKey(newWidgetId), configuration)
+      }
+    }
+    editor.apply()
+    val manager = AppWidgetManager.getInstance(context)
+    val restored = Bundle()
+    restored.putBoolean(AppWidgetManager.OPTION_APPWIDGET_RESTORE_COMPLETED, true)
+    newWidgetIds.forEach { manager.updateAppWidgetOptions(it, restored) }
+  }
+''');
+  }
+
   buffer.write('''
 }
 ''');
 
   return buffer.toString();
+}
+
+/// Generates the Kotlin code of the activity Android opens to configure a
+/// placed instance of a configurable widget.
+///
+/// It is a `FlutterActivity` running [entryPointName] from [libraryUri], the
+/// generated Dart helper, in an engine of its own.
+String androidConfigureActivityTemplate({
+  required String packageName,
+  required String activityName,
+  required String entryPointName,
+  required String libraryUri,
+  String? header,
+}) {
+  final head = header ?? _defaultHeader;
+  return '''
+$head
+package $packageName
+
+import android.content.Context
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+
+class $activityName : FlutterActivity() {
+  override fun provideFlutterEngine(context: Context): FlutterEngine = FlutterEngine(context)
+
+  override fun shouldDestroyEngineWithHost(): Boolean = true
+
+  override fun getDartEntrypointFunctionName(): String = "$entryPointName"
+
+  override fun getDartEntrypointLibraryUri(): String = "$libraryUri"
+}
+''';
 }
 
 /// Generates the `appwidget-provider` XML content.
@@ -328,6 +462,10 @@ class ${widgetClassName}Receiver : HomeWidgetGlanceWidgetReceiver<$widgetClassNa
 /// [widgetCategory]: The widget category (default "home_screen").
 /// [updatePeriodMillis]: The update period in milliseconds (default 0).
 /// [descriptionResource]: The resource name for the description (optional, e.g. "@string/my_desc").
+/// [configureActivity]: The fully qualified configuration activity of a
+///                configurable widget (optional).
+/// [widgetFeatures]: The `android:widgetFeatures` flags (optional), e.g.
+///                `reconfigurable|configuration_optional`.
 /// [header]: Optional header comment. Defaults to "GENERATED CODE...".
 String androidAppWidgetProviderInfoTemplate({
   required String initialLayoutName,
@@ -343,6 +481,8 @@ String androidAppWidgetProviderInfoTemplate({
   String widgetCategory = 'home_screen',
   int updatePeriodMillis = 0,
   String? descriptionResource,
+  String? configureActivity,
+  String? widgetFeatures,
   String? header,
 }) {
   final head = header ?? '<!-- $_defaultHeader -->';
@@ -362,6 +502,8 @@ String androidAppWidgetProviderInfoTemplate({
       '    android:targetCellHeight="$targetCellHeight"',
     if (descriptionResource != null)
       '    android:description="$descriptionResource"',
+    if (configureActivity != null) '    android:configure="$configureActivity"',
+    if (widgetFeatures != null) '    android:widgetFeatures="$widgetFeatures"',
   ];
 
   final buffer = StringBuffer();

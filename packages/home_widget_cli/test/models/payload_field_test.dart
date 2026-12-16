@@ -176,4 +176,36 @@ void main() {
       expect(fields.map((field) => field.name), ['b', 'c', 'a', 'd']);
     });
   });
+
+  group('configuration values', () {
+    const city = HWEntityOption('city', title: 'City');
+
+    test('send an int option as an int falling back on its default', () {
+      final field = PayloadField.listOf(
+        _payload(const [
+          HWIntOption('goal', title: 'Goal', defaultValue: 8, min: 1, max: 20),
+        ]),
+      ).single;
+
+      expect(field.type, HWPayloadType.int);
+      expect(field.fallback, '8');
+      expect(field.isNullable, isFalse);
+    });
+
+    test('send a time-based entity field as its field, nullable', () {
+      final field = PayloadField.listOf(
+        _payload(const [
+          HWPayload(
+            'celsius',
+            HWTimedData(
+              HWEntityData(city, HWDouble('celsius', defaultValue: 0)),
+            ),
+          ),
+        ]),
+      ).single;
+
+      expect(field.type, HWPayloadType.double);
+      expect(field.isNullable, isTrue);
+    });
+  });
 }

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -229,17 +230,42 @@ class HomeWidget {
   ///
   /// [qualifiedAndroidName] will use the name as is to find the WidgetProvider.
   /// [androidName] must match the classname of the WidgetProvider, prefixed by the package name.
+  ///
+  /// With [androidPinnedDataKeyPrefix] and [androidPinnedData], once the user
+  /// placed the Widget, [androidPinnedData] is stored under
+  /// [androidPinnedDataKeyPrefix] followed by the id of the new Widget, as
+  /// [saveWidgetData] stores a String, and that Widget is updated. Nothing is
+  /// stored when the user cancels, or with a launcher that does not report
+  /// the placement.
+  ///
+  /// Throws an [ArgumentError] when only one of [androidPinnedDataKeyPrefix]
+  /// and [androidPinnedData] is given, or when the prefix is empty or holds
+  /// `/`, `\`, `..` or a space.
   static Future<void> requestPinWidget({
     String? name,
     String? androidName,
     // String? iOSName,
     String? qualifiedAndroidName,
+    String? androidPinnedDataKeyPrefix,
+    String? androidPinnedData,
   }) {
+    if ((androidPinnedDataKeyPrefix == null) != (androidPinnedData == null)) {
+      throw ArgumentError(
+        'androidPinnedDataKeyPrefix and androidPinnedData have to be given '
+        'together',
+      );
+    }
+    if (androidPinnedDataKeyPrefix != null) {
+      _validateKey(androidPinnedDataKeyPrefix, 'androidPinnedDataKeyPrefix');
+    }
     return _channel.invokeMethod('requestPinWidget', {
       'name': name,
       'android': androidName,
       // 'ios': iOSName,
       'qualifiedAndroidName': qualifiedAndroidName,
+      if (androidPinnedDataKeyPrefix != null)
+        'pinnedDataKeyPrefix': androidPinnedDataKeyPrefix,
+      if (androidPinnedData != null) 'pinnedData': androidPinnedData,
     });
   }
 
@@ -508,9 +534,36 @@ class HomeWidget {
     return ext;
   }
 
-  static void _validateKey(String key) {
+  static int _temporaryFileCount = 0;
+
+  static final Random _temporaryFileRandom = Random();
+
+  /// Writes [bytes] to a temporary file of a name no other isolate or process
+  /// picks, in the directory of [file], and renames it over [file], which
+  /// replaces it in one step. The temporary file is removed again when that
+  /// fails.
+  static Future<void> _writeAtomically(File file, Uint8List bytes) async {
+    await file.parent.create(recursive: true);
+    final suffix =
+        '$pid-${_temporaryFileRandom.nextInt(1 << 32)}-'
+        '${_temporaryFileCount++}';
+    final temporary = File('${file.path}.$suffix.tmp');
+    try {
+      await temporary.writeAsBytes(bytes, flush: true);
+      await temporary.rename(file.path);
+    } catch (_) {
+      try {
+        await temporary.delete();
+      } on FileSystemException {
+        // Already gone, or never created.
+      }
+      rethrow;
+    }
+  }
+
+  static void _validateKey(String key, [String name = 'key']) {
     if (key.isEmpty) {
-      throw ArgumentError.value(key, 'key', 'must not be empty');
+      throw ArgumentError.value(key, name, 'must not be empty');
     }
     if (key.contains('/') ||
         key.contains(r'\') ||
@@ -518,7 +571,7 @@ class HomeWidget {
         key.contains(' ')) {
       throw ArgumentError.value(
         key,
-        'key',
+        name,
         'must not contain /, \\, .., or spaces',
       );
     }
@@ -530,6 +583,9 @@ class HomeWidget {
   /// On iOS the file is written under the app group container; on Android under
   /// the application support directory. In both cases the path is
   /// `{container}/home_widget/{key}.{extension}`.
+  ///
+  /// The bytes go to a temporary file next to it first, which then replaces
+  /// the file in one step, so a reader never sees a file half written.
   static Future<String> saveFile(
     String key,
     Uint8List bytes, {
@@ -565,11 +621,7 @@ class HomeWidget {
       }
 
       final String path = '$directory/home_widget/$key.$ext';
-      final File file = File(path);
-      if (!await file.exists()) {
-        await file.create(recursive: true);
-      }
-      await file.writeAsBytes(bytes);
+      await _writeAtomically(File(path), bytes);
 
       await saveWidgetData<String>(key, path, appGroupId: appGroupId);
 

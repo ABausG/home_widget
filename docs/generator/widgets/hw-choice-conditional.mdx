@@ -1,0 +1,141 @@
+---
+title: HWChoiceConditional
+description: Render a different widget for each choice of an HWChoiceOption.
+---
+
+# HWChoiceConditional
+
+`HWChoiceConditional` picks a child widget based on the selected choice of an [`HWChoiceOption`](/generator/configuration#declaring-options). Every branch contributes its data dependencies and imports to the generated widget.
+
+Use `HWChoiceConditional` when the widgets themselves differ between choices. When the layout stays the same and only a value changes (such as a field, color, image, icon, or label), use [`HWChoiceData`](/generator/choice-data) instead.
+
+## Example
+
+```dart
+const layout = HWChoiceOption(
+  'layout',
+  title: 'Layout',
+  choices: [
+    HWChoice('compact', title: 'Compact'),
+    HWChoice('detailed', title: 'Detailed'),
+  ],
+  defaultValue: 'compact',
+);
+
+HWChoiceConditional(
+  data: layout,
+  cases: {
+    'compact': HWText(HWEntityData.title(city)),
+    'detailed': HWColumn(
+      children: [
+        HWText(HWEntityData.title(city)),
+        HWText(HWEntityData.subtitle(city)),
+      ],
+    ),
+  },
+)
+```
+
+Keys in `cases` are the choice ids (such as `'compact'`), not the choice `title` (`'Compact'`) or `value`.
+
+When `cases` does not cover every choice declared on `data`, provide `fallback` for the remaining choices:
+
+```dart
+HWChoiceConditional(
+  data: layout,
+  cases: {
+    'compact': HWText(HWEntityData.title(city)),
+  },
+  fallback: HWColumn(
+    children: [
+      HWText(HWEntityData.title(city)),
+      HWText(HWEntityData.subtitle(city)),
+    ],
+  ),
+)
+```
+
+## Color choices
+
+For a single color per choice, pass [`HWChoiceData`](/generator/choice-data) directly to any color slot, including `HomeWidgetAndroidConfiguration.backgroundColor` and `HomeWidgetIOSConfiguration.backgroundColor`:
+
+```dart
+const accent = HWChoiceOption(
+  'accent',
+  title: 'Accent',
+  choices: [
+    HWChoice('blue', title: 'Blue'),
+    HWChoice('green', title: 'Green'),
+  ],
+  defaultValue: 'blue',
+);
+
+HWText(
+  HWEntityData.title(city),
+  style: HWRoleTextStyle.headline(
+    color: HWChoiceData(
+      accent,
+      cases: {
+        'blue': HWColor.fixed(0xFF1E88E5),
+        'green': HWColor.fixed(0xFF43A047),
+      },
+    ),
+  ),
+)
+```
+
+Because `HWChoiceData` and `HWAppearanceData` cannot be nested inside each other, use `HWChoiceConditional` when each choice needs separate light and dark colors:
+
+```dart
+HWChoiceConditional(
+  data: accent,
+  cases: {
+    'blue': HWText(
+      HWEntityData.title(city),
+      style: HWRoleTextStyle.headline(
+        color: HWAppearanceData(
+          light: HWColor.fixed(0xFF1E88E5),
+          dark: HWColor.fixed(0xFF90CAF9),
+        ),
+      ),
+    ),
+    'green': HWText(
+      HWEntityData.title(city),
+      style: HWRoleTextStyle.headline(
+        color: HWAppearanceData(
+          light: HWColor.fixed(0xFF43A047),
+          dark: HWColor.fixed(0xFFA5D6A7),
+        ),
+      ),
+    ),
+  },
+)
+```
+
+<Info>
+`HWChoiceConditional` emits its subtree once per choice in both Swift and Kotlin. Keep the switched subtree as small as possible, ideally only the colored leaf widget, instead of wrapping an entire layout.
+</Info>
+
+## Parameters
+
+| Name | Type | Default | Description |
+| --- | --- | --- | --- |
+| `data` | `HWChoiceOption` | **required** | The choice option whose selected choice id picks the child. Must be listed in `HomeWidgetConfiguration.options`. |
+| `cases` | `Map<String, HWWidget>` | **required** | Maps choice ids to the widget rendered when that choice is selected, checked in order. |
+| `fallback` | `HWWidget?` | `null` | Widget rendered for any choice not present in `cases`. Required unless `cases` covers every choice of `data`. |
+
+## Validation
+
+Generation fails when:
+
+- `cases` is empty.
+- `cases` contains a key that is not one of `data`'s choice ids.
+- `fallback` is omitted and at least one choice id of `data` has no entry in `cases`.
+- `data` is not listed in `HomeWidgetConfiguration.options`.
+
+## Platform mapping
+
+`HWChoiceConditional` lowers to a chain of equality checks on the choice id (one check per case, ending in `fallback` or the last case when all choices are covered):
+
+- **iOS:** generates nested SwiftUI `if` / `else` statements, each comparing the choice's raw value, with every further case inside the `else` of the one before — see [SwiftUI `ViewBuilder`](https://developer.apple.com/documentation/swiftui/viewbuilder).
+- **Android:** generates nested Kotlin `if` / `else` statements in the Glance composable, each comparing the choice id — see [Glance composables](https://developer.android.com/reference/kotlin/androidx/glance/package-summary).

@@ -16,11 +16,16 @@ class PayloadField {
   /// values.
   final String? fallback;
 
+  /// The generated enum the value is handed to the app as, for a choice
+  /// option, which travels as the id of the choice; null for any other value.
+  final String? enumName;
+
   /// Creates a [PayloadField].
   const PayloadField({
     required this.name,
     required this.type,
     this.fallback,
+    this.enumName,
   });
 
   /// Whether the app may receive no value, which is where there is no
@@ -28,8 +33,13 @@ class PayloadField {
   bool get isNullable => fallback == null;
 
   /// The fields of a class one target sends [payload] for, in order.
-  static List<PayloadField> listOf(List<HWPayloadEntry> payload) =>
-      merge([payload]);
+  ///
+  /// [widgetClassName] names the enums a choice option is handed over as.
+  static List<PayloadField> listOf(
+    List<HWPayloadEntry> payload, {
+    String widgetClassName = '',
+  }) =>
+      merge([payload], widgetClassName: widgetClassName);
 
   /// The fields of a class every one of [payloads] is sent for, one per name
   /// in the order the names first appear.
@@ -37,8 +47,12 @@ class PayloadField {
   /// Expects every name to be sent as one type, which the validator makes
   /// sure of; an entry no payload can carry is left out. A field falls back
   /// only where every one of [payloads] sends its name and all of them fall
-  /// back on the same value.
-  static List<PayloadField> merge(List<List<HWPayloadEntry>> payloads) {
+  /// back on the same value. [widgetClassName] names the enums a choice
+  /// option is handed over as.
+  static List<PayloadField> merge(
+    List<List<HWPayloadEntry>> payloads, {
+    String widgetClassName = '',
+  }) {
     final sent = <String, List<HWPayloadEntry>>{};
     for (final payload in payloads) {
       for (final entry in payload) {
@@ -55,6 +69,7 @@ class PayloadField {
             (payload) => payload
                 .any((entry) => entry.type != null && entry.name == name),
           ),
+          widgetClassName: widgetClassName,
         ),
     ];
   }
@@ -63,19 +78,28 @@ class PayloadField {
     String name,
     List<HWPayloadEntry> entries, {
     required bool sentByAll,
+    required String widgetClassName,
   }) {
-    final fallbacks = {for (final entry in entries) _fallbackOf(entry)};
+    final enumName = entries.first.choice?.enumNameFor(widgetClassName);
+    final fallbacks = {
+      for (final entry in entries) _fallbackOf(entry, enumName),
+    };
     return PayloadField(
       name: name,
       type: entries.first.type!,
       fallback: sentByAll && fallbacks.length == 1 ? fallbacks.single : null,
+      enumName: enumName,
     );
   }
 
   /// The Dart literal [entry] falls back on where it is never null: its
-  /// constant or its default value. Null for a nullable one.
-  static String? _fallbackOf(HWPayloadEntry entry) {
+  /// constant or its default value, for a choice the value of [enumName].
+  /// Null for a nullable one.
+  static String? _fallbackOf(HWPayloadEntry entry, String? enumName) {
     if (entry.isNullable) return null;
+    if (entry.choice case final choice?) {
+      return '$enumName.${choice.defaultValue}';
+    }
     final leaf = entry.leaf;
     if (leaf is HWDateTime) {
       final millis = leaf.fixedDateTime!.toUtc().millisecondsSinceEpoch;

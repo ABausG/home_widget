@@ -14,12 +14,15 @@ void validateLists(WidgetSpec spec) {
     _validateListKey(spec, group);
     _validateListTiming(spec, group);
     _validateItemFields(spec, group);
-    _validateItemPreviewDates(spec, group);
   }
   _validateListCollisions(spec, groups);
 
-  for (final group in groups) {
-    _warnAboutUnevenPreviewValues(spec, group);
+  final allGroups = _allListGroups(spec);
+  for (final (list, group) in allGroups) {
+    _validateItemPreviewDates(spec, group, list: list);
+  }
+  for (final (list, group) in allGroups) {
+    _warnAboutUnevenPreviewValues(spec, group, list: list);
   }
 }
 
@@ -154,7 +157,11 @@ String _describeItemField(HWItemData<dynamic> field) {
 /// Rejects a preview instant of an item date that is not an ISO 8601 date,
 /// and warns about one the widget cannot read, its own preview value and each
 /// of its `previewValues` alike.
-void _validateItemPreviewDates(WidgetSpec spec, ListDataGroup group) {
+void _validateItemPreviewDates(
+  WidgetSpec spec,
+  ListDataGroup group, {
+  required String list,
+}) {
   for (final field in group.fields) {
     final date = field.data;
     if (date is! HWDateTime) continue;
@@ -162,7 +169,7 @@ void _validateItemPreviewDates(WidgetSpec spec, ListDataGroup group) {
     final iso = date.previewIso;
     if (iso != null) {
       final subject = 'Widget "${spec.data.name}": HWDateTime("${date.key}") '
-          'of list "${group.key}" has previewValue "$iso"';
+          'of $list has previewValue "$iso"';
       if (date.previewDateTime == null) {
         throw GeneratorError(
           '$subject, which is not an ISO 8601 date. $_isoDateExample',
@@ -175,7 +182,7 @@ void _validateItemPreviewDates(WidgetSpec spec, ListDataGroup group) {
     for (var index = 0; index < values.length; index++) {
       final value = values[index];
       final subject = 'Widget "${spec.data.name}": previewValues[$index] of '
-          'HWItemData "${date.key}" in list "${group.key}" is "$value"';
+          'HWItemData "${date.key}" in $list is "$value"';
       if (value is! String || DateTime.tryParse(value) == null) {
         throw GeneratorError(
           '$subject, which is not an ISO 8601 date. $_isoDateExample',
@@ -219,7 +226,11 @@ void _validateListCollisions(WidgetSpec spec, List<ListDataGroup> groups) {
 ///
 /// The longest decides how many sample items the gallery shows, so a field
 /// with fewer entries falls back to its preview or default value past them.
-void _warnAboutUnevenPreviewValues(WidgetSpec spec, ListDataGroup group) {
+void _warnAboutUnevenPreviewValues(
+  WidgetSpec spec,
+  ListDataGroup group, {
+  required String list,
+}) {
   HWItemData<dynamic>? longest;
   for (final field in group.fields) {
     final length = field.previewValues?.length;
@@ -242,7 +253,7 @@ void _warnAboutUnevenPreviewValues(WidgetSpec spec, ListDataGroup group) {
         ? '${several ? 'leave' : 'leaves'} ${field.key} empty'
         : "${several ? 'fall' : 'falls'} back to ${field.key}'s $fallback";
     logger.warn(
-      'Warning: Widget "${spec.data.name}": in list "${group.key}", '
+      'Warning: Widget "${spec.data.name}": in $list, '
       'previewValues of "${longest.key}" has $count entries, of '
       '"${field.key}" $length; $items $outcome.',
     );

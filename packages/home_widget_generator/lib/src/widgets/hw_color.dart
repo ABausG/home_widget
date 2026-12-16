@@ -73,11 +73,14 @@ bool hwIsConstantColor(HWDataType<dynamic> color) =>
 /// constant.
 ///
 /// [color] is any color value — constant, stored, wrapped in an [HWJson],
-/// [HWTimedData] or [HWItemData], or an [HWAppearanceData] picking one;
+/// [HWTimedData] or [HWItemData], or an [HWDataSelector] picking one;
 /// [dataExpr] is the expression the data class is reached through.
 String hwSwiftColorValue(HWDataType<dynamic> color, String dataExpr) {
-  if (color is HWAppearanceData) {
-    return color.swiftPick((side) => hwSwiftColorValue(side, dataExpr));
+  if (color is HWDataSelector) {
+    return color.swiftPick(
+      (side) => hwSwiftColorValue(side, dataExpr),
+      dataExpr: dataExpr,
+    );
   }
   if (color is HWFixedColor) return color.swiftLiteral;
   if (color is HWDefaultColor) return color.swiftLiteral;
@@ -121,8 +124,15 @@ String hwSwiftConstantColor(
 /// [_kotlinColorIsConstant].
 ///
 /// An [HWAppearanceData] is one `ColorProvider` holding the color of either
-/// appearance, which the launcher switches between itself.
+/// appearance, which the launcher switches between itself; an [HWChoiceData]
+/// picks one when the widget renders.
 String _kotlinColorValue(HWDataType<dynamic> color, String dataExpr) {
+  if (color is HWChoiceData) {
+    return color.kotlinPick(
+      (side) => _kotlinColorValue(side, dataExpr),
+      dataExpr: dataExpr,
+    );
+  }
   if (color is HWAppearanceData) {
     final pair = _kotlinFixedPair(color);
     if (pair != null) return pair;

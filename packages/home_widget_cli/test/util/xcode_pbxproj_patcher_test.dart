@@ -4121,6 +4121,30 @@ void main() {
 
       expect(second, first);
     });
+
+    test('warns about a flavor condition no app configuration takes', () async {
+      final mock = useMockLogger();
+
+      await syncWidgetConfigurationInXcodeProject(
+        pbxprojFile: pbxprojFile,
+        widgetClassName: 'GreetingHomeWidget',
+        sharedFileName: 'GreetingHomeWidgetConfiguration.swift',
+        configurable: false,
+        registrationsPath: 'Runner/HomeWidgetConfigurations.swift',
+        registers: false,
+        runnerFlavorConditions: const {'HW_FLAVOR_DEV', 'HW_FLAVOR_QA'},
+      );
+
+      verify(
+        () => mock.warn(
+          'Warning: No Runner build configuration belongs to the flavor of '
+          'HW_FLAVOR_QA, so its configurable widgets read the base App Group '
+          'there. Add HW_FLAVOR_QA to SWIFT_ACTIVE_COMPILATION_CONDITIONS of '
+          'the app configurations of that flavor.',
+        ),
+      ).called(1);
+      verifyNever(() => mock.warn(any(that: contains('HW_FLAVOR_DEV'))));
+    });
   });
 
   group('synchronized groups', () {

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_widget_configurable_weather_label">Konfigurierbares Wetter</string>
+    <string name="home_widget_configurable_weather_description">Das Wetter in einer deiner Städte.</string>
+    <string name="home_widget_configurable_weather_t_c7edc19f">Gefühlt</string>
+    <string name="home_widget_configurable_weather_t_a7404231">Noch keine Vorhersage</string>
+    <string name="home_widget_configurable_weather_t_5167d3a4">Öffne die App, um Städte hinzuzufügen</string>
+</resources>

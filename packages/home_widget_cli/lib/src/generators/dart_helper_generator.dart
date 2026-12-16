@@ -5,6 +5,8 @@ import '../models/widget_spec.dart';
 import '../util/naming.dart';
 import 'payload_dart_emitter.dart';
 
+part 'dart_configuration_emitter.dart';
+
 /// Generates a Dart helper class with type-safe accessors for widget data.
 class DartHelperGenerator {
   /// The widget specification to generate helpers for.
@@ -40,30 +42,53 @@ class DartHelperGenerator {
         spec.hasInteractions ? spec.interactionTargets : <InteractionTarget>[];
     final handler = spec.hasInteractions ? spec.interactionHandler : null;
 
+    final configuration = spec.configuration;
+    final entityFiles = configuration?.entities.isNotEmpty ?? false;
+    final androidConfiguration = _hasAndroidConfiguration;
+    final builder = androidConfiguration ? configuration!.androidBuilder : null;
+    // An interactive widget logs through `debugPrint` and catches the
+    // plugin's `PlatformException`.
+    final importsFoundation =
+        hasTimedData || handler != null || _reschedulesUnion;
+    final dartUiNames = [
+      if (spec.hasColorFields) ...['Color', 'ColorSpace'],
+      if (_hasTranslatedTitles) ...['Locale', 'PlatformDispatcher'],
+    ];
+
     final imports = <String>[
       // Localized fields store their translations as a single JSON blob, so
       // they need `dart:convert` too — but none of the file plumbing JSON
       // groups use.
-      if (storesFiles || _translationFields.isNotEmpty || hasTimedData)
+      if (storesFiles ||
+          _translationFields.isNotEmpty ||
+          hasTimedData ||
+          _configurationStores)
         "import 'dart:convert';",
       // `dart:io` carries the JSON/list/timed file plumbing and the `File` a
       // written picture is evicted from the image cache by.
-      if (storesFiles || hasTimedData || spec.hasRuntimeImages)
+      if (storesFiles || hasTimedData || spec.hasRuntimeImages || entityFiles)
         "import 'dart:io';",
-      if (storesFiles && !hasTimedData && !spec.hasFlavors && handler == null)
+      if ((storesFiles || entityFiles) &&
+          !importsFoundation &&
+          !spec.hasFlavors &&
+          handler == null &&
+          !androidConfiguration)
         "import 'dart:typed_data';",
-      if (spec.hasColorFields) "import 'dart:ui' show Color, ColorSpace;",
-      // An interactive widget logs through `debugPrint` and catches the
-      // plugin's `PlatformException`.
-      if (hasTimedData || handler != null)
-        "import 'package:flutter/foundation.dart';",
-      if (spec.hasFlavors || handler != null)
+      if (dartUiNames.isNotEmpty)
+        "import 'dart:ui' show ${dartUiNames.join(', ')};",
+      if (importsFoundation) "import 'package:flutter/foundation.dart';",
+      if (spec.hasFlavors || handler != null || androidConfiguration)
         "import 'package:flutter/services.dart';",
-      if (spec.hasRuntimeImages || spec.iconEnums.isNotEmpty)
+      if (spec.hasRuntimeImages ||
+          spec.iconEnums.isNotEmpty ||
+          _hasEntityImages ||
+          androidConfiguration)
         "import 'package:flutter/widgets.dart';",
       "import 'package:home_widget/home_widget.dart';",
       if (handler != null)
         "import '${handler.libraryUri}' as $_interactionLibrary;",
+      if (builder != null)
+        "import '${builder.libraryUri}' as $_builderLibrary;",
     ];
 
     final buffer = StringBuffer();
@@ -93,6 +118,15 @@ class $className {
 
     if (_hasDataFields) {
       buffer.write(_dataMembers());
+    } else if (_configurationStores) {
+      if (_usesAppGroupId) {
+        buffer
+          ..write(_appGroupIdDeclaration(spec.data.iOS!.groupId))
+          ..writeln();
+      }
+      buffer.write('''
+  static const String _\$paramPrefix = 'home_widget.${spec.className}';
+''');
     } else if (_registersWithAppGroupId) {
       buffer.write(_appGroupIdDeclaration(spec.data.iOS!.groupId));
     }
@@ -128,6 +162,10 @@ ${_flavorGuard('Future.value(false)')}    $_ensureInteractivity();
       _appendSection(buffer, _pinHelpers());
     }
     _appendSection(buffer, _installHelpers());
+    _appendSection(
+      buffer,
+      configuration != null ? _configurationHelpers() : null,
+    );
 
     _appendSection(
       buffer,
@@ -136,7 +174,13 @@ ${_flavorGuard('Future.value(false)')}    $_ensureInteractivity();
     _appendSection(buffer, handler != null ? _interactionHelpers() : null);
     _appendSection(
       buffer,
-      spec.hasRuntimeImages ? _runtimeImageHelpers() : null,
+      spec.hasRuntimeImages || _hasEntityImages ? _runtimeImageHelpers() : null,
+    );
+    _appendSection(
+      buffer,
+      _allTimedImageKeys.isNotEmpty || (_reschedulesUnion && hasTimedData)
+          ? _storedTimedKeysHelper()
+          : null,
     );
     _appendSection(
       buffer,
@@ -204,6 +248,33 @@ ${_flavorGuard('Future.value(false)')}    $_ensureInteractivity();
       );
     }
 
+    if (configuration != null) {
+      for (final option in configuration.choiceOptions) {
+        _appendSection(buffer, _choiceEnum(option));
+      }
+      _appendSection(buffer, _optionInfoClasses());
+      _appendSection(buffer, _configurationClass());
+      for (final entity in configuration.entities) {
+        _appendSection(buffer, _entityClass(entity));
+        if (entity.hasTimedFields) {
+          _appendSection(buffer, _entityTimedDataClass(entity));
+        }
+        for (final list in entity.lists) {
+          _appendSection(buffer, _entityListItemClass(list));
+        }
+      }
+      _appendSection(buffer, _installedWidgetClass());
+      if (androidConfiguration) {
+        _appendSection(buffer, _requestClass());
+        if (builder != null) {
+          _appendSection(buffer, _configurationEntryPoint(builder));
+        }
+      }
+      if (_hasTranslatedTitles) {
+        _appendSection(buffer, _titleResolverFunction());
+      }
+    }
+
     for (final entry in spec.iconEnums.entries) {
       _appendSection(buffer, _iconEnum(entry.key, entry.value));
     }
@@ -241,6 +312,14 @@ ${_flavorGuard('Future.value(false)')}    $_ensureInteractivity();
         for (final field in group.children) _dartReadFunction(field.type),
       for (final group in spec.listDataGroups)
         for (final field in group.fields) _dartReadFunction(field.data),
+      for (final entity
+          in configuration?.entities ?? <ConfigurationEntity>[]) ...[
+        '_readString',
+        for (final field in [...entity.fields, ...entity.timedFields])
+          _dartReadFunction(field.data),
+        for (final list in entity.lists)
+          for (final field in list.fields) _dartReadFunction(field.data),
+      ],
       for (final member in _timedMembers())
         if (member.leafType case final leafType?)
           _dartTimedReadFunction(leafType),
@@ -302,8 +381,12 @@ ${_flavorGuard('Future.value(false)')}    $_ensureInteractivity();
       spec.hasTimedData ||
       spec.untimedListGroups.isNotEmpty;
 
+  /// Whether the widget stores anything: data, or what its configuration
+  /// stores.
+  bool get _storesAnything => _hasDataFields || _configurationStores;
+
   /// Whether every data call names the App Group it reads and writes through.
-  bool get _usesAppGroupId => _hasDataFields && spec.data.iOS?.groupId != null;
+  bool get _usesAppGroupId => _storesAnything && spec.data.iOS?.groupId != null;
 
   /// What reads a stored value: the plugin itself, or for a widget declaring
   /// flavors the reader that answers the default outside them.
@@ -335,7 +418,7 @@ ${_flavorGuard('Future.value(false)')}    $_ensureInteractivity();
   /// them every call leaves the widget alone.
   static bool get _\$inDeclaredFlavor => const {$flavors}.contains(appFlavor);
 ''');
-    if (_hasDataFields) {
+    if (_storesAnything) {
       buffer.write('''
 
   static Future<T?> _\$getWidgetData<T>(String id, {T? defaultValue}) async {
@@ -844,11 +927,14 @@ ${_flavorGuard()}''');
       if (hasListImages)
         '          await _\$deleteTimedListImages('
             '_storedLengths, _storedLengths.keys);',
-      _guardedScheduleCall(
-        indent: '          ',
-        call: 'HomeWidget.cancelScheduledWidgetUpdates($_androidNameArg)',
-        cancels: true,
-      ),
+      if (_reschedulesUnion)
+        '          await _\$rescheduleTimedUpdates();'
+      else
+        _guardedScheduleCall(
+          indent: '          ',
+          call: 'HomeWidget.cancelScheduledWidgetUpdates($_androidNameArg)',
+          cancels: true,
+        ),
       '          return;',
       '        }',
       if (!hasFieldImages && !hasListImages) ...[
@@ -889,10 +975,14 @@ ${_flavorGuard()}''');
         '        await _\$deleteTimedListImages(_storedLengths, '
             '_storedLengths.keys.where('
             '(_millis) => !_timedJson.containsKey(_millis.toString())));',
-      _guardedScheduleCall(
-        indent: '        ',
-        call: 'HomeWidget.scheduleWidgetUpdates(_timedTimes, $_androidNameArg)',
-      ),
+      if (_reschedulesUnion)
+        '        await _\$rescheduleTimedUpdates();'
+      else
+        _guardedScheduleCall(
+          indent: '        ',
+          call:
+              'HomeWidget.scheduleWidgetUpdates(_timedTimes, $_androidNameArg)',
+        ),
     ];
 
     return _asyncEntry('      if (timedData != null) () async {', body);
@@ -1111,11 +1201,14 @@ ${_flavorGuard('Future.value()')}    return Future.wait([
       if (hasListImages)
         '        await _\$deleteTimedListImages('
             '_storedLengths, _storedLengths.keys);',
-      _guardedScheduleCall(
-        indent: '        ',
-        call: 'HomeWidget.cancelScheduledWidgetUpdates($_androidNameArg)',
-        cancels: true,
-      ),
+      if (_reschedulesUnion)
+        '        await _\$rescheduleTimedUpdates();'
+      else
+        _guardedScheduleCall(
+          indent: '        ',
+          call: 'HomeWidget.cancelScheduledWidgetUpdates($_androidNameArg)',
+          cancels: true,
+        ),
     ];
 
     return _asyncEntry('      if (timedData) () async {', body);
@@ -1368,6 +1461,9 @@ ${_flavorGuard('false')}    return await HomeWidget.updateWidgetPreview(
 ${_flavorGuard('false')}    return await HomeWidget.isRequestPinWidgetSupported() ?? false;
   }
 
+${spec.configuration != null ? _configurationPinHelper() : _plainPinHelper()}''';
+
+  String _plainPinHelper() => '''
   /// Asks the launcher to add this widget to the home screen.
   ///
   /// Shows the system pin dialog where [isRequestPinWidgetSupported] is true
@@ -1386,6 +1482,12 @@ ${_flavorGuard('Future.value()')}    return HomeWidget.requestPinWidget(
         : 'false';
     final iosName = _iosName;
     final iosMatch = iosName != null ? "info.iOSKind == '$iosName'" : 'false';
+    if (spec.configuration != null) {
+      return _configurationInstallHelpers(
+        androidMatch: androidMatch,
+        iosMatch: iosMatch,
+      );
+    }
     return '''
   /// Every instance of this widget currently placed on a home screen.
   ///
@@ -1671,6 +1773,21 @@ Future<void> $entryPoint(Uri? uri) {
     final keys = _allTimedImageKeys.map((key) => "'$key'").join(', ');
     final timedKey = _paramKey(r'timedData.$_key.$_millis');
     return '''
+  static Future<void> _\$deleteTimedImages(Iterable<int> times) async {
+    await Future.wait([
+      for (final _millis in times)
+        for (final _key in const [$keys])
+          HomeWidget.saveWidgetData<String>($timedKey, null$_appGroupIdArg),
+    ]);
+  }
+''';
+  }
+
+  /// Emits the reader of the timestamps of the stored timeline, the only
+  /// record of which per-timestamp images exist and which instants the
+  /// widget's own data changes at.
+  String _storedTimedKeysHelper() {
+    return '''
   static Future<List<int>> _\$storedTimedKeys() async {
     final path = await $_readCall<String>(${_paramKey('timedData')}$_readAppGroupIdArg);
     if (path == null) return const [];
@@ -1684,14 +1801,6 @@ Future<void> $entryPoint(Uri? uri) {
     } on Exception {
       return const [];
     }
-  }
-
-  static Future<void> _\$deleteTimedImages(Iterable<int> times) async {
-    await Future.wait([
-      for (final _millis in times)
-        for (final _key in const [$keys])
-          HomeWidget.saveWidgetData<String>($timedKey, null$_appGroupIdArg),
-    ]);
   }
 ''';
   }

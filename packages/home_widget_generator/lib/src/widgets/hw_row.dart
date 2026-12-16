@@ -19,8 +19,12 @@ class HWRow extends HWFlex {
   /// entries render, and [whenEmpty] is the row's only child while there is
   /// none. The alignments and [spacing] apply to the items exactly as they do
   /// to fixed children.
+  ///
+  /// With [of], the list is a field of the entity picked for that option, as
+  /// for [HWColumn.builder].
   const HWRow.builder(
     super.list, {
+    super.of,
     required super.item,
     super.maxItems,
     super.whenEmpty,
@@ -197,6 +201,7 @@ class HWRow extends HWFlex {
     if (builder != null) {
       return HWRow.builder(
         builder.list,
+        of: builder.of,
         item: builder.item,
         maxItems: builder.maxItems,
         whenEmpty: builder.whenEmpty,

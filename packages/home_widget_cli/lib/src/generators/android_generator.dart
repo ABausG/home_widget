@@ -10,6 +10,7 @@ import '../models/extensions.dart';
 import '../util/android_package.dart';
 import '../util/android_templates.dart';
 import '../util/android_wiring.dart';
+import '../util/dart_library.dart';
 import '../util/font_resolver.dart';
 import '../util/icon_font_writer.dart';
 import '../util/logger.dart';
@@ -26,11 +27,26 @@ class AndroidGenerator {
   /// The root directory of the Flutter project.
   final Directory projectRoot;
 
+  /// Where the generated Dart helper is written, relative to [projectRoot] or
+  /// absolute. The configuration activity of a configurable widget runs the
+  /// entry point declared in it, so it has to be a library under `lib/`.
+  final String dartHelperPath;
+
   /// Creates a new [AndroidGenerator].
+  ///
+  /// [dartHelperPath] defaults to where `generate` writes the helper of a
+  /// schema file named after the widget.
   AndroidGenerator({
     required this.spec,
     required this.projectRoot,
-  });
+    String? dartHelperPath,
+  }) : dartHelperPath = dartHelperPath ??
+            p.join(
+              'lib',
+              'src',
+              'home_widget',
+              '${toSnakeCase(spec.className)}.home_widget.dart',
+            );
 
   /// Generates the Android Glance widget files and wires them into Gradle
   /// and AndroidManifest.
@@ -63,7 +79,11 @@ class AndroidGenerator {
     // shows does not. The preview fingerprint's own locale read does not count
     // either: it only decides when the gallery preview is re-rendered, not
     // whether the running widget's content is stale.
+    // A translated choice title is a string resource the OS resolves, like a
+    // constant translation.
+    final translatedChoiceOptions = _renderedTranslatedChoiceOptions;
     final handlesLocaleChange = spec.androidRendersLocalizedContent ||
+        translatedChoiceOptions.isNotEmpty ||
         nativeHelpers.any((helper) => helper.localeDependent);
 
     // Flipping the system's 12-/24-hour setting changes no locale, so a widget
@@ -93,6 +113,10 @@ class AndroidGenerator {
     // Before anything is written: a receiver written into a source set of a
     // flavor Gradle does not know is merged into no build at all.
     if (spec.hasFlavors) _verifyDeclaredFlavorsExist();
+
+    final configuration = spec.configuration;
+    final configurationLibraryUri =
+        configuration == null ? null : _configurationLibraryUri();
 
     final detectedPackage = tryDetectAndroidPackage(projectRoot);
     final packageName =
@@ -209,11 +233,23 @@ class AndroidGenerator {
     // transitive closure, already ordered so each one is declared after what
     // it calls. The Swift-only ones were dropped where the list was read, and
     // nothing carrying a Kotlin body depends on one.
+    if (configuration != null) {
+      dataClassContent = [
+        if (dataClassContent != null) dataClassContent,
+        _androidConfigurationClasses(configuration),
+      ].join('\n');
+    }
+
     final fileDeclarations = <String>[
       if (spec.iconFields.isNotEmpty)
         'private val hwMirroredIcons: Set<Int> = '
             'setOf(${_hexList(spec.mirroredIconCodePoints)})',
       for (final helper in fileNativeHelpers) helper.kotlin!.trim(),
+      for (final option in translatedChoiceOptions)
+        option.kotlinTitleFunction(
+          resourcePrefix: spec.resourcePrefix,
+          defaultLocale: spec.data.localization?.defaultLocale,
+        ),
     ];
     if (fileDeclarations.isNotEmpty) {
       dataClassContent = [
@@ -350,6 +386,12 @@ class AndroidGenerator {
         'import androidx.glance.LocalSize',
       ]);
     }
+    if (configuration != null) {
+      layoutImports.addAll([
+        'import androidx.compose.runtime.remember',
+        'import androidx.glance.appwidget.GlanceAppWidgetManager',
+      ]);
+    }
     if (bgColor != null) {
       layoutImports.addAll(
         hwKotlinColorImports(bgColor, fallback: HWColorSlotDefault.background),
@@ -403,6 +445,7 @@ class AndroidGenerator {
     // is written into (an annotation may override `packageName`). Unqualified
     // `R` only resolves when the two coincide.
     if (spec.constantLocalizedStrings.isNotEmpty ||
+        translatedChoiceOptions.isNotEmpty ||
         spec.iconCodePoints.isNotEmpty) {
       final rPackage =
           tryDetectAndroidNamespace(projectRoot) ?? detectedPackage;
@@ -424,6 +467,7 @@ class AndroidGenerator {
             needsLocaleArg: needsLocaleArg,
             previewNeedsLocaleArg: previewNeedsLocaleArg,
             previewPreferences: previewPreferences,
+            configuration: configuration,
           )
         : null;
 
@@ -445,8 +489,17 @@ class AndroidGenerator {
             ? _measuredItemCountsFunction(
                 builders: measuredItemBuilders,
                 needsLocaleArg: needsLocaleArg,
+                configuration: configuration,
               )
             : null,
+        measuredItemCountsArguments: _measuredItemCountsArguments(
+          measuredItemBuilders,
+          configurable: configuration != null,
+        ),
+        configurationClassName: configuration?.configurationClassName,
+        configurationPreviewArguments: configuration == null
+            ? ''
+            : _previewConfigurationArguments(configuration),
       ),
     );
     logger.detail('Generated: ${widgetFile.path}');
@@ -460,9 +513,34 @@ class AndroidGenerator {
         widgetClassName: widgetClassName,
         previewFingerprint: previewFingerprint != null,
         handleTimeChange: handlesTimeChange,
+        configurationClassName: configuration?.configurationClassName,
       ),
     );
     logger.detail('Generated: ${receiverFile.path}');
+
+    final activityName = configuration?.androidActivityName ??
+        '${widgetClassName}ConfigureActivity';
+    final activityFile = File(p.join(kotlinDir.path, '$activityName.kt'));
+    final removesActivity = configuration == null &&
+        activityFile.existsSync() &&
+        activityFile
+            .readAsStringSync()
+            .trimLeft()
+            .startsWith('// GENERATED CODE');
+    if (configuration != null) {
+      await activityFile.writeAsString(
+        androidConfigureActivityTemplate(
+          packageName: packageName,
+          activityName: activityName,
+          entryPointName: configuration.androidEntryPointName,
+          libraryUri: configurationLibraryUri!,
+        ),
+      );
+      logger.detail('Generated: ${activityFile.path}');
+    } else if (removesActivity) {
+      await activityFile.delete();
+      logger.detail('Removed stale: ${activityFile.path}');
+    }
 
     final android = spec.data.android;
     final localization = spec.data.localization;
@@ -504,6 +582,23 @@ class AndroidGenerator {
       );
     }
 
+    final defaultLocale = localization?.defaultLocale;
+    for (final option in translatedChoiceOptions) {
+      for (final choice in option.choices) {
+        final name = choice.resourceNameFor(spec.resourcePrefix, defaultLocale);
+        if (name == null) continue;
+        _collectLocalizedString(
+          resources,
+          name: name,
+          baseValue: choice.baseTitle(defaultLocale),
+          translations: {
+            for (final entry in choice.titleLookup(defaultLocale).entries)
+              if (entry.key != defaultLocale) entry.key: entry.value,
+          },
+        );
+      }
+    }
+
     await _writeOwnedStringResources(projectRoot, resources);
 
     final providerInfoFile = File(
@@ -524,6 +619,13 @@ class AndroidGenerator {
         widgetCategory: android?.widgetCategory?.toXmlValue() ?? 'home_screen',
         updatePeriodMillis: android?.updatePeriodMillis ?? 0,
         descriptionResource: descriptionResource,
+        configureActivity:
+            configuration == null ? null : '$packageName.$activityName',
+        widgetFeatures: configuration == null
+            ? null
+            : configuration.configureOnPlacement
+                ? 'reconfigurable'
+                : 'reconfigurable|configuration_optional',
       ),
     );
     logger.detail('Generated: ${providerInfoFile.path}');
@@ -539,6 +641,19 @@ class AndroidGenerator {
       label: '@string/$labelResourceName',
       flavors: spec.declaredFlavors,
     );
+    if (configuration != null) {
+      await ensureAndroidManifestConfigureActivity(
+        projectRoot,
+        activityName: activityName,
+        appPackageName: packageName,
+        flavors: spec.declaredFlavors,
+      );
+    } else if (removesActivity) {
+      await removeAndroidManifestConfigureActivity(
+        projectRoot,
+        activityFqcn: '$packageName.$activityName',
+      );
+    }
     if (spec.hasFlavors) _reportFlavorMismatches();
     if (widgetUrl != null ||
         (spec.androidOpensAppOnTap && spec.links.isNotEmpty)) {
@@ -547,11 +662,11 @@ class AndroidGenerator {
     if (spec.hasInteractions) {
       await ensureAndroidManifestBackgroundReceiver(projectRoot);
     }
-    if (hasTimedData) {
-      // Time-based content drives itself through HomeWidget.scheduleWidgetUpdates
-      // on Android, which needs the plugin's scheduling receiver declared by the
-      // consuming app. Specs without time-based data must not touch the
-      // manifest.
+    if (spec.hasScheduledUpdates) {
+      // Time-based content, widget-wide or of an entity, drives itself through
+      // HomeWidget.scheduleWidgetUpdates on Android, which needs the plugin's
+      // scheduling receiver declared by the consuming app. Specs without
+      // time-based data must not touch the manifest.
       await ensureAndroidManifestScheduledUpdates(projectRoot);
     }
   }
@@ -592,6 +707,297 @@ class AndroidGenerator {
       );
     }
   }
+
+  /// The `package:` URI of the Dart helper, which the configuration activity
+  /// runs the entry point of.
+  String _configurationLibraryUri() {
+    final uri = packageLibraryUri(projectRoot, dartHelperPath);
+    if (uri != null) return uri;
+    final reason = readPubspecName(projectRoot) == null
+        ? 'pubspec.yaml declares no package name'
+        : 'it is written to $dartHelperPath, outside lib/';
+    throw GeneratorError(
+      'Widget "${spec.data.name}": the Android configuration screen runs an '
+      'entry point in the generated Dart helper, which has no package: URI '
+      'because $reason. Write the helper into a library under lib/ with '
+      'dartOutput or --dart-out.',
+    );
+  }
+
+  /// The Kotlin entity class of every entity option and the configuration
+  /// class, which resolves the configuration of one placed instance: the
+  /// entity of the stored id, else the first saved entity, else none; a
+  /// stored static value that is missing or invalid reads as the option's
+  /// default.
+  String _androidConfigurationClasses(ConfigurationSpec configuration) {
+    final className = configuration.configurationClassName;
+    final buffer = StringBuffer();
+    for (final entity in configuration.entities) {
+      buffer.write(_androidEntityClass(entity));
+      buffer.writeln();
+    }
+
+    buffer.writeln('data class $className(');
+    for (final option in configuration.options) {
+      final type = option.kotlinFieldType(spec.className);
+      final fallback =
+          (option as HWDataType<dynamic>).codegenKotlinDefaultLiteral() ??
+              'null';
+      buffer.writeln('    val ${option.key}: $type = $fallback,');
+    }
+    buffer.write('''
+) {
+    companion object {
+        private const val INSTANCE_KEY_PREFIX = "${escapeKotlinStringLiteral(configuration.instanceStorageKeyPrefix)}"
+
+        fun instanceKey(appWidgetId: Int): String = INSTANCE_KEY_PREFIX + appWidgetId
+
+        fun forWidget(prefs: android.content.SharedPreferences, appWidgetId: Int?): $className {
+            val stored = appWidgetId?.let { prefs.getString(instanceKey(it), null) }
+            val json =
+                stored?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }
+                    ?: org.json.JSONObject()
+            return $className(
+''');
+    for (final option in configuration.options) {
+      final read = option.kotlinJsonReadValue('json');
+      final value = option is HWEntityOption
+          ? _resolveEntity(configuration, option, read)
+          : read;
+      buffer.writeln('                ${option.key} = $value,');
+    }
+    buffer.write('''
+            )
+        }
+
+        fun preview(prefs: android.content.SharedPreferences${_previewResolvesEntityTranslations(configuration) ? ', locales: List<String>' : ''}): $className {
+            return $className(
+''');
+    final previewLiterals = {
+      for (final (option, literal) in configuration.kotlinPreviewLiterals)
+        option.key: literal,
+    };
+    for (final option in configuration.options) {
+      final String value;
+      if (option is HWEntityOption) {
+        final entity = configuration.entityOf(option);
+        final live = _resolveEntity(configuration, option, 'null');
+        value = entity.hasPreviewEntity
+            ? '$live ?: ${_kotlinPreviewEntity(entity)}'
+            : live;
+      } else {
+        value = previewLiterals[option.key] ?? 'null';
+      }
+      buffer.writeln('                ${option.key} = $value,');
+    }
+    buffer.write('''
+            )
+        }
+    }
+}
+''');
+    return buffer.toString();
+  }
+
+  static String _resolveEntity(
+    ConfigurationSpec configuration,
+    HWEntityOption option,
+    String idExpr,
+  ) {
+    final entityClass = configuration.entityOf(option).className;
+    return '$entityClass.resolve($idExpr, $entityClass.all(prefs))';
+  }
+
+  /// Whether the preview entity of an option of [configuration] holds a
+  /// localized field's preview translations, which the preview configuration
+  /// resolves against the locales it is handed.
+  static bool _previewResolvesEntityTranslations(
+    ConfigurationSpec configuration,
+  ) =>
+      configuration.entities.any(
+        (entity) =>
+            entity.hasPreviewEntity &&
+            (entity.fields.any((field) => entity.previewValue(field) is Map) ||
+                entity.timedFields
+                    .any((field) => entity.previewTimedValue(field) is Map) ||
+                entity.lists
+                    .any((list) => _samplesResolveLocalized(list.group))),
+      );
+
+  /// The arguments the preview configuration of [configuration] is read
+  /// with after its preferences.
+  static String _previewConfigurationArguments(
+    ConfigurationSpec configuration,
+  ) =>
+      _previewResolvesEntityTranslations(configuration)
+          ? ', hwCurrentLocales(context)'
+          : '';
+
+  /// The entity the gallery shows for [entity]'s option while no live one is
+  /// saved, or the preview does not read live data.
+  String _kotlinPreviewEntity(ConfigurationEntity entity) {
+    final arguments = [
+      'id = ""',
+      'title = "${escapeKotlinStringLiteral(entity.previewTitle)}"',
+      if (entity.previewSubtitle case final subtitle?)
+        'subtitle = "${escapeKotlinStringLiteral(subtitle)}"',
+      for (final field in entity.fields)
+        if (entity.previewValue(field) case final value?)
+          '${field.key} = ${_kotlinSampleLiteral(field.data, value)}',
+      for (final field in entity.timedFields)
+        if (entity.previewTimedValue(field) case final value?)
+          '${field.key} = ${_kotlinSampleLiteral(field.data, value)}',
+      for (final list in entity.lists)
+        if (list.sampleItemCount > 0)
+          '${list.key} = ${_kotlinSampleItems(list.group, list.itemClassName)}',
+    ];
+    return '${entity.className}(${arguments.join(', ')})';
+  }
+
+  /// The sample items of [group] as one Kotlin expression building a list of
+  /// [itemClass].
+  String _kotlinSampleItems(ListDataGroup group, String itemClass) {
+    String item(int index) {
+      final arguments = [
+        for (final field in group.fields)
+          if (group.sampleValue(field, index) case final value?)
+            '${field.key} = ${_kotlinSampleLiteral(field.data, value)}',
+      ];
+      return '$itemClass(${arguments.join(', ')})';
+    }
+
+    final count = group.sampleItemCount;
+    if (!group.variesSampleItems) return 'List($count) { ${item(0)} }';
+    return 'listOf(${[for (var i = 0; i < count; i++) item(i)].join(', ')})';
+  }
+
+  /// The Kotlin class of one entity of [entity]'s option, with the factories
+  /// reading the saved entities file. An entry without a string id and title
+  /// is skipped.
+  ///
+  /// Its time-based fields hold the values of the entry active at `now`, and
+  /// each of its lists the items of its own class.
+  String _androidEntityClass(ConfigurationEntity entity) {
+    final className = entity.className;
+    final timed = entity.hasTimedFields;
+    final nowParam = timed ? ', now: Long = System.currentTimeMillis()' : '';
+    final nowArg = timed ? ', now' : '';
+    final buffer = StringBuffer();
+    buffer.write('''
+data class $className(
+    val id: String,
+    val title: String,
+    val subtitle: String? = null,
+''');
+    for (final field in [...entity.fields, ...entity.timedFields]) {
+      buffer.writeln('    val ${field.key}: ${field.data.kotlinType}? = null,');
+    }
+    for (final list in entity.lists) {
+      buffer.writeln(
+        '    val ${list.key}: List<${list.itemClassName}> = emptyList(),',
+      );
+    }
+    buffer.write('''
+) {
+    companion object {
+        private const val STORAGE_KEY = "${escapeKotlinStringLiteral(entity.storageKey)}"
+
+        fun all(prefs: android.content.SharedPreferences$nowParam): List<$className> {
+            val path = prefs.getString(STORAGE_KEY, null) ?: return emptyList()
+            return try {
+                val file = java.io.File(path)
+                if (!file.exists()) return emptyList()
+                val array = org.json.JSONArray(file.readText())
+                List(array.length()) { index -> fromJson(array.optJSONObject(index)$nowArg) }.filterNotNull()
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+
+        fun resolve(id: String?, all: List<$className>): $className? =
+            all.firstOrNull { it.id == id } ?: all.firstOrNull()
+
+        fun fromJson(obj: org.json.JSONObject?$nowParam): $className? {
+            val json = obj ?: return null
+            val id = json.opt("id") as? String ?: return null
+            val title = json.opt("title") as? String ?: return null
+''');
+    if (timed) {
+      buffer.writeln(
+        '            val timedValues = '
+        'resolveTimedValues(json.optJSONObject("timedData"), now)',
+      );
+    }
+    buffer.write('''
+            return $className(
+                id = id,
+                title = title,
+                subtitle = json.opt("subtitle") as? String,
+''');
+    for (final field in entity.fields) {
+      final read = _androidLeafReadExpression(
+        objExpr: 'json',
+        key: field.key,
+        type: field.data,
+      );
+      buffer.writeln('                ${field.key} = $read,');
+    }
+    for (final field in entity.timedFields) {
+      final read = _androidLeafReadExpression(
+        objExpr: 'timedValues',
+        key: field.key,
+        type: field.data,
+      );
+      buffer.writeln('                ${field.key} = $read,');
+    }
+    for (final list in entity.lists) {
+      buffer.writeln(
+        '                ${list.key} = ${list.itemClassName}.fromJsonArray('
+        'json.optJSONArray("${list.key}")).orEmpty(),',
+      );
+    }
+    buffer.writeln('''
+            )
+        }''');
+    if (timed) {
+      buffer.writeln();
+      buffer.write(_kotlinEntityTimedResolver());
+    }
+    buffer.write('''
+    }
+}
+''');
+    for (final list in entity.lists) {
+      buffer.writeln();
+      buffer.write(
+        _androidListItemClass(list.group, className: list.itemClassName),
+      );
+    }
+    return buffer.toString();
+  }
+
+  /// The companion-object helper resolving the entry of an entity's
+  /// `timedData` that is active at `now`, the latest one not after it, or an
+  /// empty object, the way [_kotlinTimedDataResolver] resolves the widget's
+  /// own time-based data.
+  static String _kotlinEntityTimedResolver() => '''
+        private fun resolveTimedValues(timedData: org.json.JSONObject?, now: Long): org.json.JSONObject {
+            val json = timedData ?: return org.json.JSONObject()
+            var activeKey: String? = null
+            var activeTimestamp = 0L
+            val keys = json.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val timestamp = key.toLongOrNull() ?: continue
+                if (timestamp <= now && (activeKey == null || timestamp > activeTimestamp)) {
+                    activeKey = key
+                    activeTimestamp = timestamp
+                }
+            }
+            val resolvedKey = activeKey ?: return org.json.JSONObject()
+            return json.optJSONObject(resolvedKey) ?: org.json.JSONObject()
+        }
+''';
 
   Directory _androidSourceSetDir(String sourceSet) => Directory(
         p.join(projectRoot.path, 'android', 'app', 'src', sourceSet),
@@ -888,6 +1294,21 @@ class AndroidGenerator {
               .any(_previewResolvesLocalized) ||
           spec.listDataGroups.any(_samplesResolveLocalized));
 
+  /// The choice options with a translated choice title that an `HWText`
+  /// Glance renders shows, in render order.
+  List<HWChoiceOption> get _renderedTranslatedChoiceOptions {
+    final options = <HWChoiceOption>[];
+    for (final widget in spec.effectiveWidgetTree.androidDescendants) {
+      if (widget is! HWText) continue;
+      final data = widget.dataType.unwrapped;
+      if (data is! HWChoiceOption || !data.rendersTranslatedTitles) {
+        continue;
+      }
+      if (!options.contains(data)) options.add(data);
+    }
+    return options;
+  }
+
   /// Whether a sample item of [group] holds a localized field's preview
   /// translations.
   static bool _samplesResolveLocalized(ListDataGroup group) => [
@@ -910,32 +1331,70 @@ class AndroidGenerator {
   ///
   /// The locale a localized field resolves against decides nothing about how
   /// many items a list holds, so the counts are read without one.
+  ///
+  /// A configurable widget passes its resolved configuration, which holds
+  /// the lists of the picked entities.
   String _measuredItemCountsFunction({
     required List<HWFlex> builders,
     required bool needsLocaleArg,
+    ConfigurationSpec? configuration,
   }) {
     final localeArg = needsLocaleArg ? ', emptyList()' : '';
     final counts = [
       for (final builder in builders)
-        'widgetData.${builder.list}.orEmpty()'
+        '${builder.kotlinListAccess('widgetData')}.orEmpty()'
             '${builder.maxItems == null ? '' : '.take(${builder.maxItems})'}'
             '.size',
     ].join(', ');
+    final readsState = _measuredItemCountsReadState(builders);
+    final parameters = [
+      if (readsState) 'currentState: HomeWidgetGlanceState',
+      if (configuration != null)
+        '${HWConfigurationScope.configuration}: '
+            '${configuration.configurationClassName}',
+    ].join(', ');
 
-    return '''
+    final buffer = StringBuffer();
+    buffer.write('''
   /** How many items every list whose item draws text in a custom font shows. */
-  private fun hwMeasuredItemCounts(currentState: HomeWidgetGlanceState): List<Int> {
-    val widgetData = ${spec.className}Data.fromPreferences(currentState.preferences$localeArg)
+  private fun hwMeasuredItemCounts($parameters): List<Int> {
+''');
+    if (readsState) {
+      buffer.writeln(
+        '    val widgetData = ${spec.className}Data.fromPreferences('
+        'currentState.preferences$localeArg)',
+      );
+    }
+    buffer.write('''
     return listOf($counts)
   }
-''';
+''');
+    return buffer.toString();
   }
+
+  /// Whether `hwMeasuredItemCounts` reads the widget's own data, which only a
+  /// list of no entity is part of.
+  static bool _measuredItemCountsReadState(List<HWFlex> builders) =>
+      builders.any((builder) => !builder.isEntityList);
+
+  /// The arguments `hwMeasuredItemCounts` is called with: the state while
+  /// it reads the widget's own data, then the resolved configuration of a
+  /// configurable widget.
+  static String _measuredItemCountsArguments(
+    List<HWFlex> builders, {
+    required bool configurable,
+  }) =>
+      [
+        if (_measuredItemCountsReadState(builders)) 'hwState',
+        if (configurable) HWConfigurationScope.configuration,
+      ].join(', ');
 
   String _previewFingerprintFunction({
     required bool hasDataFields,
     required bool needsLocaleArg,
     required bool previewNeedsLocaleArg,
     required String previewPreferences,
+    ConfigurationSpec? configuration,
   }) {
     final buffer = StringBuffer();
     buffer.writeln('  fun previewFingerprint(context: Context): String {');
@@ -963,6 +1422,41 @@ class AndroidGenerator {
 
       final imagePaths = _previewImagePaths('hwPreviewData');
       if (imagePaths != null) {
+        parts.add(
+          '$imagePaths.joinToString(",") '
+          '{ hwPath -> hwPath?.let { java.io.File(it).lastModified().toString() }'
+          ' ?: "" }',
+        );
+      }
+    }
+
+    if (configuration != null && spec.androidUsesLiveDataInPreview) {
+      buffer.writeln(
+        '    val hwPreviewConfiguration = '
+        '${configuration.configurationClassName}.preview($previewPreferences'
+        '${_previewConfigurationArguments(configuration)})',
+      );
+      parts.add('hwPreviewConfiguration.toString()');
+      final accessors = [
+        for (final entity in configuration.entities)
+          for (final image in [
+            ...entity.imageFields,
+            ...entity.timedImageFields,
+          ])
+            'hwPreviewConfiguration.${entity.key}?.${image.key}',
+      ];
+      final imageLists = [
+        if (accessors.isNotEmpty) 'listOf(${accessors.join(', ')})',
+        for (final entity in configuration.entities)
+          for (final list in entity.lists)
+            if (_itemImagePaths(list.imageFields) case final paths?)
+              'hwPreviewConfiguration.${entity.key}?.${list.key}.orEmpty()'
+                  '.$paths',
+      ];
+      if (imageLists.isNotEmpty) {
+        final imagePaths = imageLists.length == 1
+            ? imageLists.single
+            : '(${imageLists.join(' + ')})';
         parts.add(
           '$imagePaths.joinToString(",") '
           '{ hwPath -> hwPath?.let { java.io.File(it).lastModified().toString() }'
@@ -1287,8 +1781,10 @@ class AndroidGenerator {
   /// It is a data class for the `toString` the preview fingerprint digests,
   /// and one needs a property, so an item holding no field spells out what a
   /// data class would generate.
-  String _androidListItemClass(ListDataGroup group) {
-    final className = group.itemClassName(spec.className);
+  ///
+  /// [className] names the class of an item of an entity's list.
+  String _androidListItemClass(ListDataGroup group, {String? className}) {
+    className ??= group.itemClassName(spec.className);
     final buffer = StringBuffer();
     if (group.fields.isEmpty) {
       buffer.write('''

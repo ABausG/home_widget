@@ -21,8 +21,9 @@ void validatePayload(
     if (entry.type == null) {
       throw GeneratorError(
         '$owner cannot send ${_describePayloadValue(entry)}. A payload carries '
-        'HWString, HWInt, HWDouble, HWBool and HWDateTime values, also as an '
-        'HWJson leaf, an HWItemData or an HWTimedData.',
+        'HWString, HWInt, HWDouble, HWBool and HWDateTime values (including in '
+        'HWJson, HWItemData, HWTimedData or HWEntityData), as well as '
+        'HWStringOption, HWBoolOption, HWIntOption and HWChoiceOption.',
       );
     }
     if (!entry.isNamed && leaf.isFixed) {

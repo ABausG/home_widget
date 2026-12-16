@@ -1642,4 +1642,124 @@ dependencies {
       verifyNever(() => mockLogger.warn(any()));
     });
   });
+
+  group('ensureAndroidManifestConfigureActivity', () {
+    const activityFqcn = 'com.test.WeatherHomeWidgetConfigureActivity';
+
+    File manifest(String sourceSet) => File(
+          p.join(
+            root.path,
+            'android',
+            'app',
+            'src',
+            sourceSet,
+            'AndroidManifest.xml',
+          ),
+        );
+
+    Future<void> ensure({List<String> flavors = const []}) =>
+        ensureAndroidManifestConfigureActivity(
+          root,
+          activityName: 'WeatherHomeWidgetConfigureActivity',
+          appPackageName: 'com.test',
+          flavors: flavors,
+        );
+
+    void writeMain(String content) {
+      manifest('main')
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync(content);
+    }
+
+    test('warns when the main manifest is missing', () async {
+      await ensure();
+
+      verify(
+        () => mockLogger.warn(
+          'Warning: android/app/src/main/AndroidManifest.xml not found; '
+          'skipping the configuration activity $activityFqcn.',
+        ),
+      ).called(1);
+      expect(manifest('main').existsSync(), isFalse);
+    });
+
+    test('warns when the manifest is not parsable XML', () async {
+      writeMain('not xml <<<');
+
+      await ensure();
+
+      verify(
+        () => mockLogger.warn(
+          'Warning: Could not parse ${manifest('main').path} as XML; skipping '
+          'the configuration activity $activityFqcn.',
+        ),
+      ).called(1);
+      expect(manifest('main').readAsStringSync(), 'not xml <<<');
+    });
+
+    test('warns when the main manifest has no application element', () async {
+      const content = '''<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+</manifest>
+''';
+      writeMain(content);
+
+      await ensure();
+
+      verify(
+        () => mockLogger.warn(
+          'Warning: Could not find <application> in AndroidManifest.xml; '
+          'skipping the configuration activity $activityFqcn.',
+        ),
+      ).called(1);
+      expect(manifest('main').readAsStringSync(), content);
+    });
+
+    test('creates the manifest of a flavor that has none', () async {
+      await ensure(flavors: ['dev']);
+
+      final activity = XmlDocument.parse(manifest('dev').readAsStringSync())
+          .rootElement
+          .findElements('application')
+          .single
+          .findElements('activity')
+          .single;
+      expect(activity.getAttribute('android:name'), activityFqcn);
+      verify(
+        () => mockLogger.detail('Generated: ${manifest('dev').path}'),
+      ).called(1);
+      verifyNever(() => mockLogger.warn(any()));
+    });
+
+    test('adds an application element to a flavor manifest without one',
+        () async {
+      manifest('dev')
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync(
+          '''<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+</manifest>
+''',
+        );
+
+      await ensure(flavors: ['dev']);
+
+      final document = XmlDocument.parse(manifest('dev').readAsStringSync());
+      expect(
+        document.rootElement.findElements('uses-permission'),
+        hasLength(1),
+      );
+      expect(
+        document.rootElement
+            .findElements('application')
+            .single
+            .findElements('activity')
+            .single
+            .getAttribute('android:name'),
+        activityFqcn,
+      );
+      verifyNever(() => mockLogger.warn(any()));
+    });
+  });
 }

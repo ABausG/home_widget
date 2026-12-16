@@ -307,6 +307,7 @@ void main() {
         HWNativeHelper.hwAccentedRendering,
         HWNativeHelper.hwIsNight,
         HWNativeHelper.hwAppearance,
+        HWNativeHelper.hwChoice,
         HWNativeHelper.hwDayNight,
         HWNativeHelper.hwAppearanceColor,
         HWNativeHelper.hwAppearanceImage,

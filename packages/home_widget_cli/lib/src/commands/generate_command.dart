@@ -132,6 +132,7 @@ class GenerateCommand extends Command<int> {
         validateLaunchSupport(item.spec, Directory.current);
         validateInteractionSupport(item.spec, Directory.current);
         validateAppearanceSupport(item.spec, Directory.current);
+        validateConfigurationSupport(item.spec, Directory.current);
         await IosGenerator(spec: item.spec, projectRoot: Directory.current)
             .checkXcodeProject();
       }
@@ -162,9 +163,11 @@ class GenerateCommand extends Command<int> {
         if (spec.data.android != null)
           (
             label: 'Generating Android widget',
-            run: () =>
-                AndroidGenerator(spec: spec, projectRoot: Directory.current)
-                    .generate(),
+            run: () => AndroidGenerator(
+                  spec: spec,
+                  projectRoot: Directory.current,
+                  dartHelperPath: dartOutPath,
+                ).generate(),
           ),
         if (spec.data.iOS != null)
           (

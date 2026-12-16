@@ -86,6 +86,47 @@ void main() {
       );
     });
 
+    test('picks an icon by a choice', () {
+      const icon = HWIcon.resolved(
+        HWChoiceData(
+          HWChoiceOption(
+            'style',
+            title: 'Style',
+            choices: [HWChoice('mood', title: 'Mood')],
+            defaultValue: 'mood',
+          ),
+          cases: {'mood': _mood},
+          fallback: _arrows,
+        ),
+        fontResourcePrefix: 'hw_font_forecast',
+      );
+
+      expect(icon.iconFont, _materialIcons);
+      expect(icon.ownIconCodePoints, {
+        _materialIcons: {0xE88A, 0xE42D, 0xE5C8, 0xE5C4},
+      });
+      expect(
+        icon.toSwift(0, dataExpr: 'entry.data'),
+        startsWith(
+          'if let codePoint = hwChoice({ switch '
+          'hwConfiguration.style.rawValue { case "mood": return '
+          'entry.data.mood; default: return entry.data.arrow } }), '
+          'let value = UInt32(exactly: codePoint), '
+          'let scalar = UnicodeScalar(value) {',
+        ),
+      );
+      expect(
+        icon.toKotlin(0, dataExpr: 'widgetData'),
+        allOf(
+          startsWith(
+            '(when (hwConfiguration.style) { "mood" -> widgetData.mood; '
+            'else -> widgetData.arrow })?.let { codePoint ->',
+          ),
+          contains('matchTextDirection = codePoint in setOf(0xE5C4, 0xE5C8)'),
+        ),
+      );
+    });
+
     test('defaults to the platform primary content color', () {
       expect(
         const HWIcon(_mood).effectiveColor,

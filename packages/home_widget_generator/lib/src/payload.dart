@@ -76,11 +76,25 @@ class HWPayloadEntry {
         HWDouble() => HWPayloadType.double,
         HWBool() => HWPayloadType.bool,
         HWDateTime() => HWPayloadType.dateTime,
+        HWStringOption() || HWChoiceOption() => HWPayloadType.string,
+        HWBoolOption() => HWPayloadType.bool,
+        HWIntOption() => HWPayloadType.int,
         _ => null,
       };
 
-  /// Whether the app may receive no value: a stored one without a default.
-  bool get isNullable => !isFixed && leaf.defaultValue == null;
+  /// The choice option [value] is, which travels as its choice id and is
+  /// handed to the app as its generated enum; null for any other value.
+  HWChoiceOption? get choice => switch (value) {
+        final HWChoiceOption choice => choice,
+        _ => null,
+      };
+
+  /// Whether the app may receive no value: a stored one without a default,
+  /// and a field of an entity, of which there is none while the app saved
+  /// none.
+  bool get isNullable =>
+      value.unwrapped is HWEntityData ||
+      (!isFixed && leaf.defaultValue == null);
 
   /// The text a fixed [value] travels as, or null for a stored one and for a
   /// constant that cannot be sent.

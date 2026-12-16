@@ -190,9 +190,9 @@ class HWIcon extends HWWidget implements HWDataWidget {
         effectiveColor,
       ];
 
-  /// The icons [appearance] picks between.
-  static List<HWIconData> _sideIcons(HWAppearanceData<dynamic> appearance) =>
-      [for (final side in appearance.sides) iconLeafOf(side)!];
+  /// The icons [selector] picks between.
+  static List<HWIconData> _sideIcons(HWDataSelector<dynamic> selector) =>
+      [for (final side in selector.sides) iconLeafOf(side)!];
 
   /// Empty for a fixed icon that never went through the decoder, whose glyph
   /// and font are not known yet.
@@ -205,7 +205,7 @@ class HWIcon extends HWWidget implements HWDataWidget {
       };
     }
     final data = this.data;
-    if (data is HWAppearanceData) {
+    if (data is HWDataSelector) {
       return {
         iconFont: {for (final icon in _sideIcons(data)) ...icon.codePoints},
       };
@@ -216,13 +216,12 @@ class HWIcon extends HWWidget implements HWDataWidget {
         : {iconFont: icon.codePoints};
   }
 
-  /// The glyphs an [HWAppearanceData] of icons can pick that mirror in a
+  /// The glyphs an [HWDataSelector] of icons can pick that mirror in a
   /// right-to-left layout, or null for any other data form, which asks the
   /// file-level `hwMirroredIcons` instead.
   Set<int>? get _pickedMirroredCodePoints => switch (data) {
-        final HWAppearanceData<dynamic> appearance => {
-            for (final icon in _sideIcons(appearance))
-              ...icon.mirroredCodePoints,
+        final HWDataSelector<dynamic> selector => {
+            for (final icon in _sideIcons(selector)) ...icon.mirroredCodePoints,
           },
         _ => null,
       };
@@ -330,6 +329,12 @@ class HWIcon extends HWWidget implements HWDataWidget {
       defaultLocale: decoder.defaultLocale,
       resourcePrefix: decoder.resourcePrefix,
     );
+    if (data is HWEntityOption) {
+      throw WidgetScopedGeneratorError(
+        'HWIcon cannot render ${data.spelling} directly. Read one of its '
+        'fields instead, such as HWEntityData(${data.key}, HWIconData(...)).',
+      );
+    }
     if (data is HWIconData && data.isFixed) {
       final codePoint = data.fixedCodePoint!;
       hwValidateCodePoint(codePoint, 'This HWIcon');
@@ -343,7 +348,7 @@ class HWIcon extends HWWidget implements HWDataWidget {
         matchTextDirection: data.fixedMatchTextDirection,
       );
     }
-    if (data is HWAppearanceData) {
+    if (data is HWDataSelector) {
       for (final side in data.sides) {
         if (iconLeafOf(side)?.fixedCodePoint case final codePoint?) {
           hwValidateCodePoint(codePoint, 'This HWIcon');
@@ -363,7 +368,8 @@ class HWIcon extends HWWidget implements HWDataWidget {
     throw GeneratorError(
       'Could not decode HWIcon. HWIcon requires an HWIconData, optionally '
       'wrapped in HWJson or HWItemData and/or HWTimedData, or an '
-      'HWAppearanceData of them, got: ${dataObj?.type?.element?.name}',
+      'HWAppearanceData or HWChoiceData of them, got: '
+      '${dataObj?.type?.element?.name}',
     );
   }
 

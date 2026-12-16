@@ -1,7 +1,13 @@
 import 'package:analyzer/dart/constant/value.dart';
+import 'package:analyzer/dart/element/nullability_suffix.dart';
+import 'package:analyzer/dart/element/type.dart';
 import 'package:home_widget_generator/home_widget_generator.dart';
 
 import '../dart_reserved_words.dart';
+import '../generator_error.dart';
+import '../types.dart' show HWDataSelector;
+import '../utils/choice_cases.dart';
+import '../utils/fixed_spelling.dart';
 
 /// Decodes a [DartObject] representing a widget tree into an [HWWidget].
 ///
@@ -90,6 +96,8 @@ class WidgetValueDecoder {
       return HWDataExists.fromDartObject(object!, this);
     } else if (typeName == 'HWBoolConditional') {
       return HWBoolConditional.fromDartObject(object!, this);
+    } else if (typeName == 'HWChoiceConditional') {
+      return HWChoiceConditional.fromDartObject(object!, this);
     } else if (typeName == 'HWSizeAdaptive') {
       return HWSizeAdaptive.fromDartObject(object!, this);
     } else if (typeName == 'HWAppearanceAdaptive') {
@@ -143,7 +151,8 @@ class WidgetValueDecoder {
   ///
   /// Throws a [GeneratorError] naming [slot] when [obj] is something other
   /// than a color: an [HWColor] in any of its forms, wrapped in an [HWJson],
-  /// [HWTimedData] or [HWItemData], or an [HWAppearanceData] picking one.
+  /// [HWTimedData], [HWItemData] or [HWEntityData], or an [HWAppearanceData]
+  /// or [HWChoiceData] picking one.
   static HWDataType<int>? decodeColor(
     DartObject? obj, {
     required String slot,
@@ -151,17 +160,26 @@ class WidgetValueDecoder {
     if (obj == null || obj.isNull) return null;
 
     final color = decodeDataType(obj);
-    if (color != null && color.readValues.every((v) => v.leaf is HWColor)) {
+    final values = color is HWDataSelector ? color.sides : color?.readValues;
+    if (color != null && values!.every((v) => v.leaf is HWColor)) {
       return _asColor(color);
+    }
+    if (color is HWIntOption) {
+      throw WidgetScopedGeneratorError(
+        '${color.spelling} is a number, not a color. Color slots take an '
+        'HWColor. To pick a color per widget, use an HWChoiceOption with '
+        'HWChoiceData.',
+      );
     }
     final got = color == null
         ? obj.type?.element?.name
-        : color is HWAppearanceData
-            ? 'an HWAppearanceData of ${_kindName(color.leaf)} values'
+        : color is HWDataSelector
+            ? 'an ${color.typeName} of ${_kindName(color.leaf)} values'
             : _kindName(color.leaf);
     throw GeneratorError(
       '$slot takes a color — HWColor("key"), HWColor.fixed(0xAARRGGBB), '
-      'HWDefaultColor(role), or an HWAppearanceData of colors — got $got.',
+      'HWDefaultColor(role), or an HWAppearanceData or HWChoiceData of '
+      'colors — got $got.',
     );
   }
 
@@ -173,6 +191,11 @@ class WidgetValueDecoder {
         HWTimedData(:final data) => HWTimedData<int>(_asColor(data)),
         HWItemData(:final data, :final previewValues) =>
           HWItemData<int>(_asColor(data), previewValues: previewValues),
+        final HWEntityData<dynamic> field => HWEntityData<int>.resolved(
+            field.option,
+            _asColor(field.data),
+            builtIn: field.builtIn,
+          ),
         final HWAppearanceData<dynamic> appearance => HWAppearanceData<int>(
             light: _asColor(appearance.light),
             dark: _asColor(appearance.dark),
@@ -182,6 +205,15 @@ class WidgetValueDecoder {
             iosVibrant: appearance.iosVibrant == null
                 ? null
                 : _asColor(appearance.iosVibrant!),
+          ),
+        final HWChoiceData<dynamic> choice => HWChoiceData<int>(
+            choice.option,
+            cases: {
+              for (final MapEntry(:key, :value) in choice.cases.entries)
+                key: _asColor(value),
+            },
+            fallback:
+                choice.fallback == null ? null : _asColor(choice.fallback!),
           ),
         // coverage:ignore-start
         _ => throw GeneratorError('Not a color: ${color.runtimeType}'),
@@ -228,18 +260,34 @@ class WidgetValueDecoder {
     HWDataType<dynamic>? side(String name) {
       final sideObj = getField(obj, name);
       if (sideObj == null || sideObj.isNull) return null;
-      if (sideObj.type?.element?.name == 'HWAppearanceData') {
-        throw GeneratorError(
-          'An HWAppearanceData cannot be the $name side of another one. Put '
-          'every variant into one HWAppearanceData(light: ..., dark: ..., '
-          'iosAccented: ..., iosVibrant: ...).',
-        );
+      final where = 'The $name side of an HWAppearanceData';
+      switch (sideObj.type?.element?.name) {
+        case 'HWAppearanceData':
+          throw GeneratorError(
+            'An HWAppearanceData cannot be the $name side of another one. Put '
+            'every variant into one HWAppearanceData(light: ..., dark: ..., '
+            'iosAccented: ..., iosVibrant: ...).',
+          );
+        case 'HWChoiceData':
+          throw _selectorNested(where, 'HWChoiceData');
       }
       final decoded = decodeDataType(
         sideObj,
         defaultLocale: defaultLocale,
         resourcePrefix: resourcePrefix,
       );
+      if (decoded is HWEntityOption) {
+        throw _entityOptionSide(where, decoded);
+      }
+      if (decoded is HWConfigurationOption) {
+        throw WidgetScopedGeneratorError(
+          '$where cannot be '
+          '${(decoded as HWConfigurationOption).spelling}: an option holds one '
+          'value per placed widget, not one per appearance. Pick between '
+          'whole layouts with HWAppearanceAdaptive, or between options with a '
+          'conditional.',
+        );
+      }
       if (decoded == null) {
         // coverage:ignore-start
         throw GeneratorError(
@@ -254,53 +302,173 @@ class WidgetValueDecoder {
     final light = side('light');
     final dark = side('dark');
     if (light == null || dark == null) return null; // coverage:ignore-line
-    final appearance = HWAppearanceData<dynamic>(
-      light: light,
-      dark: dark,
-      iosAccented: side('iosAccented'),
-      iosVibrant: side('iosVibrant'),
+    return _checkSides(
+      HWAppearanceData<dynamic>(
+        light: light,
+        dark: dark,
+        iosAccented: side('iosAccented'),
+        iosVibrant: side('iosVibrant'),
+      ),
     );
+  }
 
+  /// Decodes an [HWChoiceData], checking its cases the way an
+  /// [HWChoiceConditional] checks its own, and every case the way
+  /// [_decodeAppearanceData] checks a side.
+  static HWChoiceData<dynamic> _decodeChoiceData(
+    DartObject obj, {
+    String? defaultLocale,
+    String? resourcePrefix,
+  }) {
+    final option = decodeDataType(getField(obj, 'option'));
+    if (option is! HWChoiceOption) {
+      // coverage:ignore-start
+      throw GeneratorError('HWChoiceData requires an HWChoiceOption');
+      // coverage:ignore-end
+    }
+
+    HWDataType<dynamic> value(DartObject valueObj, String where) {
+      switch (valueObj.type?.element?.name) {
+        case 'HWAppearanceData':
+          throw _selectorNested(where, 'HWAppearanceData');
+        case 'HWChoiceData':
+          throw _selectorNested(where, 'HWChoiceData');
+      }
+      final decoded = decodeDataType(
+        valueObj,
+        defaultLocale: defaultLocale,
+        resourcePrefix: resourcePrefix,
+      );
+      if (decoded is HWEntityOption) {
+        throw _entityOptionSide(where, decoded);
+      }
+      if (decoded is HWConfigurationOption) {
+        throw WidgetScopedGeneratorError(
+          '$where cannot be '
+          '${(decoded as HWConfigurationOption).spelling}: an option is read '
+          'as it is, not picked by another one. Pick between options with '
+          'HWChoiceConditional.',
+        );
+      }
+      if (decoded == null) {
+        // coverage:ignore-start
+        throw GeneratorError(
+          '$where could not be read as a data type: '
+          '${valueObj.type?.element?.name}.',
+        );
+        // coverage:ignore-end
+      }
+      return decoded;
+    }
+
+    final cases = <String, HWDataType<dynamic>>{};
+    final caseObjects = getField(obj, 'cases')?.toMapValue() ?? const {};
+    for (final MapEntry(key: idObj, value: caseObj) in caseObjects.entries) {
+      final id = idObj?.toStringValue();
+      if (id == null || caseObj == null) continue;
+      cases[id] = value(caseObj, 'The "$id" case of an HWChoiceData');
+    }
+    final fallbackObj = getField(obj, 'fallback');
+    final fallback = fallbackObj == null || fallbackObj.isNull
+        ? null
+        : value(fallbackObj, 'The fallback of an HWChoiceData');
+
+    hwValidateChoiceCases(
+      option,
+      cases.keys,
+      hasFallback: fallback != null,
+      owner: 'HWChoiceData',
+      subject: 'value',
+    );
+    return _checkSides(
+      HWChoiceData<dynamic>(option, cases: cases, fallback: fallback),
+    );
+  }
+
+  /// [selector] once every side is known to be a value of one kind, and every
+  /// icon side to come out of one font.
+  static S _checkSides<S extends HWDataSelector<dynamic>>(S selector) {
+    final name = selector.typeName;
+    final sides = selector.sidesName;
+    final side = sides.substring(0, sides.length - 1);
     final kinds = {
-      for (final value in appearance.sides) _kindName(value.leaf),
+      for (final value in selector.sides) _kindName(value.leaf),
     };
     if (kinds.length > 1) {
       throw GeneratorError(
-        'The sides of an HWAppearanceData hold different kinds of values '
-        '(${kinds.join(', ')}). Every side is shown in the same place, so they '
-        'all have to be of one kind.',
+        'The $sides of an $name hold different kinds of values '
+        '(${kinds.join(', ')}). Every $side is shown in the same place, so '
+        'they all have to be of one kind.',
       );
     }
 
     final fonts = {
-      for (final value in appearance.sides)
+      for (final value in selector.sides)
         if (iconLeafOf(value)?.iconFont case final font?) font,
     };
     if (fonts.length > 1) {
       throw GeneratorError(
-        'The icon sides of an HWAppearanceData come from more than one font '
-        '(${fonts.join(' and ')}). An HWIcon draws whichever side it picks out '
-        'of one font file, so they all have to share it.',
+        'The icon $sides of an $name come from more than one font '
+        '(${fonts.join(' and ')}). An HWIcon draws whichever $side it picks '
+        'out of one font file, so they all have to share it.',
       );
     }
-    return appearance;
+    return selector;
   }
 
-  /// The error for an [HWAppearanceData] naming the setting of [owner], which
-  /// is how a value is formatted rather than a value that is shown.
-  static GeneratorError _appearanceSetting(String owner) => GeneratorError(
-        '$owner.data cannot be an HWAppearanceData: it names how a value is '
-        'formatted, not a value that is shown. Pass a stored field, or pick '
-        'between whole layouts with HWAppearanceAdaptive.',
+  /// The error for [option] written where [where] is, a value an
+  /// [HWDataSelector] picks.
+  static WidgetScopedGeneratorError _entityOptionSide(
+    String where,
+    HWEntityOption option,
+  ) =>
+      WidgetScopedGeneratorError(
+        '$where cannot be ${option.spelling}: an entity option is not a value '
+        'of its own. Use an HWEntityData field.',
       );
 
-  /// The error for an [HWAppearanceData] written inside [wrapper], which
-  /// has to go inside each of its sides instead.
-  static GeneratorError _appearanceInside(String wrapper) => GeneratorError(
-        'HWAppearanceData cannot sit inside $wrapper: it picks between whole '
-        'values, so it is always the outermost wrapper. Write '
-        'HWAppearanceData(light: $wrapper(...), dark: $wrapper(...)) instead.',
+  /// The error for an [inner] selector written where [where] is, a value
+  /// another one picks.
+  static GeneratorError _selectorNested(String where, String inner) =>
+      GeneratorError(
+        '$where cannot be an $inner: an HWAppearanceData or HWChoiceData picks '
+        'between plain values, so it cannot sit inside another one. Pick '
+        'between whole widgets with HWAppearanceAdaptive or '
+        'HWChoiceConditional instead.',
       );
+
+  /// The error for [selector] naming the setting of [owner], which is how a
+  /// value is formatted rather than a value that is shown.
+  static GeneratorError _selectorSetting(
+    String owner,
+    HWDataSelector<dynamic> selector,
+  ) =>
+      GeneratorError(
+        '$owner.data cannot be an ${selector.typeName}: it names how a value '
+        'is formatted, not a value that is shown. ${switch (selector) {
+          HWAppearanceData() => 'Pass a stored field, or pick between whole '
+              'layouts with HWAppearanceAdaptive.',
+          HWChoiceData() => 'Pass a stored field, or give each HWChoice the '
+              'value it stands for and pass the HWChoiceOption.',
+        }}',
+      );
+
+  /// The error for the selector [selector], an [HWAppearanceData] or an
+  /// [HWChoiceData], written inside [wrapper], which has to go inside each of
+  /// its sides instead.
+  static GeneratorError _selectorInside(String selector, String wrapper) =>
+      GeneratorError(
+        '$selector cannot sit inside $wrapper: it picks between whole values, '
+        'so it is always the outermost wrapper. Write ${switch (selector) {
+          'HWAppearanceData' =>
+            'HWAppearanceData(light: $wrapper(...), dark: $wrapper(...))',
+          _ => "HWChoiceData(option, cases: {'a': $wrapper(...), "
+              "'b': $wrapper(...)})",
+        }} instead.',
+      );
+
+  /// The type names of every [HWDataSelector].
+  static const Set<String> _selectors = {'HWAppearanceData', 'HWChoiceData'};
 
   static DartObject? getField(DartObject obj, String name) {
     var field = obj.getField(name);
@@ -736,7 +904,7 @@ class WidgetValueDecoder {
           throw GeneratorError('HWCurrency.data has no data');
           // coverage:ignore-end
         }
-        if (data is HWAppearanceData) throw _appearanceSetting('HWCurrency');
+        if (data is HWDataSelector) throw _selectorSetting('HWCurrency', data);
         return HWDataCurrency(data);
     }
     throw GeneratorError('Unknown currency type: $typeName');
@@ -767,7 +935,7 @@ class WidgetValueDecoder {
           throw GeneratorError('HWTimeZone.data has no data');
           // coverage:ignore-end
         }
-        if (data is HWAppearanceData) throw _appearanceSetting('HWTimeZone');
+        if (data is HWDataSelector) throw _selectorSetting('HWTimeZone', data);
         return HWDataTimeZone(data);
     }
     throw GeneratorError('Unknown time zone type: $typeName');
@@ -814,8 +982,8 @@ class WidgetValueDecoder {
       throw GeneratorError(
         'HWPayload("$name", ...) only names an entry of a data list or of '
         'widgetUrlData. It cannot be rendered, and it cannot sit inside '
-        'another data wrapper: put HWItemData, HWTimedData or HWJson inside '
-        'it instead.',
+        'another data wrapper: put HWItemData, HWTimedData, HWJson or '
+        'HWEntityData inside it instead.',
       );
     }
 
@@ -848,6 +1016,24 @@ class WidgetValueDecoder {
         resourcePrefix: resourcePrefix,
       );
     }
+
+    if (typeName == 'HWChoiceData') {
+      return _decodeChoiceData(
+        obj,
+        defaultLocale: defaultLocale,
+        resourcePrefix: resourcePrefix,
+      );
+    }
+
+    if (typeName == 'HWEntityData') {
+      return _decodeEntityData(
+        obj,
+        defaultLocale: defaultLocale,
+        resourcePrefix: resourcePrefix,
+      );
+    }
+
+    if (_decodeOption(obj, typeName) case final option?) return option;
 
     final key = getField(obj, 'key')?.toStringValue();
     if (key == null) return null;
@@ -916,8 +1102,8 @@ class WidgetValueDecoder {
           throw GeneratorError(
             'HWTimedData cannot be nested inside HWTimedData',
           );
-        case 'HWAppearanceData':
-          throw _appearanceInside('HWTimedData');
+        case final selector? when _selectors.contains(selector):
+          throw _selectorInside(selector, 'HWTimedData');
       }
       final inner = decodeDataType(
         dataObj,
@@ -925,6 +1111,18 @@ class WidgetValueDecoder {
         resourcePrefix: resourcePrefix,
       );
       if (inner == null) return null;
+      if (inner is HWEntityData<dynamic>) {
+        if (inner.isBuiltIn) {
+          final key = inner.option.key;
+          throw WidgetScopedGeneratorError(
+            'HWTimedData(${inner.spelling}) makes a built-in field time-based. '
+            'id, title and subtitle are what the picker lists, so they cannot '
+            'change over time. Use an HWEntityData($key, HWString(...)) field.',
+          );
+        }
+        return HWTimedData(inner);
+      }
+      _rejectConfigurationIn(inner);
       return HWTimedData(inner);
     } else if (typeName == 'HWItemData') {
       final dataObj = getField(obj, 'data');
@@ -945,8 +1143,8 @@ class WidgetValueDecoder {
             'HWItemData cannot wrap another HWItemData. A field reads the item '
             'of the builder it sits in, so wrap it in HWItemData once.',
           );
-        case 'HWAppearanceData':
-          throw _appearanceInside('HWItemData');
+        case final selector? when _selectors.contains(selector):
+          throw _selectorInside(selector, 'HWItemData');
       }
       final inner = decodeDataType(
         dataObj,
@@ -954,6 +1152,7 @@ class WidgetValueDecoder {
         resourcePrefix: resourcePrefix,
       );
       if (inner == null) return null;
+      _rejectConfigurationIn(inner);
       if (inner is HWImageData && inner.isAsset) {
         throw GeneratorError(
           'HWItemData cannot wrap the asset image "${inner.assetPath}". An '
@@ -980,8 +1179,8 @@ class WidgetValueDecoder {
             'on its own, inside the item of an HWColumn.builder or '
             'HWRow.builder.',
           );
-        case 'HWAppearanceData':
-          throw _appearanceInside('HWJson');
+        case final selector? when _selectors.contains(selector):
+          throw _selectorInside(selector, 'HWJson');
       }
       final child = decodeDataType(
         childObj,
@@ -989,6 +1188,7 @@ class WidgetValueDecoder {
         resourcePrefix: resourcePrefix,
       );
       if (child == null) return null;
+      _rejectConfigurationIn(child);
       if (child is! HWString &&
           child is! HWInt &&
           child is! HWDouble &&
@@ -1004,6 +1204,223 @@ class WidgetValueDecoder {
     }
 
     return null;
+  }
+
+  /// Decodes an [HWConfigurationOption], or null when [typeName] names none.
+  static HWDataType<dynamic>? _decodeOption(DartObject obj, String? typeName) {
+    String? string(String name) => getField(obj, name)?.toStringValue();
+
+    switch (typeName) {
+      case 'HWStringOption':
+      case 'HWBoolOption':
+      case 'HWIntOption':
+      case 'HWChoiceOption':
+      case 'HWEntityOption':
+        break;
+      default:
+        return null;
+    }
+
+    final key = string('key') ?? '';
+    final title = string('title') ?? '';
+    final titleTranslations =
+        decodeStringMap(getField(obj, 'titleTranslations'));
+    return switch (typeName) {
+      'HWStringOption' => HWStringOption(
+          key,
+          title: title,
+          titleTranslations: titleTranslations,
+          defaultValue: string('defaultValue'),
+          previewValue: string('previewValue'),
+        ),
+      'HWBoolOption' => HWBoolOption(
+          key,
+          title: title,
+          titleTranslations: titleTranslations,
+          defaultValue: getField(obj, 'defaultValue')?.toBoolValue() ?? false,
+          previewValue: getField(obj, 'previewValue')?.toBoolValue(),
+        ),
+      'HWIntOption' => HWIntOption(
+          key,
+          title: title,
+          titleTranslations: titleTranslations,
+          defaultValue: getField(obj, 'defaultValue')?.toIntValue() ?? 0,
+          min: getField(obj, 'min')?.toIntValue(),
+          max: getField(obj, 'max')?.toIntValue(),
+          previewValue: getField(obj, 'previewValue')?.toIntValue(),
+        ),
+      'HWChoiceOption' => HWChoiceOption(
+          key,
+          title: title,
+          titleTranslations: titleTranslations,
+          choices: [
+            for (final choice in getField(obj, 'choices')?.toListValue() ??
+                const <DartObject>[])
+              HWChoice(
+                getField(choice, 'id')?.toStringValue() ?? '',
+                title: getField(choice, 'title')?.toStringValue() ?? '',
+                titleTranslations:
+                    decodeStringMap(getField(choice, 'titleTranslations')),
+                value: getField(choice, 'value')?.toStringValue(),
+              ),
+          ],
+          defaultValue: string('defaultValue') ?? '',
+          previewValue: string('previewValue'),
+        ),
+      _ => HWEntityOption(
+          key,
+          title: title,
+          titleTranslations: titleTranslations,
+          previewTitle: string('previewTitle'),
+          previewSubtitle: string('previewSubtitle'),
+        ),
+    };
+  }
+
+  /// The wrappers an [HWEntityData] cannot wrap, with what to write instead.
+  static const Map<String, String> _entityDataWrappers = {
+    'HWJson': 'HWEntityData cannot wrap HWJson. JSON objects inside an entity '
+        'are not supported yet; read each value with an HWEntityData of its '
+        'own.',
+    'HWItemData': 'HWEntityData cannot wrap HWItemData. A field reads the '
+        'picked entity, not the item of a list, so read it with HWEntityData '
+        'alone.',
+    'HWEntityData': 'HWEntityData cannot wrap another HWEntityData. A field '
+        'reads the entity of its option, so wrap it in HWEntityData once.',
+  };
+
+  /// Decodes an [HWEntityData], checking what it wraps and, for a field every
+  /// entity has, the type it is read as.
+  static HWEntityData<dynamic> _decodeEntityData(
+    DartObject obj, {
+    String? defaultLocale,
+    String? resourcePrefix,
+  }) {
+    final option = decodeDataType(getField(obj, 'option'));
+    if (option is! HWEntityOption) {
+      // coverage:ignore-start
+      throw GeneratorError('HWEntityData requires an HWEntityOption');
+      // coverage:ignore-end
+    }
+
+    final builtIn = getField(obj, 'builtIn')?.toStringValue();
+    if (builtIn != null) {
+      _checkBuiltInFieldType(obj, builtIn, option);
+      return HWEntityData<dynamic>.resolved(
+        option,
+        HWString(builtIn),
+        builtIn: builtIn,
+      );
+    }
+
+    final dataObj = getField(obj, 'data');
+    final wrapperName = dataObj?.type?.element?.name;
+    if (wrapperName == 'HWTimedData') {
+      final timed = decodeDataType(getField(dataObj!, 'data'));
+      final field =
+          timed == null ? '...' : "${timed.runtimeType}('${timed.key}')";
+      throw WidgetScopedGeneratorError(
+        'HWEntityData(${option.key}, HWTimedData($field)) wraps HWTimedData '
+        'inside HWEntityData. Put HWTimedData outermost: '
+        'HWTimedData(HWEntityData(${option.key}, $field)).',
+      );
+    }
+    if (_entityDataWrappers[wrapperName] case final message?) {
+      throw WidgetScopedGeneratorError(message);
+    }
+    if (_selectors.contains(wrapperName)) {
+      throw WidgetScopedGeneratorError(
+        _selectorInside(wrapperName!, 'HWEntityData').message,
+      );
+    }
+
+    final data = decodeDataType(
+      dataObj,
+      defaultLocale: defaultLocale,
+      resourcePrefix: resourcePrefix,
+    );
+    if (data == null) {
+      // coverage:ignore-start
+      throw GeneratorError(
+        'HWEntityData of "${option.key}" could not read its field as a data '
+        'type: $wrapperName.',
+      );
+      // coverage:ignore-end
+    }
+    if (data is HWConfigurationOption) {
+      throw WidgetScopedGeneratorError(
+        'HWEntityData cannot wrap ${(data as HWConfigurationOption).spelling}, '
+        'a configuration option. Read the option directly.',
+      );
+    }
+    if (data is HWImageData && data.isAsset) {
+      throw WidgetScopedGeneratorError(
+        'HWEntityData cannot wrap the asset image "${data.assetPath}". An '
+        'asset ships with the app, so there is nothing to store per entity; '
+        'show it with HWImage(HWImageData.asset(...)) instead.',
+      );
+    }
+    if (data.isFixed) {
+      throw WidgetScopedGeneratorError(
+        'HWEntityData cannot wrap ${spellFixedValue(data)}. A fixed value is '
+        'written into the widget, so there is nothing to read off the entity; '
+        'use it without HWEntityData.',
+      );
+    }
+    return HWEntityData<dynamic>.resolved(option, data);
+  }
+
+  /// Rejects a field every entity has read as anything but text: the type
+  /// argument [obj] was inferred with is `String`, `dynamic` or `Object?`.
+  static void _checkBuiltInFieldType(
+    DartObject obj,
+    String builtIn,
+    HWEntityOption option,
+  ) {
+    final type = obj.type;
+    if (type is! InterfaceType || type.typeArguments.length != 1) return;
+    final argument = type.typeArguments.single;
+    if (argument is DynamicType ||
+        argument is InvalidType ||
+        argument.isDartCoreString ||
+        (argument.isDartCoreObject &&
+            argument.nullabilitySuffix == NullabilitySuffix.question)) {
+      return;
+    }
+
+    final key = option.key;
+    final (usedAs, field) = argument.isDartCoreNum ||
+            argument.isDartCoreInt ||
+            argument.isDartCoreDouble
+        ? ('a number', 'HWDouble')
+        : argument.isDartCoreBool
+            ? ('a bool', 'HWBool')
+            : ('a ${argument.getDisplayString()}', null);
+    final fix = field == null
+        ? 'Read a field of that type with HWEntityData($key, ...).'
+        : 'Use HWEntityData($key, $field(...)) for $usedAs.';
+    throw WidgetScopedGeneratorError(
+      'HWEntityData.$builtIn($key) is used as $usedAs; built-in entity fields '
+      'are text. $fix',
+    );
+  }
+
+  /// Rejects [inner], what an [HWItemData], [HWTimedData] or [HWJson] wraps,
+  /// when it is read off the configuration.
+  static void _rejectConfigurationIn(HWDataType<dynamic> inner) {
+    if (inner is HWEntityData) {
+      throw WidgetScopedGeneratorError(
+        '${inner.spelling} reads a field of the picked entity; it cannot sit '
+        'inside HWItemData, HWTimedData or HWJson. Use it directly.',
+      );
+    }
+    if (inner is HWConfigurationOption) {
+      throw WidgetScopedGeneratorError(
+        '${(inner as HWConfigurationOption).spelling} is a configuration '
+        'option, one value per placed widget; it cannot be a list item, '
+        'time-based or a JSON leaf. Use it directly.',
+      );
+    }
   }
 
   /// The entries of a payload: the `data` list of a tap target or
@@ -1037,6 +1454,19 @@ class WidgetValueDecoder {
           'Entry $index of the data of $owner is an HWAppearanceData. A tap '
           'sends one value, not one that depends on how the widget is shown: '
           'send a stored field of its own instead.',
+        );
+      }
+      if (value is HWChoiceData) {
+        throw GeneratorError(
+          'Entry $index of the data of $owner is an HWChoiceData. A tap sends '
+          'one value, not one that depends on a choice: send the '
+          '${value.option.spelling} itself, or a stored field of its own.',
+        );
+      }
+      if (value is HWEntityOption) {
+        throw WidgetScopedGeneratorError(
+          '$owner cannot send ${value.spelling} itself: an entity option is '
+          'not a value of its own. Send HWEntityData.id(${value.key}).',
         );
       }
       return value;

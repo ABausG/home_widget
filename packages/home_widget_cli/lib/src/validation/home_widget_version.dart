@@ -72,6 +72,30 @@ void validateAppearanceSupport(WidgetSpec spec, Directory projectRoot) {
   }
 }
 
+/// The first `home_widget` release with `HomeWidgetConfigurationRepresentable`
+/// and `HomeWidgetPlugin.addConfigurationLookup`, which the generated iOS
+/// configuration reports a placed widget's configuration through, the
+/// `HomeWidgetPinnedReceiver` behind `requestPinWidget(configuration:)`, and
+/// the atomic `saveFile` the entities files are written with.
+const String minimumConfigurationHomeWidgetVersion = '0.11.1';
+
+/// Fails when [spec] is configurable and the app is pinned to a published
+/// `home_widget` that predates what its configuration calls.
+///
+/// Runs before any Swift or Kotlin is written.
+void validateConfigurationSupport(WidgetSpec spec, Directory projectRoot) {
+  if (!spec.isConfigurable) return;
+  try {
+    requireHomeWidgetVersion(
+      projectRoot,
+      minimum: minimumConfigurationHomeWidgetVersion,
+      feature: 'this widget is configurable',
+    );
+  } on GeneratorError catch (error) {
+    throw GeneratorError('Widget "${spec.data.name}": ${error.message}');
+  }
+}
+
 /// Fails when the app is pinned to a published `home_widget` older than
 /// [minimum], which [feature] needs.
 ///
