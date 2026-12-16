@@ -259,6 +259,8 @@ void _validateFixedData(WidgetSpec spec) {
       }
     }
 
+    if (widget is HWImage) _validateAppearanceImage(spec, widget);
+
     if (widget is! HWText) continue;
     for (final field in widget.dataType.readValues) {
       if (field is HWDouble) {
@@ -275,6 +277,25 @@ void _validateFixedData(WidgetSpec spec) {
         _validateFixedDateTime(field, subject: 'Widget "${spec.data.name}"');
       }
     }
+  }
+}
+
+/// Rejects an [HWImage] picking a native asset by the appearance, which the
+/// native resource already does on its own.
+void _validateAppearanceImage(WidgetSpec spec, HWImage image) {
+  final data = image.dataType;
+  if (data is! HWAppearanceData) return;
+  for (final side in data.sides) {
+    final name = imageLeafOf(side)?.nativeAssetName;
+    if (name == null) continue;
+    throw GeneratorError(
+      'Widget "${spec.data.name}": HWAppearanceData cannot pick '
+      'HWImageData.nativeAsset("$name"). A native asset carries its own dark '
+      'variant: a drawable-night resource on Android and an appearance of '
+      'the image set in the iOS asset catalog. Render '
+      'HWImage(HWImageData.nativeAsset(...)) directly and add the dark '
+      'variant to the native projects.',
+    );
   }
 }
 

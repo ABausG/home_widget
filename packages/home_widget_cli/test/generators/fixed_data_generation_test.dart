@@ -72,11 +72,22 @@ void main() {
 
   /// Every file both native generators write for [spec], by path relative to
   /// the project root.
-  Future<Map<String, String>> generateNative(WidgetSpec spec) async {
+  Future<Map<String, String>> generateNative(
+    WidgetSpec spec, {
+    List<String> androidFiles = const [],
+    String? gradle,
+  }) async {
     final root = Directory.systemTemp.createTempSync('fixed_data_gen_test');
     addTearDown(() => root.deleteSync(recursive: true));
     writeRunnerXcodeProject(root);
     Directory(p.join(root.path, 'android', 'app')).createSync(recursive: true);
+    for (final path in androidFiles) {
+      File(p.join(root.path, path)).createSync(recursive: true);
+    }
+    if (gradle != null) {
+      File(p.join(root.path, 'android', 'app', 'build.gradle.kts'))
+          .writeAsStringSync(gradle);
+    }
 
     await IosGenerator(spec: spec, projectRoot: root).generate();
     await AndroidGenerator(spec: spec, projectRoot: root).generate();
@@ -173,6 +184,69 @@ void main() {
       expect(kotlin, contains('text = "true"'));
       expect(kotlin, contains('hwParseIsoDate("2026-09-22T10:00:00.000Z")'));
       expect(kotlin, contains('fun hwParseIsoDate('));
+    });
+  });
+
+  group('native asset images', () {
+    const tree = HWColumn(
+      children: [
+        HWImage(HWImageData.nativeAsset('ic_sun'), width: 24, height: 24),
+        HWImage(HWImageData.nativeAsset('ic_launcher')),
+      ],
+    );
+
+    test('generate no saveData or getData parameter', () {
+      expect(
+        DartHelperGenerator(_spec(tree)).generate(),
+        DartHelperGenerator(_spec(const HWText(_constantLocalized))).generate(),
+      );
+    });
+
+    test('reference the resolved resources without decoding', () async {
+      final files = await generateNative(
+        _spec(tree),
+        androidFiles: const [
+          'android/app/src/main/res/drawable/ic_sun.xml',
+          'android/app/src/main/res/mipmap-hdpi/ic_launcher.png',
+        ],
+      );
+
+      final swift = files['ios/GreetingHomeWidget/Widget.swift']!;
+      expect(swift, contains('if let uiImage = hwNativeImage("ic_sun") {'));
+      expect(swift, contains('if let uiImage = hwNativeImage("ic_launcher")'));
+      expect(swift, contains('func hwNativeImage(_ name: String)'));
+      expect(swift, isNot(contains('hwDecodeImage')));
+      expect(swift, isNot(contains('paramPrefix')));
+
+      final kotlin = files.entries
+          .where((entry) => entry.key.endsWith('HomeWidget.kt'))
+          .map((entry) => entry.value)
+          .join('\n');
+      expect(kotlin, contains('provider = ImageProvider(R.drawable.ic_sun),'));
+      expect(
+        kotlin,
+        contains('provider = ImageProvider(R.mipmap.ic_launcher),'),
+      );
+      expect(kotlin, isNot(contains('hwDecodeImage')));
+      expect(kotlin, isNot(contains('PREFERENCES_PREFIX')));
+    });
+
+    test('import R from a namespace other than the widget package', () async {
+      final files = await generateNative(
+        _spec(tree),
+        androidFiles: const ['android/app/src/main/res/drawable/ic_sun.png'],
+        gradle: '''
+android {
+    namespace = "com.the.namespace"
+}
+''',
+      );
+
+      final kotlin = files.entries
+          .where((entry) => entry.key.endsWith('HomeWidget.kt'))
+          .map((entry) => entry.value)
+          .join('\n');
+      expect(kotlin, contains('import com.the.namespace.R'));
     });
   });
 }

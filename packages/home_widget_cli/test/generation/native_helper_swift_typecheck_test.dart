@@ -58,6 +58,7 @@ func hwHelperSmokeDriver() {
   print(hwImageExists(""))
   print(hwImageExists("/tmp/hw-does-not-exist.png"))
   print(hwImageExists("assets/logo.png"))
+  print(hwNativeImage("ic_sun") as Any)
 
   let city: String? = "New York"
   let count: Int = 3

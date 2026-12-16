@@ -141,6 +141,65 @@ class ImageTree {}
     assetPaths: ['assets/logo.png'],
   ),
   BuildScenario(
+    description: 'renders native asset images',
+    className: 'NativeImages',
+    widgetSource: '''
+import 'package:home_widget_generator/home_widget_generator.dart';
+
+@HomeWidget(
+  name: 'Native Images',
+  android: HomeWidgetAndroidConfiguration(),
+  iOS: HomeWidgetIOSConfiguration(groupId: 'group.com.example.cliTest'),
+  widget: HWRow(
+    spacing: 4,
+    children: [
+      HWAdaptive(
+        ios: HWImage(HWImageData.nativeAsset('LaunchImage'), width: 24),
+        android: HWImage(
+          HWImageData.nativeAsset('ic_sun'),
+          width: 24,
+          height: 24,
+          semanticLabel: 'Sun',
+        ),
+      ),
+      HWAdaptive(
+        ios: HWText(HWString.fixed('icon')),
+        android: HWImage(
+          HWImageData.nativeAsset('ic_moon'),
+          fit: HWImageFit.cover,
+        ),
+      ),
+    ],
+  ),
+)
+class NativeImages {}
+''',
+    files: {
+      'android/app/src/main/res/drawable/ic_sun.xml': '''
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFC107"
+        android:pathData="M12,7a5,5 0,1 0,0 10a5,5 0,1 0,0 -10z" />
+</vector>
+''',
+      'android/app/src/main/res/mipmap/ic_moon.xml': '''
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF90A4AE"
+        android:pathData="M12,3a9,9 0,1 0,9 9a7,7 0,0 1,-9 -9z" />
+</vector>
+''',
+    },
+  ),
+  BuildScenario(
     description: 'formats numbers in every supported format',
     className: 'NumberFormats',
     widgetSource: '''

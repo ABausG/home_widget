@@ -52,14 +52,22 @@ enum HWAccentedRendering {
 /// with the rest of a record, and the two combine as
 /// `HWTimedData(HWJson('contact', HWImageData('avatar')))`.
 ///
-/// `HWImageData.asset` is rejected inside both wrappers by the home_widget_cli
-/// validator at generation time: an asset ships with the app, so there is
-/// nothing to store and nothing to vary.
+/// `HWImageData.asset` and `HWImageData.nativeAsset` are rejected inside both
+/// wrappers by the home_widget_cli validator at generation time: an asset ships
+/// with the app, so there is nothing to store and nothing to vary.
 ///
-/// Two kinds of image data:
+/// A native asset image is a resource the native projects already ship: a
+/// drawable or mipmap resource on Android, referenced at compile time, and an
+/// image set of an asset catalog on iOS. The home_widget_cli fails generation
+/// when a platform the widget is generated for lacks it; wrap the image in an
+/// [HWAdaptive] to show a different one there.
+///
+/// Three kinds of image data:
 /// - `HWImage(HWImageData('avatar'))` -- runtime image, saved by the app
 /// - `HWImage(HWImageData.asset('assets/logo.png'))` -- Flutter asset, read
 ///   from the bundle
+/// - `HWImage(HWImageData.nativeAsset('ic_sun'))` -- native resource of the
+///   Android and iOS projects
 class HWImage extends HWWidget implements HWDataWidget {
   /// The image data this widget renders.
   ///
@@ -157,7 +165,10 @@ class HWImage extends HWWidget implements HWDataWidget {
 
   @override
   Set<HWNativeHelper> get renderHelpers => {
-        HWNativeHelper.hwDecodeImage,
+        if (_isNativeAsset)
+          HWNativeHelper.hwNativeImage
+        else
+          HWNativeHelper.hwDecodeImage,
         if (iosAccentedRendering != null) HWNativeHelper.hwAccentedRendering,
         if (_kotlinPairs) ...HWAppearanceChoice.kotlinImageHelpers,
       };
@@ -165,6 +176,10 @@ class HWImage extends HWWidget implements HWDataWidget {
   /// Whether Android hands the launcher the bitmaps of both appearances, for
   /// an [HWAppearanceData] of images.
   bool get _kotlinPairs => dataType is HWAppearanceData;
+
+  /// Whether this shows a native asset, which no wrapper can carry.
+  bool get _isNativeAsset =>
+      !_kotlinPairs && imageLeafOf(dataType)?.isNativeAsset == true;
 
   @override
   Set<String> get kotlinImports {
@@ -305,6 +320,11 @@ class HWImage extends HWWidget implements HWDataWidget {
     if (data is HWAppearanceData) {
       final picked = data.swiftPick((side) => _swiftSideImage(side, dataExpr));
       buffer.writeln('${pad}if let uiImage = $picked {');
+    } else if (image.isNativeAsset) {
+      final name = escapeSwiftStringLiteral(image.nativeAssetName!);
+      buffer.writeln(
+        '${pad}if let uiImage = ${HWNativeHelper.hwNativeImage.name}("$name") {',
+      );
     } else if (image.isAsset) {
       final asset = escapeSwiftStringLiteral(image.effectiveAssetKey!);
       buffer.writeln(
@@ -368,29 +388,74 @@ class HWImage extends HWWidget implements HWDataWidget {
     required String dataExpr,
     HWEmitContext? context,
   }) =>
-      _kotlinDecoded(indent, dataExpr, _kotlinPicture);
+      _isNativeAsset
+          ? _kotlinPicture(indent, provider: _kotlinNativeProvider(context))
+          : _kotlinDecoded(indent, dataExpr, _kotlinPicture);
 
   /// Nothing is drawn until a bitmap is decoded, so a stack lays out the
   /// `Image` inside the check, and leaves no gap or `Box` behind without one.
+  /// A native asset is always there, so its `Image` is laid out on its own.
   @override
   String _kotlinInStack(
     int indent, {
     required String dataExpr,
     required HWEmitContext context,
     required _HWKotlinStackSlot slot,
-  }) =>
-      _kotlinDecoded(
-        indent,
-        dataExpr,
-        (pictureIndent) => slot.lay(
-          pictureIndent,
+  }) {
+    String lay(int indent, {String? provider}) => slot.lay(
+          indent,
           context: context,
-          emit: (indent, _) => _kotlinPicture(indent),
+          emit: (indent, _) => _kotlinPicture(indent, provider: provider),
           reportsBaseline: false,
           paddingAddsRoom: _kotlinPictureTakesPadding,
           room: const HWKotlinRoom(),
-        ),
-      );
+        );
+    if (_isNativeAsset) {
+      return lay(indent, provider: _kotlinNativeProvider(context));
+    }
+    return _kotlinDecoded(indent, dataExpr, lay);
+  }
+
+  /// The Glance `ImageProvider` of a native asset: the drawable or mipmap
+  /// resource [context] resolved it to, a drawable without one.
+  String _kotlinNativeProvider(HWEmitContext? context) {
+    final name = imageData.nativeAssetName!;
+    final mipmap = context?.androidMipmapNativeAssets.contains(name) ?? false;
+    final field = _kotlinHardKeywords.contains(name) ? '`$name`' : name;
+    return 'ImageProvider(R.${mipmap ? 'mipmap' : 'drawable'}.$field)';
+  }
+
+  /// The Kotlin hard keywords, which name a resource only inside backticks.
+  static const Set<String> _kotlinHardKeywords = {
+    'as',
+    'break',
+    'class',
+    'continue',
+    'do',
+    'else',
+    'false',
+    'for',
+    'fun',
+    'if',
+    'in',
+    'interface',
+    'is',
+    'null',
+    'object',
+    'package',
+    'return',
+    'super',
+    'this',
+    'throw',
+    'true',
+    'try',
+    'typealias',
+    'typeof',
+    'val',
+    'var',
+    'when',
+    'while',
+  };
 
   @override
   Set<String> _kotlinImportsInStack(_HWKotlinStackSlot slot) => slot.imports(
@@ -447,9 +512,10 @@ class HWImage extends HWWidget implements HWDataWidget {
     return buffer.toString();
   }
 
-  /// The Glance `Image` showing the decoded `bitmap`, [indent] levels deep, or
-  /// the pair of the decoded `bitmaps` of either appearance.
-  String _kotlinPicture(int indent) {
+  /// The Glance `Image` showing the decoded `bitmap`, or [provider] when it is
+  /// set, [indent] levels deep, or the pair of the decoded `bitmaps` of either
+  /// appearance.
+  String _kotlinPicture(int indent, {String? provider}) {
     final pad = '    ' * indent;
     final semanticLabel = this.semanticLabel;
     final description = semanticLabel == null
@@ -472,7 +538,9 @@ $pad)''';
 
     final buffer = StringBuffer();
     buffer.writeln('${pad}Image(');
-    buffer.writeln('$pad    provider = ImageProvider(bitmap),');
+    buffer.writeln(
+      '$pad    provider = ${provider ?? 'ImageProvider(bitmap)'},',
+    );
     buffer.writeln('$pad    contentDescription = $description,');
     buffer.writeln('$pad    contentScale = ${_kotlinContentScale()},');
 

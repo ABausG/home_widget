@@ -1700,6 +1700,7 @@ void main() {
         widgetTree: const HWColumn(
           children: [
             HWImage(HWImageData('avatar')),
+            HWImage(HWImageData.nativeAsset('ic_sun')),
             HWText.number(HWInt('count')),
             HWText.number(
               HWDouble('share'),

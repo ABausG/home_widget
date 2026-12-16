@@ -820,6 +820,10 @@ class WidgetValueDecoder {
     }
 
     if (typeName == 'HWImageData') {
+      final nativeAssetName = getField(obj, 'nativeAssetName')?.toStringValue();
+      if (nativeAssetName != null) {
+        return HWImageData.nativeAsset(nativeAssetName);
+      }
       final assetPath = getField(obj, 'assetPath')?.toStringValue();
       if (assetPath != null) {
         return HWImageData.asset(
@@ -959,6 +963,14 @@ class WidgetValueDecoder {
           'HWItemData cannot wrap the asset image "${inner.assetPath}". An '
           'asset ships with the app, so there is nothing to store per item; '
           'show it with HWImage(HWImageData.asset(...)) instead.',
+        );
+      }
+      if (inner is HWImageData && inner.isNativeAsset) {
+        throw GeneratorError(
+          'HWItemData cannot wrap the native asset image '
+          '"${inner.nativeAssetName}". A native asset ships with the app, so '
+          'there is nothing to store per item; show it with '
+          'HWImage(HWImageData.nativeAsset(...)) instead.',
         );
       }
       return HWItemData(

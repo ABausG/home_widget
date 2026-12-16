@@ -1,17 +1,17 @@
 ---
 title: HWImage
-description: Display a PNG saved at runtime or a bundled Flutter asset.
+description: Display a PNG saved at runtime, a bundled Flutter asset, or an image of the native projects.
 ---
 
 # HWImage
 
-Renders an image — either one your app saves at runtime, or a Flutter asset the native widget reads straight out of the installed app bundle. A runtime image renders nothing until your app has saved one, so pair it with [`HWDataExists`](/generator/widgets/hw-conditional) if you want a placeholder; an asset image is there from the moment the app is installed.
+Renders an image — one your app saves at runtime, a Flutter asset the native widget reads straight out of the installed app bundle, or a native asset that already ships in your Android and iOS projects. A runtime image renders nothing until your app has saved one, so pair it with [`HWDataExists`](/generator/widgets/hw-conditional) if you want a placeholder; an asset or native asset image is there from the moment the app is installed.
 
 ## Constructor
 
 `const HWImage(HWDataType<dynamic> image, {double? width, double? height, HWImageFit fit = HWImageFit.contain, String? semanticLabel, HWAccentedRendering? iosAccentedRendering})`
 
-`image` is an `HWImageData`, optionally wrapped in `HWJson`, `HWItemData`, or `HWTimedData`, or an [`HWAppearanceData`](/generator/appearance) picking between images by system appearance. A stored `HWImageData('key')` shows a picture your app saves at runtime; `HWImageData.asset` shows a Flutter asset.
+`image` is an `HWImageData`, optionally wrapped in `HWJson`, `HWItemData`, or `HWTimedData`, or an [`HWAppearanceData`](/generator/appearance) picking between images by system appearance. A stored `HWImageData('key')` shows a picture your app saves at runtime; `HWImageData.asset` shows a Flutter asset; `HWImageData.nativeAsset` shows an image resource of the native projects.
 
 ### Runtime image
 
@@ -59,11 +59,63 @@ A package asset can also be addressed with the manual `packages/<package>/<path>
 Asset paths are validated when you run `home_widget generate`: an app asset must exist on disk and be declared under `flutter.assets`, and a package asset must exist in the dependency (its declaration is that package's responsibility) — the package-asset check only runs once the dependency is resolved in `.dart_tool/package_config.json` (i.e. after `pub get`), and is skipped otherwise.
 </Info>
 
+### Native asset
+
+`const HWImageData.nativeAsset(String name)`
+
+Displays an image that already ships in the native projects, referenced by its platform resource name. One name serves every platform:
+
+```dart
+HWImage(
+  HWImageData.nativeAsset('ic_sun'),
+  width: 24,
+  height: 24,
+)
+```
+
+| Platform | Resolves to | Generated code |
+| --- | --- | --- |
+| Android | A drawable or mipmap resource of the app: `res/drawable*/ic_sun.*` or `res/mipmap*/ic_sun.*` (PNG, WebP, JPEG, GIF, nine-patch, or an XML vector or shape drawable) in any source set under `android/app/src/`, so flavor resources count too. | `ImageProvider(R.drawable.ic_sun)`, or `R.mipmap.ic_sun` for a mipmap. A compile-time reference: nothing is decoded at render time. |
+| iOS | An image set `ic_sun.imageset` in an asset catalog (`*.xcassets`) under `ios/` — the Runner's `Assets.xcassets` or a catalog of the widget extension. | `UIImage(named:)`, looked up in the widget extension first and then in the containing app. |
+
+Prefer a native asset over `HWImageData.asset` when:
+
+- The image already ships in the native projects, such as an app icon or a drawable the native code uses, so it is not bundled twice.
+- You want an Android vector drawable, which stays sharp at every size.
+- You want the platform's own dark variants: a `drawable-night` resource on Android, and a Dark appearance on the image set in the iOS asset catalog.
+
+Like an asset image, a native asset has nothing to save and no entry in `saveData`, `deleteData` or `getData`.
+
+#### A different image per platform
+
+The name is checked against every platform the widget is generated for when you run `home_widget generate`. A platform project that does not have the image fails generation:
+
+```
+Missing native asset for widget "Weather": "ic_sun" was not found for iOS (no ic_sun.imageset in an asset catalog under ios/). Add the image to the iOS project, or wrap the HWImage in HWAdaptive(ios: ..., android: ...) to use a different image on iOS.
+```
+
+Either add the image to that project, or wrap the `HWImage` in [`HWAdaptive`](/generator/widgets/hw-adaptive) to use a different image, or one with a different name, on each platform. Each platform only checks the side it renders:
+
+```dart
+HWAdaptive(
+  ios: HWImage(HWImageData.nativeAsset('SunIcon'), width: 24, height: 24),
+  android: HWImage(HWImageData.nativeAsset('ic_sun'), width: 24, height: 24),
+)
+```
+
+An image an Android widget renders must also have a valid Android resource name: lowercase letters, digits and underscores, not starting with a digit. iOS takes any image set name, so a name like `SunIcon` belongs in the `ios:` side of an `HWAdaptive`. Inside a namespaced folder of an asset catalog, name the image with its folder, e.g. `HWImageData.nativeAsset('Weather/ic_sun')`.
+
+<Warning>
+- Only resources of the app module are found on Android. An image that ships only inside a third-party Android library or AAR is reported as missing.
+- A native asset cannot be a side of an [`HWAppearanceData`](/generator/appearance), since the native resource carries its own dark variant. Add a `drawable-night` resource or a Dark appearance to the image set instead.
+- Like `HWImageData.asset`, a native asset is a generation error inside `HWTimedData`, `HWJson` and `HWItemData`, and in `HWDataExists`: it ships with the app, so there is nothing to store, nothing to vary and nothing to check.
+</Warning>
+
 ## Parameters
 
 | Name                   | Type                   | Default              | Description                                                                                                                                |
 | ---------------------- | ---------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `image`                | `HWDataType<dynamic>`  | **required**         | `HWImageData` or `HWImageData.asset`, optionally wrapped in `HWJson`, `HWItemData`, `HWTimedData`, or `HWAppearanceData`.                  |
+| `image`                | `HWDataType<dynamic>`  | **required**         | `HWImageData`, `HWImageData.asset` or `HWImageData.nativeAsset`; a stored or asset image optionally wrapped in `HWJson`, `HWItemData`, `HWTimedData`, or `HWAppearanceData`. |
 | `width`                | `double?`              | `null`               | Fixed width in logical pixels, or size from the layout.                                                                                    |
 | `height`               | `double?`              | `null`               | Fixed height in logical pixels, or size from the layout.                                                                                   |
 | `fit`                  | `HWImageFit`           | `HWImageFit.contain` | How the image is inscribed into its bounds.                                                                                                |
@@ -139,7 +191,7 @@ On iOS Lock Screen families (`accessoryCircular`, `accessoryRectangular`, `acces
 
 ## Getting an image onto the widget
 
-The two kinds of image take completely different routes:
+The kinds of image take completely different routes:
 
 - **Runtime image** (`HWImage(HWImageData('key'))`): the generated helper's `saveData(...)` method gains a nullable `ImageProvider? key` parameter. Hand it any `ImageProvider` — `NetworkImage`, `FileImage`, `MemoryImage`, `AssetImage`, … — and the widget shows that picture. `deleteData(key: true)` removes it. A top-level image like this one is saved as a PNG your app writes to disk, so `getData()` hands back the `String?` file path rather than an `ImageProvider` — and that path may point to a file that no longer exists. An image nested in a JSON group or a timed entry comes back from `getData()` as an `ImageProvider?` instead — see below.
 
@@ -152,8 +204,10 @@ The two kinds of image take completely different routes:
 
 - **Asset image** (`HWImage(HWImageData.asset('assets/logo.png'))`): nothing to call, and nothing stored. The native widget reads the asset out of the installed app bundle every time it renders, so the image is on screen as soon as the widget is placed — the Flutter app never has to have been launched. Asset images do not appear in `saveData`, `deleteData` or `getData`.
 
+- **Native asset** (`HWImage(HWImageData.nativeAsset('ic_sun'))`): nothing to call either. The image is a resource the native projects compile into the app, so it shows as soon as the widget is placed, and it does not appear in `saveData`, `deleteData` or `getData`.
+
 <Info>
-A runtime image renders nothing until it has been saved at least once, so wrap it in [`HWDataExists`](/generator/widgets/hw-conditional) to show a placeholder in the meantime. An asset image needs no such guard.
+A runtime image renders nothing until it has been saved at least once, so wrap it in [`HWDataExists`](/generator/widgets/hw-conditional) to show a placeholder in the meantime. An asset or native asset image needs no such guard.
 </Info>
 
 ## Time-based images
@@ -231,6 +285,6 @@ A group with a timed image (`HWTimedData(HWJson('slot', HWImageData('picture')))
 ## Platform mapping
 
 - **iOS:** SwiftUI [`Image`](https://developer.apple.com/documentation/swiftui/image), with `.resizable()` and `.aspectRatio(contentMode:)` for `fit`.
-- **Android:** Glance [`Image`](https://developer.android.com/reference/kotlin/androidx/glance/package-summary#Image(androidx.glance.ImageProvider,kotlin.String,androidx.glance.GlanceModifier,androidx.glance.layout.ContentScale)) with a [`ContentScale`](https://developer.android.com/reference/kotlin/androidx/glance/layout/ContentScale) of `Fit`, `Crop`, or `FillBounds` for `fit`.
+- **Android:** Glance [`Image`](https://developer.android.com/reference/kotlin/androidx/glance/package-summary#Image(androidx.glance.ImageProvider,kotlin.String,androidx.glance.GlanceModifier,androidx.glance.layout.ContentScale)) with a [`ContentScale`](https://developer.android.com/reference/kotlin/androidx/glance/layout/ContentScale) of `Fit`, `Crop`, or `FillBounds` for `fit`. A native asset is handed over as a resource `ImageProvider`, a decoded bitmap otherwise.
 
 An image that cannot be decoded — a missing or corrupt file — renders nothing rather than crashing the widget.

@@ -45,7 +45,7 @@ The generated Dart helper exposes typed setters for each declared field, e.g. `s
 | `HWDefaultColor` | `HWDefaultColor(role)` | none | Semantic system color role. No stored field. See [`HWColor`](/generator/styling/hw-color#hwdefaultcolor). |
 | `HWIconData.fixed` | `HWIconData.fixed(icon)` | none | Constant icon. No stored field. |
 | `HWJson`    | `HWJson(key, child)`                       | `Map<String, dynamic>`| Stored as a JSON string. Wraps another `HWDataType` to address a nested leaf (e.g. `HWJson('user', HWString('name'))`). |
-| `HWImageData` | `HWImageData(key, {previewAsset})` / `HWImageData.asset(path, {package})` | `ImageProvider`  | An image, saved at runtime or bundled as a Flutter asset. See [Image data](#image-data) below. |
+| `HWImageData` | `HWImageData(key, {previewAsset})` / `HWImageData.asset(path, {package})` / `HWImageData.nativeAsset(name)` | `ImageProvider`  | An image, saved at runtime, bundled as a Flutter asset, or shipped as a native resource. See [Image data](#image-data) below. |
 | `HWIconData` | `HWIconData(key, {required icons, defaultValue, previewValue})` | generated icon enum | An icon chosen from a fixed set, rendered with [`HWIcon`](/generator/widgets/hw-icon). See [Icon data](#icon-data) below. |
 | `HWAppearanceData` | `HWAppearanceData({required light, required dark, iosAccented, iosVibrant})` | none (each stored side is its own field) | Picks one of several data values by system appearance (light, dark, iOS Tinted/Clear, Lock Screen). See [Appearance-aware data](#appearance-aware-data) and [Appearance](/generator/appearance). |
 | `HWItemData` | `HWItemData(data, {previewValues})` | the wrapped type's, on the generated item class | Wraps another type to read a field of the list item a builder is rendering, taking its key and the applicable default and preview. See [List items](#list-items) below. |
@@ -82,7 +82,7 @@ A fixed value is written into the generated native code. It creates no stored fi
 | `HWDateTime` | `HWDateTime.fixed('2026-09-22T10:00:00Z')` | An ISO 8601 string that names its zone: `Z`, or an explicit offset such as `+02:00`. Formatted on the device, in its locale and the `timeZone` of `HWText.dateTime`. A string that does not parse, names no zone, has a field out of range such as February 30, or has a year outside 1 to 9999 is a generation error. |
 | `HWColor` | `HWColor.fixed(0xFF6750A4)`, `HWDefaultColor(HWColorRole.contentPrimary)` | Constant ARGB color or semantic system role. Accepted in any color slot; cannot be rendered as text. See [`HWColor`](/generator/styling/hw-color). |
 | `HWIconData` | `HWIconData.fixed(Icons.favorite)` | Takes any `IconData` constant. Anything else is a generation error. |
-| `HWImageData` | `HWImageData.asset('assets/logo.png', package: ...)` | A bundled Flutter asset. See [Image data](#image-data). |
+| `HWImageData` | `HWImageData.asset('assets/logo.png', package: ...)`, `HWImageData.nativeAsset('ic_sun')` | A bundled Flutter asset, or an image resource of the native projects. See [Image data](#image-data). |
 
 A fixed value has nothing to look up, vary over time or iterate, so these are generation errors:
 
@@ -206,18 +206,19 @@ It creates no stored field of its own — each stored side is an independent par
 
 `HWImageData` describes an image slot rendered with [`HWImage`](/generator/widgets/hw-image). Supply runtime images through the generated `saveData(...)`, which takes an `ImageProvider` for each of them. `getData()` hands a top-level image back as the `String?` file path `saveData` wrote it to; only images nested in an `HWJson` group or in a timed entry come back from `getData()` as an `ImageProvider?`.
 
-There are two forms:
+There are three forms:
 
 - `HWImageData('key')` — a **runtime** image. Your app supplies it by passing an `ImageProvider` to the generated `saveData`.
 - `HWImageData.asset('assets/logo.png')` — a **bundled** image. The native widget reads the Flutter asset straight out of the installed app bundle when it renders, so there is nothing to call at runtime and the image is there before the app has ever been launched. Asset images get no `saveData`, `deleteData` or `getData` entry. Pass `package:` to use an asset from a dependency: `HWImageData.asset('assets/logo.png', package: 'my_icons')`, mirroring `Image.asset`.
+- `HWImageData.nativeAsset('ic_sun')` — a **native** image: an Android drawable or mipmap resource and an image set in an iOS asset catalog, both named `ic_sun`. Like an asset image it gets no `saveData`, `deleteData` or `getData` entry. A platform the widget is generated for that lacks the image fails generation; wrap the `HWImage` in `HWAdaptive` to use a different image there. See [Native asset](/generator/widgets/hw-image#native-asset).
 
-`HWImageData.asset` is the fixed form of an image and has no separate `.fixed` constructor. An asset image takes no key: two asset images in one widget that would be indistinguishable are reported as a generation error, and combining `package:` with a manual `packages/<package>/` path is one too.
+`HWImageData.asset` and `HWImageData.nativeAsset` are the fixed forms of an image and there is no separate `.fixed` constructor. An asset image takes no key: two asset images in one widget that would be indistinguishable are reported as a generation error, and combining `package:` with a manual `packages/<package>/` path is one too.
 
 Asset paths are checked when you run `home_widget generate`: app assets must exist and be declared under `flutter.assets`, and package assets must exist inside the resolved dependency — package assets are only checked once the dependency is resolved in `.dart_tool/package_config.json` (i.e. after `pub get`); if it isn't resolved yet, the check is skipped.
 
 Binding an `HWImageData` to a text-only widget (e.g. `HWText(HWImageData('avatar'))`) is a generation error — an image is not display text. Use `HWImage` to render it.
 
-A runtime image can also be wrapped in `HWTimedData` to swap pictures on a schedule — `HWImage(HWTimedData(HWImageData('slide')))`, see [Time-based images](/generator/timed-data#images) — or sit at the leaf of an `HWJson` group so a picture travels with the rest of a record: `HWImage(HWJson('contact', HWImageData('avatar')))`, see [Images at a JSON leaf](#images-at-a-json-leaf). Only `HWImageData.asset` is rejected inside either wrapper: an asset ships with the app, so there is nothing to store and nothing to vary.
+A runtime image can also be wrapped in `HWTimedData` to swap pictures on a schedule — `HWImage(HWTimedData(HWImageData('slide')))`, see [Time-based images](/generator/timed-data#images) — or sit at the leaf of an `HWJson` group so a picture travels with the rest of a record: `HWImage(HWJson('contact', HWImageData('avatar')))`, see [Images at a JSON leaf](#images-at-a-json-leaf). Only `HWImageData.asset` and `HWImageData.nativeAsset` are rejected inside either wrapper: an asset ships with the app, so there is nothing to store and nothing to vary.
 
 ## Icon data
 

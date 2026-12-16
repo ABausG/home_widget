@@ -63,6 +63,25 @@ void main() {
       expect(item.enclosingLinearAxis, HWAxis.vertical);
     });
 
+    test('resolves no native asset to a mipmap by default', () {
+      expect(const HWEmitContext().androidMipmapNativeAssets, isEmpty);
+    });
+
+    test('keeps the mipmaps across every copy', () {
+      final context = const HWEmitContext(reachableFamilies: families)
+          .withAndroidMipmaps({'ic_launcher'});
+
+      expect(context.androidMipmapNativeAssets, {'ic_launcher'});
+      expect(context.reachableFamilies, families);
+      for (final copy in [
+        context.inLinear(HWAxis.vertical),
+        context.inItemOf('forecast'),
+        context.launching('MainActivity'),
+      ]) {
+        expect(copy.androidMipmapNativeAssets, {'ic_launcher'});
+      }
+    });
+
     test('keeps the list across the layouts inside the item', () {
       final item = const HWEmitContext(reachableFamilies: families)
           .inItemOf('forecast')
