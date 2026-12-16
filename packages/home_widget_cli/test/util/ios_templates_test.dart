@@ -260,9 +260,13 @@ void main() {
       expect(
         out,
         endsWith(
+          '}\n'
+          '\n'
+          '#if !HW_WIDGET_EXTENSION\n'
           '@available(iOS 17, *)\n'
           '@available(iOSApplicationExtension, unavailable)\n'
-          'extension CounterHomeWidgetIntent: ForegroundContinuableIntent {}\n',
+          'extension CounterHomeWidgetIntent: ForegroundContinuableIntent {}\n'
+          '#endif\n',
         ),
       );
     });

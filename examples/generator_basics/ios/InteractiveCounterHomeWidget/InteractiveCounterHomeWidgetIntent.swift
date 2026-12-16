@@ -34,6 +34,8 @@ struct InteractiveCounterHomeWidgetIntent: AppIntent {
   }
 }
 
-@available(iOS 17, *)
-@available(iOSApplicationExtension, unavailable)
-extension InteractiveCounterHomeWidgetIntent: ForegroundContinuableIntent {}
+#if !HW_WIDGET_EXTENSION
+  @available(iOS 17, *)
+  @available(iOSApplicationExtension, unavailable)
+  extension InteractiveCounterHomeWidgetIntent: ForegroundContinuableIntent {}
+#endif

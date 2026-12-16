@@ -1570,7 +1570,7 @@ String _renderExtensionBuildConfiguration(
   buffer.writeln('\t\t\t\tSKIP_INSTALL = YES;');
   if (conditions != null) {
     buffer.writeln(
-      '\t\t\t\tSWIFT_ACTIVE_COMPILATION_CONDITIONS = ${pbxLiteral(conditions)};',
+      '\t\t\t\t$_compilationConditionsKey = ${pbxLiteral(conditions)};',
     );
   }
   buffer.write('''
@@ -1770,7 +1770,7 @@ void _applyExtensionBuildSettings(
     );
   }
 
-  const conditionsKey = 'SWIFT_ACTIVE_COMPILATION_CONDITIONS';
+  const conditionsKey = _compilationConditionsKey;
   final existing = setting(conditionsKey);
   final existingTokens = existing == null
       ? null
@@ -1834,6 +1834,7 @@ List<String>? _mergedCompilationConditions(
   return tokens;
 }
 
+const _compilationConditionsKey = 'SWIFT_ACTIVE_COMPILATION_CONDITIONS';
 const _codeSigningAllowedKey = 'CODE_SIGNING_ALLOWED';
 const _excludedSourcesKey = 'EXCLUDED_SOURCE_FILE_NAMES';
 const _excludeEverySource = '*';
@@ -2080,7 +2081,11 @@ String _podsXcconfigName(String widgetClassName) =>
 /// well as the extension target: through explicit references in a project
 /// with classic groups, and through a membership exception of the extension's
 /// synchronized folder otherwise, which builds the file for the extension on
-/// its own.
+/// its own. Every configuration of the extension gets
+/// [widgetExtensionCompilationCondition] in
+/// `SWIFT_ACTIVE_COMPILATION_CONDITIONS`, which keeps the intent's
+/// app-only conformance out of the extension build; the other conditions in
+/// that setting stay as they are.
 ///
 /// The intent calls into `home_widget`, which the extension has to link:
 ///
@@ -2102,8 +2107,8 @@ String _podsXcconfigName(String widgetClassName) =>
 ///
 /// Every object has an id derived from the widget, so a second run changes
 /// nothing, and a widget losing its last button gets exactly these objects
-/// removed and its configurations moved back. A product or a base
-/// configuration set by hand is left alone.
+/// and the condition removed and its configurations moved back. A product or
+/// a base configuration set by hand is left alone.
 ///
 /// Returns how the extension links the plugin.
 Future<WidgetPluginLinkage> syncWidgetInteractivityInXcodeProject({
@@ -2130,9 +2135,11 @@ Future<WidgetPluginLinkage> syncWidgetInteractivityInXcodeProject({
       editor.removeObjects(ids.intent);
       _unlinkPluginPackage(editor, ids);
       _restoreVersionXcconfig(editor, widgetClassName, ids);
+      _syncExtensionCompilationCondition(editor, target, present: false);
       return 'Removed the interaction wiring of $widgetClassName.';
     }
 
+    _syncExtensionCompilationCondition(editor, target, present: true);
     _wireIntentFile(
       editor,
       ids: ids,
@@ -2202,6 +2209,26 @@ Future<WidgetPluginLinkage> syncWidgetInteractivityInXcodeProject({
     );
   }
   return linkage;
+}
+
+/// Adds [widgetExtensionCompilationCondition] to, or with [present] `false`
+/// removes it from, `SWIFT_ACTIVE_COMPILATION_CONDITIONS` of every
+/// configuration of the extension [target].
+void _syncExtensionCompilationCondition(
+  PbxprojEditor editor,
+  PbxObject? target, {
+  required bool present,
+}) {
+  if (target == null) return;
+  for (final config in editor.project.buildConfigurationsOf(target)) {
+    _updateBuildSettingToken(
+      editor,
+      config.id,
+      _compilationConditionsKey,
+      widgetExtensionCompilationCondition,
+      present: present,
+    );
+  }
 }
 
 /// Makes `<widgetClassName>/[intentFileName]` a member of the extension
