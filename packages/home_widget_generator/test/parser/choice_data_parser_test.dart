@@ -63,7 +63,7 @@ const unknownCase = HWChoiceData(
   cases: {'celsius': HWString('c'), 'kelvin': HWString('k')},
   fallback: HWString('other'),
 );
-const mixedKinds = HWChoiceData(
+const mixedKinds = HWChoiceData<Object>(
   unit,
   cases: {'celsius': HWString('c'), 'fahrenheit': HWInt('f')},
 );
@@ -74,7 +74,7 @@ const appearanceCase = HWChoiceData(
     'fahrenheit': HWString('f'),
   },
 );
-const nestedChoice = HWChoiceData(
+const nestedChoice = HWChoiceData<Object>(
   unit,
   cases: {
     'celsius': HWChoiceData(accent, cases: {}, fallback: HWString('a')),
