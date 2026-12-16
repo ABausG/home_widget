@@ -2140,8 +2140,6 @@ Future<void> syncWidgetConfigurationInXcodeProject({
   }
 }
 
-const _compilationConditionsKey = 'SWIFT_ACTIVE_COMPILATION_CONDITIONS';
-
 /// Wires the String Catalog at [path], relative to `ios/`, into the app
 /// target as a resource while [present] is `true`, and takes its file
 /// reference, group entry, build file and Resources entry out otherwise.
