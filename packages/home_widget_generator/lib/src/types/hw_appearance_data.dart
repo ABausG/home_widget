@@ -66,9 +66,11 @@ class HWAppearanceData<T> extends HWDataType<T> {
         if (iosVibrant case final vibrant?) vibrant,
       ];
 
-  /// The sides, each a field of its own where it is stored.
+  /// The values of the sides, each a field of its own where it is stored: a
+  /// side holding values of its own, such as a gradient, answers with those.
   @override
-  Iterable<HWDataType<dynamic>> get readValues => sides;
+  Iterable<HWDataType<dynamic>> get readValues =>
+      sides.expand((side) => side.readValues);
 
   /// Never a field of its own.
   @override
@@ -152,9 +154,17 @@ class HWAppearanceData<T> extends HWDataType<T> {
         vibrant: iosVibrant == null ? null : value(iosVibrant!),
       );
 
-  /// The Kotlin counterpart of [swiftPick], nullable.
-  String kotlinPick(String Function(HWDataType<T> side) value) =>
-      HWAppearanceChoice.kotlinValue(light: value(light), dark: value(dark));
+  /// The Kotlin counterpart of [swiftPick], nullable, reading the night mode
+  /// of [context].
+  String kotlinPick(
+    String Function(HWDataType<T> side) value, {
+    String context = 'context',
+  }) =>
+      HWAppearanceChoice.kotlinValue(
+        light: value(light),
+        dark: value(dark),
+        context: context,
+      );
 
   @override
   String swiftAccess(String dataExpr) =>
@@ -193,11 +203,18 @@ class HWAppearanceData<T> extends HWDataType<T> {
         _ => HWAppearanceChoice.kotlinValueHelpers,
       };
 
+  /// The helpers of every side iOS renders, and of the [light] and [dark]
+  /// ones alone for Android, which never shows [iosAccented] or [iosVibrant].
   @override
   Set<HWNativeHelper> get renderHelpers => {
         ...HWAppearanceChoice.swiftValueHelpers,
         ..._kotlinHelpers,
-        for (final side in sides) ...side.renderHelpers,
+        ...light.renderHelpers,
+        ...dark.renderHelpers,
+        for (final side in [iosAccented, iosVibrant])
+          if (side != null)
+            for (final helper in side.renderHelpers)
+              if (helper.swift != null) helper,
       };
 
   /// Never: a selector declares no field to fold another declaration into.

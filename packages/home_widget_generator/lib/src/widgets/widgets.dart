@@ -1,6 +1,7 @@
 export 'hw_widget.dart';
 export 'hw_alignment.dart';
 export 'hw_color.dart';
+export 'hw_gradient.dart';
 export 'hw_emit_context.dart';
 export 'hw_generatable.dart';
 export 'hw_size.dart';

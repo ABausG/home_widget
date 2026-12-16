@@ -276,12 +276,16 @@ WidgetSpec? _extractWidgetSpec(ClassElement element, String filePath) {
       dataFields.add(entry.value);
     }
   }
-  // A stored background color is a field like any the tree reads.
-  for (final color in [
+  // A stored background color, a gradient's included, is a field like any the
+  // tree reads.
+  for (final background in [
     androidConfig?.backgroundColor,
+    androidConfig?.backgroundGradient,
     iosConfig?.backgroundColor,
+    iosConfig?.backgroundGradient,
   ]) {
-    for (final value in color?.readValues ?? const <HWDataType<dynamic>>[]) {
+    for (final value
+        in background?.readValues ?? const <HWDataType<dynamic>>[]) {
       if (value.isDataDependency && !dataFields.contains(value)) {
         dataFields.add(value);
       }
@@ -368,6 +372,10 @@ HomeWidgetAndroidConfiguration? _extractAndroidConfig(DartObject? obj) {
       obj.getField('backgroundColor'),
       slot: 'HomeWidgetAndroidConfiguration.backgroundColor',
     ),
+    backgroundGradient: WidgetValueDecoder.decodeGradient(
+      obj.getField('backgroundGradient'),
+      slot: 'HomeWidgetAndroidConfiguration.backgroundGradient',
+    ),
     applyContentPadding:
         obj.getField('applyContentPadding')?.toBoolValue() ?? true,
     fillWidgetContent: obj.getField('fillWidgetContent')?.toBoolValue() ?? true,
@@ -396,6 +404,10 @@ HomeWidgetIOSConfiguration? _extractIosConfig(DartObject? obj) {
     backgroundColor: WidgetValueDecoder.decodeColor(
       obj.getField('backgroundColor'),
       slot: 'HomeWidgetIOSConfiguration.backgroundColor',
+    ),
+    backgroundGradient: WidgetValueDecoder.decodeGradient(
+      obj.getField('backgroundGradient'),
+      slot: 'HomeWidgetIOSConfiguration.backgroundGradient',
     ),
     applyContentPadding:
         obj.getField('applyContentPadding')?.toBoolValue() ?? true,

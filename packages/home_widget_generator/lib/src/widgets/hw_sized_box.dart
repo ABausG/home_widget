@@ -26,17 +26,31 @@ class HWSizedBox extends HWWidget {
   /// The widget this box sizes, or null for a gap.
   final HWWidget? child;
 
-  const HWSizedBox({this.width, this.height, this.child});
+  /// The size of the Glance composable this box's size lands on, where a box
+  /// or a layout around it decides it, an axis null while it is not known;
+  /// null where this box's own size decides.
+  final (_HWKotlinLength?, _HWKotlinLength?)? _kotlinSize;
+
+  const HWSizedBox({this.width, this.height, this.child}) : _kotlinSize = null;
 
   /// A box as small as it can be on both axes.
   const HWSizedBox.shrink({this.child})
       : width = 0,
-        height = 0;
+        height = 0,
+        _kotlinSize = null;
 
   /// A box taking every pixel offered on both axes.
   const HWSizedBox.expand({this.child})
       : width = double.infinity,
-        height = double.infinity;
+        height = double.infinity,
+        _kotlinSize = null;
+
+  const HWSizedBox._sized({
+    required this.width,
+    required this.height,
+    required this.child,
+    required (_HWKotlinLength?, _HWKotlinLength?) kotlinSize,
+  }) : _kotlinSize = kotlinSize;
 
   @override
   List<HWWidget> get childWidgets => [if (child case final child?) child];
@@ -99,16 +113,73 @@ class HWSizedBox extends HWWidget {
   /// between fills each axis this box sizes, the way Flutter's tight
   /// constraints make a decoration paint the whole box. A picture fills them
   /// too, in whichever branch of a child picked where it sits.
+  ///
+  /// A box directly inside lands on the same composable, where this box's
+  /// size replaces its own on the axes this box sets.
   HWWidget? get _kotlinChild {
     final child = this.child;
-    if (child == null || (width == null && height == null)) return child;
-    return child._sizedInside(
+    if (child == null) return null;
+    if (width == null && height == null) {
+      return switch (_kotlinSize) {
+        (final width?, final height?) =>
+          child._kotlinGradientSized(width, height),
+        _ => child,
+      };
+    }
+    final sized = child._sizedInside(
           width == null ? null : double.infinity,
           height == null ? null : double.infinity,
           glance: true,
         ) ??
         child._kotlinFilling(width: width != null, height: height != null) ??
         child;
+    final (boxWidth, boxHeight) = _kotlinSize ?? _kotlinOwnSize;
+    if (sized is HWSizedBox) {
+      final (innerWidth, innerHeight) =
+          sized._kotlinSize ?? sized._kotlinOwnSize;
+      return HWSizedBox._sized(
+        width: sized.width,
+        height: sized.height,
+        child: sized.child,
+        kotlinSize: (
+          width == null ? innerWidth : boxWidth,
+          height == null ? innerHeight : boxHeight,
+        ),
+      );
+    }
+    if (boxWidth == null || boxHeight == null) return sized;
+    return sized._kotlinGradientSized(boxWidth, boxHeight);
+  }
+
+  /// This box's own size, an axis null unless it is a number of pixels.
+  (_HWKotlinLength?, _HWKotlinLength?) get _kotlinOwnSize => (
+        switch (width) {
+          final width? when width.isFinite => _HWKotlinLength(width),
+          _ => null,
+        },
+        switch (height) {
+          final height? when height.isFinite => _HWKotlinLength(height),
+          _ => null,
+        },
+      );
+
+  /// The child's: the size is injected into the child's composable.
+  @override
+  bool get _kotlinPaintsBackground =>
+      _kotlinChild?._kotlinPaintsBackground ?? false;
+
+  /// The size given: it is the size of the composable this box's own lands
+  /// on, which the box or layout giving it decides.
+  @override
+  HWWidget _kotlinGradientSized(_HWKotlinLength width, _HWKotlinLength height) {
+    final child = this.child;
+    if (child == null) return this;
+    return HWSizedBox._sized(
+      width: this.width,
+      height: this.height,
+      child: child._kotlinGradientSized(width, height),
+      kotlinSize: (width, height),
+    );
   }
 
   /// The size of a box around this one passed on along the axes this box
@@ -203,9 +274,16 @@ class HWSizedBox extends HWWidget {
 
   /// [widget] as this box's modifiers land on it: sized, unless it renders
   /// nothing for them to go on.
-  HWWidget _kotlinWrapping(HWWidget widget) => widget.kotlinRendersNothing
-      ? widget
-      : HWSizedBox(width: width, height: height, child: widget);
+  HWWidget _kotlinWrapping(HWWidget widget) => switch (_kotlinSize) {
+        _ when widget.kotlinRendersNothing => widget,
+        final kotlinSize? => HWSizedBox._sized(
+            width: width,
+            height: height,
+            child: widget,
+            kotlinSize: kotlinSize,
+          ),
+        null => HWSizedBox(width: width, height: height, child: widget),
+      };
 
   /// The size is injected into whichever widget the child's Glance output is
   /// picked from, so the box sits on each of them.

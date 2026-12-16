@@ -1161,11 +1161,15 @@ void main() {
             result,
             contains('    Box(\n'
                 '        modifier = GlanceModifier.fillMaxWidth()'
-                '.$fillColor.$borderColor'),
+                '.$fillColor\n'
+                '    ) {\n'
+                '        Box(\n'
+                '            modifier = GlanceModifier.fillMaxWidth()'
+                '.$borderColor'),
           );
           expect(
             result,
-            contains('            Text(modifier = GlanceModifier'
+            contains('                Text(modifier = GlanceModifier'
                 '.fillMaxWidth(), $text'),
           );
         });

@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:math' as math;
+
 import 'package:meta/meta.dart';
 
 import 'appearance.dart';
@@ -9,9 +12,11 @@ import 'utils/content_hash.dart';
 import 'utils/fixed_spelling.dart';
 import 'utils/map_equals.dart';
 import 'utils/string_literals.dart';
+import 'widgets/hw_alignment.dart';
 
 part 'types/hw_appearance_data.dart';
 part 'types/hw_color.dart';
+part 'types/hw_gradient.dart';
 
 /// Base class for all data type descriptors used in @HomeWidget(data: {...}).
 sealed class HWDataType<T> {

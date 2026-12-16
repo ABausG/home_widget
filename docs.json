@@ -142,6 +142,7 @@
         { "title": "HWBoxDecoration", "href": "/generator/styling/hw-box-decoration" },
         { "title": "HWColor", "href": "/generator/styling/hw-color" },
         { "title": "HWEdgeInsets", "href": "/generator/styling/hw-edge-insets" },
+        { "title": "HWGradient", "href": "/generator/styling/hw-gradient" },
         { "title": "HWTextStyle", "href": "/generator/styling/hw-text-style" }
       ]
     },

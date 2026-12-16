@@ -1750,6 +1750,66 @@ void main() {
     expect(content, isNot(contains('.fillMaxSize()')));
   });
 
+  group('a background Box around content that does not fill the widget', () {
+    const blue = HWColor.fixed(0xFF0000FF);
+    const red = HWColor.fixed(0xFFFF0000);
+    const text = HWText(HWString.fixed('t'));
+    for (final (name, tree, room) in [
+      (
+        'a spread column',
+        const HWDecoratedBox(
+          decoration: HWBoxDecoration(color: blue),
+          child: HWColumn(
+            mainAxisAlignment: HWMainAxisAlignment.spaceBetween,
+            children: [HWColoredBox(color: red, child: text), text],
+          ),
+        ),
+        'fillMaxHeight()',
+      ),
+      (
+        'an align',
+        const HWColoredBox(
+          color: blue,
+          child: HWDataExists(
+            data: HWString('x'),
+            whenPresent: HWColoredBox(color: red, child: text),
+            whenAbsent: HWAlign(alignment: HWAlignment.bottomEnd, child: text),
+          ),
+        ),
+        'fillMaxSize()',
+      ),
+    ]) {
+      test('keeps the room $name takes', () async {
+        final spec = WidgetSpec(
+          data: HomeWidget(
+            name: 'Unfilled',
+            android: const HomeWidgetAndroidConfiguration(
+              packageName: 'com.unfilled',
+              backgroundColor: HWColor.fixed(0xFF123456),
+              fillWidgetContent: false,
+            ),
+          ),
+          className: 'Unfilled',
+          dataFields: tree.dataDependencies.toList(),
+          widgetTree: tree,
+        );
+        await AndroidGenerator(spec: spec, projectRoot: tempDir).generate();
+        final content = File(
+          p.join(
+            tempDir.path,
+            'android/app/src/main/kotlin/com/unfilled/UnfilledHomeWidget.kt',
+          ),
+        ).readAsStringSync();
+        expect(
+          content,
+          contains('Box(modifier = GlanceModifier.$room.background('),
+        );
+        final import = room.replaceAll('()', '');
+        expect(content, contains('import androidx.glance.layout.$import'));
+      });
+    }
+  });
+
   test('generates Kotlin widget with Conditional Root (Box fallback)',
       () async {
     writeLauncherManifest(tempDir, package: 'com.conditional');
@@ -2719,6 +2779,45 @@ void main() {
       // A number has no hour cycle to follow.
       expect(manifest.readAsStringSync(), isNot(contains('TIME_SET')));
       expect(receiverOf(spec), isNot(contains('onReceive')));
+    });
+
+    test('handles LOCALE_CHANGED for a gradient Android draws', () async {
+      const gradientBox = HWDecoratedBox(
+        decoration: HWBoxDecoration(
+          gradient: HWGradient.linear(
+            colors: [HWColor.fixed(0xFF000000), HWColor.fixed(0xFFFFFFFF)],
+          ),
+        ),
+        child: HWText(HWString.fixed('g')),
+      );
+      await generateFor(specOf('Drawn', widgetTree: gradientBox));
+      expect(
+        manifest.readAsStringSync(),
+        contains('android:name="android.intent.action.LOCALE_CHANGED"'),
+      );
+
+      await generateFor(
+        specOf(
+          'IosOnly',
+          widgetTree: const HWAdaptive(
+            ios: gradientBox,
+            android: HWText(HWString.fixed('g')),
+          ),
+        ),
+      );
+      final receiver = XmlDocument.parse(manifest.readAsStringSync())
+          .findAllElements('receiver')
+          .singleWhere(
+            (e) =>
+                e.getAttribute('android:name') ==
+                'com.example.IosOnlyHomeWidgetReceiver',
+          );
+      expect(
+        receiver
+            .findAllElements('action')
+            .map((e) => e.getAttribute('android:name')),
+        isNot(contains('android.intent.action.LOCALE_CHANGED')),
+      );
     });
 
     test('handles TIME_SET for a date left to the device hour cycle', () async {

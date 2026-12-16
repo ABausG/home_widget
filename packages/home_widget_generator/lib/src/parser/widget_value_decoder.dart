@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:analyzer/dart/constant/value.dart';
 import 'package:home_widget_generator/home_widget_generator.dart';
 
@@ -150,18 +152,266 @@ class WidgetValueDecoder {
   }) {
     if (obj == null || obj.isNull) return null;
 
-    final color = decodeDataType(obj);
-    if (color != null && color.readValues.every((v) => v.leaf is HWColor)) {
-      return _asColor(color);
-    }
+    final color = _decodeDataType(obj, allowGradient: true);
+    final isColor = color is HWAppearanceData
+        ? color.sides.every((side) => side.leaf is HWColor)
+        : color?.leaf is HWColor;
+    if (color != null && isColor) return _asColor(color);
     final got = color == null
         ? obj.type?.element?.name
         : color is HWAppearanceData
             ? 'an HWAppearanceData of ${_kindName(color.leaf)} values'
             : _kindName(color.leaf);
+    final gradientHint = color?.leaf is HWGradient
+        ? ' A gradient goes into HWBoxDecoration.gradient or a '
+            'backgroundGradient.'
+        : '';
     throw GeneratorError(
       '$slot takes a color — HWColor("key"), HWColor.fixed(0xAARRGGBB), '
-      'HWDefaultColor(role), or an HWAppearanceData of colors — got $got.',
+      'HWDefaultColor(role), or an HWAppearanceData of colors — got $got.'
+      '$gradientHint',
+    );
+  }
+
+  /// Decodes the gradient written into [slot], or null when [obj] is absent.
+  ///
+  /// Throws a [GeneratorError] naming [slot] when [obj] is something other
+  /// than an [HWGradient] or an [HWAppearanceData] picking one.
+  static HWDataType<HWGradient>? decodeGradient(
+    DartObject? obj, {
+    required String slot,
+  }) {
+    if (obj == null || obj.isNull) return null;
+
+    final gradient = _decodeDataType(obj, allowGradient: true);
+    if (gradient is HWGradient) return gradient;
+    if (gradient is HWAppearanceData && gradient.leaf is HWGradient) {
+      return HWAppearanceData<HWGradient>(
+        light: gradient.light as HWGradient,
+        dark: gradient.dark as HWGradient,
+        iosAccented: gradient.iosAccented as HWGradient?,
+        iosVibrant: gradient.iosVibrant as HWGradient?,
+      );
+    }
+    final got = gradient == null
+        ? obj.type?.element?.name
+        : gradient is HWAppearanceData
+            ? 'an HWAppearanceData of ${_kindName(gradient.leaf)} values'
+            : _kindName(gradient.leaf);
+    throw GeneratorError(
+      '$slot takes a gradient — HWGradient.linear(...), '
+      'HWGradient.radial(...), HWGradient.elliptical(...), '
+      'HWGradient.sweep(...), a stored '
+      'HWGradient("key"), or an HWAppearanceData of gradients — got $got.',
+    );
+  }
+
+  /// The type names an [HWGradient] decodes from: the stored one first, then
+  /// those written into the schema.
+  static const Set<String> _gradientTypeNames = {
+    'HWGradient',
+    'HWLinearGradient',
+    'HWRadialGradient',
+    'HWEllipticalGradient',
+    'HWSweepGradient',
+  };
+
+  /// Whether [obj] is an [HWGradient] as written in a schema.
+  static bool _isGradient(DartObject? obj) =>
+      _gradientTypeNames.contains(obj?.type?.element?.name);
+
+  /// The error for an [HWGradient] written inside [wrapper].
+  static GeneratorError _gradientInside(String wrapper) => GeneratorError(
+        'An HWGradient cannot sit inside $wrapper. Put $wrapper around the '
+        'colors of an HWGradient.linear, .radial, .elliptical or .sweep '
+        'instead, e.g. '
+        'HWGradient.linear(colors: [$wrapper(...), ...]), or store the whole '
+        'gradient as a field of its own with HWGradient("key").',
+      );
+
+  /// The error for a gradient written into the schema used anywhere but a
+  /// gradient slot.
+  static GeneratorError get _gradientOutsideSlot => GeneratorError(
+        'An HWGradient.linear, .radial, .elliptical or .sweep only fills '
+        'HWBoxDecoration.gradient or the backgroundGradient of '
+        'HomeWidgetAndroidConfiguration or HomeWidgetIOSConfiguration. It '
+        'cannot be shown as text, declared by HWDataOnly, tested by '
+        'HWDataExists or HWBoolConditional, or sent by a tap.',
+      );
+
+  /// Decodes a stored [HWGradient], whose `defaultValue` and `previewValue`
+  /// are written into the schema with constant colors only.
+  static HWGradient _decodeStoredGradient(DartObject obj) {
+    final key = getField(obj, 'key')?.toStringValue() ?? '';
+
+    HWFixedGradient? fixedOf(String field) {
+      final value = getField(obj, field);
+      if (value == null || value.isNull) return null;
+      final name = value.type?.element?.name;
+      final where = 'The $field of HWGradient("$key")';
+      if (name == null ||
+          name == 'HWGradient' ||
+          !_gradientTypeNames.contains(name)) {
+        throw GeneratorError(
+          '$where takes a gradient written with HWGradient.linear, '
+          'HWGradient.radial or HWGradient.sweep and HWColor.fixed colors, '
+          'got $name.',
+        );
+      }
+      if (name == 'HWEllipticalGradient') {
+        throw GeneratorError(
+          '$where cannot be an HWGradient.elliptical: the generated getData '
+          'hands a stored gradient back as a Flutter Gradient, and Flutter '
+          'has no elliptical one. Use HWGradient.radial, or write the '
+          'HWGradient.elliptical into the slot itself.',
+        );
+      }
+      final gradient = _decodeGradientValue(value, name);
+      final index =
+          gradient.colors.indexWhere((color) => color is! HWFixedColor);
+      if (index >= 0) {
+        throw GeneratorError(
+          '$where has colors[$index] that is not an HWColor.fixed. It is '
+          'written into the widget as it is, so every color has to be a '
+          'constant ARGB value.',
+        );
+      }
+      return gradient;
+    }
+
+    return HWGradient(
+      key,
+      defaultValue: fixedOf('defaultValue'),
+      previewValue: fixedOf('previewValue'),
+    );
+  }
+
+  /// Decodes an [HWFixedGradient] written as [typeName], checking its
+  /// colors, stops and geometry.
+  static HWFixedGradient _decodeGradientValue(
+    DartObject obj,
+    String typeName,
+  ) {
+    final spelling = switch (typeName) {
+      'HWRadialGradient' => 'HWGradient.radial',
+      'HWEllipticalGradient' => 'HWGradient.elliptical',
+      'HWSweepGradient' => 'HWGradient.sweep',
+      _ => 'HWGradient.linear',
+    };
+    final rawColors = getField(obj, 'colors')?.toListValue() ?? const [];
+    final colors = [
+      for (final (index, raw) in rawColors.indexed)
+        decodeColor(raw, slot: '$spelling colors[$index]')!,
+    ];
+    if (colors.length < 2) {
+      throw GeneratorError(
+        '$spelling needs at least two colors, got ${colors.length}.',
+      );
+    }
+
+    final stopsObj = getField(obj, 'stops');
+    final stops = stopsObj == null || stopsObj.isNull
+        ? null
+        : [
+            for (final stop in stopsObj.toListValue() ?? const <DartObject>[])
+              stop.toDoubleValue() ?? stop.toIntValue()?.toDouble() ?? 0.0,
+          ];
+    if (stops != null) {
+      if (stops.length != colors.length) {
+        throw GeneratorError(
+          '$spelling has ${colors.length} colors but ${stops.length} stops. '
+          'Give one stop per color, or leave stops out to spread the colors '
+          'evenly.',
+        );
+      }
+      for (final (index, stop) in stops.indexed) {
+        if (stop.isNaN || stop < 0 || stop > 1) {
+          throw GeneratorError(
+            '$spelling stops[$index] is $stop. Stops run from 0.0 to 1.0.',
+          );
+        }
+        if (index > 0 && stop < stops[index - 1]) {
+          throw GeneratorError(
+            '$spelling stops[$index] ($stop) comes before stops[${index - 1}] '
+            '(${stops[index - 1]}). Stops never decrease; two equal stops draw '
+            'a hard edge.',
+          );
+        }
+      }
+    }
+
+    if (typeName == 'HWRadialGradient' || typeName == 'HWEllipticalGradient') {
+      final radius = getField(obj, 'radius')?.toDoubleValue() ?? 0.5;
+      if (radius.isNaN || radius <= 0 || radius.isInfinite) {
+        throw GeneratorError(
+          '$spelling radius is $radius. It is a fraction of the '
+          '${typeName == 'HWRadialGradient' ? 'shortest side' : 'width and height'} '
+          'of the box and has to be a finite number above 0.',
+        );
+      }
+      final center = decodeEnum(getField(obj, 'center'), HWAlignment.values) ??
+          HWAlignment.center;
+      return typeName == 'HWRadialGradient'
+          ? HWRadialGradient(
+              colors: colors,
+              stops: stops,
+              center: center,
+              radius: radius,
+            )
+          : HWEllipticalGradient(
+              colors: colors,
+              stops: stops,
+              center: center,
+              radius: radius,
+            );
+    }
+
+    if (typeName == 'HWSweepGradient') {
+      const turn = 2 * math.pi;
+      final startAngle = getField(obj, 'startAngle')?.toDoubleValue() ?? 0.0;
+      final endAngle = getField(obj, 'endAngle')?.toDoubleValue() ?? turn;
+      for (final (name, angle) in [
+        ('startAngle', startAngle),
+        ('endAngle', endAngle),
+      ]) {
+        if (angle.isNaN || angle < 0 || angle > turn + 1e-9) {
+          throw GeneratorError(
+            'HWGradient.sweep $name is $angle. Sweep angles are radians '
+            'within 0 to 2π (2 * math.pi).',
+          );
+        }
+      }
+      if (endAngle <= startAngle) {
+        throw GeneratorError(
+          'HWGradient.sweep ends at $endAngle, which is not after its '
+          'startAngle $startAngle. The endAngle has to be larger.',
+        );
+      }
+      return HWSweepGradient(
+        colors: colors,
+        stops: stops,
+        center: decodeEnum(getField(obj, 'center'), HWAlignment.values) ??
+            HWAlignment.center,
+        startAngle: startAngle,
+        endAngle: endAngle,
+      );
+    }
+
+    final begin = decodeEnum(getField(obj, 'begin'), HWAlignment.values) ??
+        HWAlignment.centerStart;
+    final end = decodeEnum(getField(obj, 'end'), HWAlignment.values) ??
+        HWAlignment.centerEnd;
+    if (begin == end) {
+      throw GeneratorError(
+        'HWGradient.linear begins and ends at HWAlignment.${begin.name}, so it '
+        'has no direction. Give begin and end different alignments.',
+      );
+    }
+    return HWLinearGradient(
+      colors: colors,
+      stops: stops,
+      begin: begin,
+      end: end,
     );
   }
 
@@ -193,6 +443,7 @@ class WidgetValueDecoder {
   static String _kindName(HWDataType<dynamic> leaf) => switch (leaf) {
         HWString() => 'HWString',
         HWColor() => 'HWColor',
+        HWGradient() => 'HWGradient',
         _ => '${leaf.runtimeType}',
       };
 
@@ -235,8 +486,9 @@ class WidgetValueDecoder {
           'iosAccented: ..., iosVibrant: ...).',
         );
       }
-      final decoded = decodeDataType(
+      final decoded = _decodeDataType(
         sideObj,
+        allowGradient: true,
         defaultLocale: defaultLocale,
         resourcePrefix: resourcePrefix,
       );
@@ -596,6 +848,10 @@ class WidgetValueDecoder {
         getField(obj, 'color'),
         slot: 'HWBoxDecoration.color',
       ),
+      gradient: decodeGradient(
+        getField(obj, 'gradient'),
+        slot: 'HWBoxDecoration.gradient',
+      ),
       border: decodeBoxBorder(getField(obj, 'border')),
       borderRadius: decodeBorderRadius(getField(obj, 'borderRadius')),
     );
@@ -800,14 +1056,38 @@ class WidgetValueDecoder {
     return values;
   }
 
+  /// Decodes the value [obj] holds, or null when it holds none this decoder
+  /// knows.
+  ///
+  /// Throws a [GeneratorError] on an [HWGradient], or an [HWAppearanceData]
+  /// of them, which only a gradient slot takes.
   static HWDataType<dynamic>? decodeDataType(
     DartObject? obj, {
     String? defaultLocale,
     String? resourcePrefix,
+  }) =>
+      _decodeDataType(
+        obj,
+        defaultLocale: defaultLocale,
+        resourcePrefix: resourcePrefix,
+      );
+
+  static HWDataType<dynamic>? _decodeDataType(
+    DartObject? obj, {
+    String? defaultLocale,
+    String? resourcePrefix,
+    bool allowGradient = false,
   }) {
     if (obj == null || obj.isNull) return null;
 
     final typeName = obj.type?.element?.name;
+
+    if (typeName == 'HWGradient') return _decodeStoredGradient(obj);
+
+    if (typeName != null && _gradientTypeNames.contains(typeName)) {
+      if (!allowGradient) throw _gradientOutsideSlot;
+      return _decodeGradientValue(obj, typeName);
+    }
 
     if (typeName == 'HWPayload') {
       final name = getField(obj, 'name')?.toStringValue();
@@ -842,11 +1122,16 @@ class WidgetValueDecoder {
     if (_decodeColorValue(obj, typeName) case final color?) return color;
 
     if (typeName == 'HWAppearanceData') {
-      return _decodeAppearanceData(
+      final appearance = _decodeAppearanceData(
         obj,
         defaultLocale: defaultLocale,
         resourcePrefix: resourcePrefix,
       );
+      if (!allowGradient &&
+          (appearance?.sides.any((side) => side is HWFixedGradient) ?? false)) {
+        throw _gradientOutsideSlot;
+      }
+      return appearance;
     }
 
     final key = getField(obj, 'key')?.toStringValue();
@@ -919,6 +1204,7 @@ class WidgetValueDecoder {
         case 'HWAppearanceData':
           throw _appearanceInside('HWTimedData');
       }
+      if (_isGradient(dataObj)) throw _gradientInside('HWTimedData');
       final inner = decodeDataType(
         dataObj,
         defaultLocale: defaultLocale,
@@ -948,6 +1234,7 @@ class WidgetValueDecoder {
         case 'HWAppearanceData':
           throw _appearanceInside('HWItemData');
       }
+      if (_isGradient(dataObj)) throw _gradientInside('HWItemData');
       final inner = decodeDataType(
         dataObj,
         defaultLocale: defaultLocale,
@@ -983,6 +1270,7 @@ class WidgetValueDecoder {
         case 'HWAppearanceData':
           throw _appearanceInside('HWJson');
       }
+      if (_isGradient(childObj)) throw _gradientInside('HWJson');
       final child = decodeDataType(
         childObj,
         defaultLocale: defaultLocale,
@@ -1037,6 +1325,13 @@ class WidgetValueDecoder {
           'Entry $index of the data of $owner is an HWAppearanceData. A tap '
           'sends one value, not one that depends on how the widget is shown: '
           'send a stored field of its own instead.',
+        );
+      }
+      if (value.leaf is HWGradient) {
+        throw GeneratorError(
+          'Entry $index of the data of $owner is the HWGradient '
+          '"${value.key}". A tap sends text, numbers, flags and dates, and a '
+          'gradient is none of them.',
         );
       }
       return value;

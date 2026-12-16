@@ -117,6 +117,7 @@ Every color slot is typed `HWDataType<int>` and accepts any color value: a store
 - [`HWIcon.color`](/generator/widgets/hw-icon)
 - [`HWColoredBox.color`](/generator/widgets/hw-colored-box)
 - [`HWBoxDecoration.color`](/generator/styling/hw-box-decoration) and `HWBoxBorder.color`
+- [`HWGradient`](/generator/styling/hw-gradient) stop colors (`colors`)
 - [`HomeWidgetAndroidConfiguration.backgroundColor`](/generator/annotation#homewidgetandroidconfiguration)
 - [`HomeWidgetIOSConfiguration.backgroundColor`](/generator/annotation#homewidgetiosconfiguration)
 
@@ -136,6 +137,7 @@ When a stored color has no saved value, the widget resolves:
 | `HWTextStyle.color`, `HWIcon.color` | Default content color (`Color.primary` on iOS, `GlanceTheme.colors.onSurface` on Android). |
 | `HWColoredBox.color`, `HWBoxDecoration.color` | Transparent fill; layout stays unchanged (on Android, a box that also has a border shows the border color across the whole box — see below). |
 | `HWBoxBorder.color` | Transparent stroke; the border keeps its inset. |
+| `HWGradient.colors` | The gradient is not painted; the slot falls back to `HWBoxDecoration.color` or `backgroundColor`, then its usual default. See [`HWGradient`](/generator/styling/hw-gradient#when-a-gradient-has-no-value). |
 | `HomeWidgetAndroidConfiguration.backgroundColor` | Platform default widget background (`GlanceTheme.colors.widgetBackground`). |
 | `HomeWidgetIOSConfiguration.backgroundColor` | Platform default container background. |
 

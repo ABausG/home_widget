@@ -5,6 +5,198 @@ import '../models/widget_spec.dart';
 import '../util/naming.dart';
 import 'payload_dart_emitter.dart';
 
+/// The generated functions turning a Flutter `Gradient` into the JSON object
+/// a stored `HWGradient` travels as and back.
+///
+/// The object holds `type`, `colors` as sRGB ARGB values, optional `stops`,
+/// `points` as unit coordinates — begin and end of a linear gradient, the
+/// center of the others — with x from the start edge, `radius`, `angles`,
+/// and `absolute: true` where the points are an `Alignment`, whose x runs
+/// from the left and does not mirror. The native `hwDecodeGradient` helper
+/// reads the same object, and counts anything else as no value, as
+/// `_$gradient` does.
+const String _gradientCodec = r'''
+String _$encodeGradient(Gradient gradient) {
+  const turn = 6.283185307179586;
+  ArgumentError invalid(String message) =>
+      ArgumentError.value(gradient, 'gradient', message);
+  if (gradient.transform != null) {
+    throw invalid('A widget cannot draw a gradient with a transform.');
+  }
+  final List<AlignmentGeometry> points;
+  final TileMode tileMode;
+  final json = <String, Object>{};
+  switch (gradient) {
+    case LinearGradient():
+      if (gradient.begin == gradient.end) {
+        throw invalid('A widget cannot draw a LinearGradient that begins where it ends.');
+      }
+      json['type'] = 'linear';
+      points = [gradient.begin, gradient.end];
+      tileMode = gradient.tileMode;
+    case RadialGradient():
+      if (gradient.focal != null || gradient.focalRadius != 0.0) {
+        throw invalid('A widget cannot draw a RadialGradient with a focal point.');
+      }
+      final radius = gradient.radius;
+      if (!radius.isFinite || radius <= 0) {
+        throw invalid(
+          'A widget draws a RadialGradient whose radius is a finite number '
+          'above 0, got $radius.',
+        );
+      }
+      json['type'] = 'radial';
+      json['radius'] = radius;
+      points = [gradient.center];
+      tileMode = gradient.tileMode;
+    case SweepGradient():
+      final start = gradient.startAngle;
+      final end = gradient.endAngle;
+      if (!start.isFinite || !end.isFinite) {
+        throw invalid('A widget draws a SweepGradient whose angles are finite, got $start to $end.');
+      }
+      if (start < 0 || end > turn || start >= end) {
+        throw invalid(
+          'A widget draws a SweepGradient whose angles lie within 0 to 2π '
+          'and increase, got $start to $end.',
+        );
+      }
+      json['type'] = 'sweep';
+      json['angles'] = [start, end];
+      points = [gradient.center];
+      tileMode = gradient.tileMode;
+    default:
+      throw invalid(
+        'A widget draws a LinearGradient, RadialGradient or SweepGradient, '
+        'got ${gradient.runtimeType}.',
+      );
+  }
+  if (tileMode != TileMode.clamp) {
+    throw invalid('A widget draws a gradient with TileMode.clamp only.');
+  }
+  final colors = gradient.colors;
+  if (colors.length < 2) {
+    throw invalid('A gradient needs at least two colors, got ${colors.length}.');
+  }
+  final stops = gradient.stops;
+  if (stops != null) {
+    if (stops.length != colors.length) {
+      throw invalid(
+        'A gradient needs one stop per color, got ${colors.length} colors '
+        'and ${stops.length} stops.',
+      );
+    }
+    for (var index = 0; index < stops.length; index++) {
+      final stop = stops[index];
+      if (!stop.isFinite ||
+          stop < 0 ||
+          stop > 1 ||
+          (index > 0 && stop < stops[index - 1])) {
+        throw invalid(
+          'Gradient stops are finite, run from 0.0 to 1.0 and never decrease, '
+          'got $stops.',
+        );
+      }
+    }
+    json['stops'] = stops;
+  }
+  final absolute = points.every((point) => point is Alignment);
+  if (!absolute && !points.every((point) => point is AlignmentDirectional)) {
+    throw invalid(
+      'A widget draws the points of a gradient as all Alignment or all '
+      'AlignmentDirectional, not a mix of them.',
+    );
+  }
+  json['colors'] = [
+    for (final color in colors)
+      color.withValues(colorSpace: ColorSpace.sRGB).toARGB32(),
+  ];
+  final unitPoints = [
+    for (final point in points)
+      ...switch (point) {
+        Alignment(:final x, :final y) => [(x + 1) / 2, (y + 1) / 2],
+        AlignmentDirectional(:final start, :final y) => [
+            (start + 1) / 2,
+            (y + 1) / 2,
+          ],
+        _ => const <double>[],
+      },
+  ];
+  if (!unitPoints.every((value) => value.isFinite)) {
+    throw invalid('A widget draws a gradient whose points are finite, got $points.');
+  }
+  json['points'] = unitPoints;
+  if (absolute) json['absolute'] = true;
+  return jsonEncode(json);
+}
+
+Gradient? _$gradient(Object? stored, [String? fallback]) {
+  final raw = stored is String ? stored : fallback;
+  if (raw == null) return null;
+  try {
+    final json = jsonDecode(raw) as Map<String, dynamic>;
+    final colors = [
+      for (final color in json['colors'] as List) Color((color as num).toInt()),
+    ];
+    final stops = [
+      for (final stop in (json['stops'] as List?) ?? const []) (stop as num).toDouble(),
+    ];
+    final points = [
+      for (final point in json['points'] as List) (point as num).toDouble(),
+    ];
+    final absolute = json['absolute'] == true;
+    AlignmentGeometry point(int index) {
+      final x = points[index] * 2 - 1;
+      final y = points[index + 1] * 2 - 1;
+      return absolute ? Alignment(x, y) : AlignmentDirectional(x, y);
+    }
+
+    final stopsOrNull = json['stops'] == null ? null : stops;
+    final type = json['type'];
+    final radius = ((json['radius'] as num?) ?? 0.5).toDouble();
+    final angles = json['angles'] as List?;
+    final startAngle = ((angles?[0] as num?) ?? 0).toDouble();
+    final endAngle = ((angles?[1] as num?) ?? 6.283185307179586).toDouble();
+    // The checks the native hwDecodeGradient applies: what fails them is
+    // nothing the widget draws.
+    if (colors.length < 2 ||
+        (stopsOrNull != null && stopsOrNull.length != colors.length) ||
+        points.length != (type == 'linear' ? 4 : 2) ||
+        !(radius > 0) ||
+        !(startAngle < endAngle)) {
+      return null;
+    }
+    switch (type) {
+      case 'linear':
+        return LinearGradient(
+          colors: colors,
+          stops: stopsOrNull,
+          begin: point(0),
+          end: point(2),
+        );
+      case 'radial':
+        return RadialGradient(
+          colors: colors,
+          stops: stopsOrNull,
+          center: point(0),
+          radius: radius,
+        );
+      case 'sweep':
+        return SweepGradient(
+          colors: colors,
+          stops: stopsOrNull,
+          center: point(0),
+          startAngle: startAngle,
+          endAngle: endAngle,
+        );
+    }
+  } on Object {
+    return null;
+  }
+  return null;
+}
+''';
+
 /// Generates a Dart helper class with type-safe accessors for widget data.
 class DartHelperGenerator {
   /// The widget specification to generate helpers for.
@@ -44,7 +236,10 @@ class DartHelperGenerator {
       // Localized fields store their translations as a single JSON blob, so
       // they need `dart:convert` too — but none of the file plumbing JSON
       // groups use.
-      if (storesFiles || _translationFields.isNotEmpty || hasTimedData)
+      if (storesFiles ||
+          _translationFields.isNotEmpty ||
+          hasTimedData ||
+          spec.hasGradientFields)
         "import 'dart:convert';",
       // `dart:io` carries the JSON/list/timed file plumbing and the `File` a
       // written picture is evicted from the image cache by.
@@ -52,7 +247,9 @@ class DartHelperGenerator {
         "import 'dart:io';",
       if (storesFiles && !hasTimedData && !spec.hasFlavors && handler == null)
         "import 'dart:typed_data';",
-      if (spec.hasColorFields) "import 'dart:ui' show Color, ColorSpace;",
+      if (spec.hasColorFields || spec.hasGradientFields)
+        "import 'dart:ui' show Color, ColorSpace;",
+      if (spec.hasGradientFields) "import 'package:flutter/painting.dart';",
       // An interactive widget logs through `debugPrint` and catches the
       // plugin's `PlatformException`.
       if (hasTimedData || handler != null)
@@ -249,6 +446,7 @@ ${_flavorGuard('Future.value(false)')}    $_ensureInteractivity();
       for (final field in spec.primitiveDataFields)
         if (field is HWDateTime) _dartReadFunction(field),
       if (spec.hasColorFields) HWColor.dartDecodeFunction,
+      if (spec.hasGradientFields) HWGradient.dartDecodeFunction,
     };
     _appendSection(
       buffer,
@@ -565,6 +763,11 @@ ${_flavorGuard('Future.value(false)')}    $_ensureInteractivity();
     final snapshots = _imageSnapshots();
     final prologue = [
       if (spec.hasInteractions) '    $_ensureInteractivity();',
+      // Every gradient is checked before anything is saved.
+      for (final field in primitiveFields)
+        if (field is HWGradient)
+          '    final ${_storedGradient(field)} = ${field.key} == null ? null : '
+              '${field.dartEncode(field.key, spec.className)};',
       ...snapshots,
     ];
 
@@ -710,11 +913,23 @@ ${_flavorGuard()}''');
       return '      if ($key != null) HomeWidget.saveWidgetData<String>('
           '$keyLiteral, ${_dartIsoExpr(key)}$_appGroupIdArg),';
     }
+    if (field is HWGradient) {
+      final stored = _storedGradient(field);
+      return '      if ($stored != null) HomeWidget.saveWidgetData<String>('
+          '$keyLiteral, $stored$_appGroupIdArg),';
+    }
     final stored = field.dartEncode(key, spec.className) ?? key;
     return '      if ($key != null) '
         'HomeWidget.saveWidgetData<${field.dartType}>('
         '$keyLiteral, $stored$_appGroupIdArg),';
   }
+
+  /// The local `saveData` holds the stored form of [field] in, encoded ahead
+  /// of every save.
+  ///
+  /// A data key has no `$` and no generated member starts with `gradient$`,
+  /// so the name meets neither.
+  static String _storedGradient(HWGradient field) => 'gradient\$${field.key}';
 
   /// A `Future.wait` entry running [body] inside an immediately invoked async
   /// closure, opened by [header].
@@ -1304,6 +1519,14 @@ ${_flavorGuard('Future.value()')}    return Future.wait([
           '${_paramKey(key)}$_readAppGroupIdArg)),';
     }
     final literal = field.codegenDartDefaultLiteral();
+    if (field is HWGradient) {
+      // Read untyped: a value of another type left under the key, such as a
+      // color, counts as none.
+      final fallback = literal == null ? '' : ', $literal';
+      return '      $key: ${HWGradient.dartDecodeFunction}('
+          'await $_readCall<Object>(${_paramKey(key)}$_readAppGroupIdArg)'
+          '$fallback),';
+    }
     final defaultLiteral = literal == null ? '' : ', defaultValue: $literal';
     final read = 'await $_readCall<${field.dartType}>('
         '${_paramKey(key)}$defaultLiteral$_readAppGroupIdArg)';
@@ -2371,6 +2594,10 @@ bool? _readBool(Object? value) => value is bool ? value : null;
       buffer.write('''
 Color? ${HWColor.dartDecodeFunction}(int? argb) => argb == null ? null : Color(argb);
 ''');
+    }
+
+    if (usedReaders.contains(HWGradient.dartDecodeFunction)) {
+      buffer.write(_gradientCodec);
     }
 
     // Anything that is not a readable ISO 8601 string comes back as null,

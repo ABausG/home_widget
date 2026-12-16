@@ -35,6 +35,8 @@ The generated Dart helper exposes typed setters for each declared field, e.g. `s
 | `HWBool`    | `HWBool(key, {defaultValue, previewValue})` | `bool`               | Boolean value.                                                                               |
 | `HWDateTime`| `HWDateTime(key, {previewValue})`          | `DateTime`            | A point in time, stored as an ISO-8601 UTC string. Rendered in the device's locale and time zone — see [Formatting](/generator/formatting). |
 | `HWColor`   | `HWColor(key, {defaultValue, previewValue})` | `Color`             | A 32-bit ARGB color supplied at runtime. See [Color data](#color-data) and [`HWColor`](/generator/styling/hw-color). |
+| `HWGradient` | `HWGradient(key, {defaultValue, previewValue})` | `Gradient`       | A Flutter `LinearGradient`, `RadialGradient`, or `SweepGradient` supplied at runtime. See [Gradient data](#gradient-data) and [`HWGradient`](/generator/styling/hw-gradient). |
+| `HWGradient.linear` / `.radial` / `.elliptical` / `.sweep` | `HWGradient.linear({required colors, ...})` | none (each stored stop color is its own field) | Gradient with schema-written geometry and any color values for its stops. See [`HWGradient`](/generator/styling/hw-gradient). |
 | `HWString.fixed` | `HWString.fixed(value)` | none | Constant text written into the widget. No stored field. See [Fixed values](#fixed-values). |
 | `HWString.localizedFixed` | `HWString.localizedFixed(translations)` | none | Constant text translated at build time, one entry per supported locale. No stored field. See [Fixed values](#fixed-values). |
 | `HWInt.fixed` | `HWInt.fixed(value)` | none | Constant integer. No stored field. |
@@ -120,7 +122,7 @@ HWLink(
 | `HWJson` with one of those types as its leaf | yes | Named after the leaf key. |
 | `HWItemData` around one of those types | inside a builder item | Sends the value of the row that was tapped. Not allowed in `widgetUrlData`. |
 | `HWTimedData` around one of those types | yes | Sends the value of the entry currently displayed. |
-| `HWImageData`, `HWIconData`, `HWColor` | no | Generation error (stored and constant forms alike). |
+| `HWImageData`, `HWIconData`, `HWColor`, `HWGradient` | no | Generation error (stored and constant forms alike). |
 | `HWString.localized`, `HWString.localizedFixed` | no | Generation error. |
 | `HWAppearanceData` | no | Generation error. Send a stored field of its own instead. |
 
@@ -176,7 +178,7 @@ When a `defaultValue` is provided it's used both in the generated Dart helper an
 
 A missing **number** follows the same rule: with no `defaultValue`, an `HWInt` or `HWDouble` bound to an `HWText` renders as empty text rather than as a formatted `0` — see [Missing values](/generator/formatting#missing-values).
 
-`HWString`, `HWInt`, `HWDouble`, `HWBool`, `HWDateTime`, `HWColor`, and `HWIconData` also take a `previewValue` next to their default; `HWImageData` takes a `previewAsset` and `HWString.localized` takes `previewTranslations` instead. `HWJson`, `HWTimedData`, and `HWAppearanceData` declare none of their own — they preview through the types they wrap or select. Each of these is a sample shown only in the widget gallery, never on the home screen. See [Previews](/generator/previews).
+`HWString`, `HWInt`, `HWDouble`, `HWBool`, `HWDateTime`, `HWColor`, `HWGradient`, and `HWIconData` also take a `previewValue` next to their default; `HWImageData` takes a `previewAsset` and `HWString.localized` takes `previewTranslations` instead. `HWJson`, `HWTimedData`, and `HWAppearanceData` declare none of their own — they preview through the types they wrap or select. Each of these is a sample shown only in the widget gallery, never on the home screen. See [Previews](/generator/previews).
 
 ## Color data
 
@@ -186,6 +188,15 @@ A missing **number** follows the same rule: with no `defaultValue`, an `HWInt` o
 - `HWColor.fixed(0xFF6750A4)` and `HWDefaultColor(HWColorRole.contentPrimary)` — constant forms with no stored field.
 
 Stored colors work inside `HWJson`, `HWTimedData`, `HWItemData`, and `HWAppearanceData`. A color cannot be rendered as text (`HWText`) or sent in a tap payload. See [`HWColor`](/generator/styling/hw-color) for slot defaults and full details.
+
+## Gradient data
+
+`HWGradient` fills `HWBoxDecoration.gradient` or a platform configuration's `backgroundGradient`:
+
+- `HWGradient('brand', defaultValue: ..., previewValue: ...)` — a stored gradient saved as JSON. In Dart, `saveData` and `getData` pass Flutter's `Gradient` (`LinearGradient`, `RadialGradient`, or `SweepGradient`). `defaultValue` and `previewValue` take a `.linear`, `.radial`, or `.sweep` gradient with `HWColor.fixed` colors only (not `.elliptical`).
+- `HWGradient.linear(...)`, `HWGradient.radial(...)`, `HWGradient.elliptical(...)`, and `HWGradient.sweep(...)` — schema-written geometry whose stop `colors` can be any color values (`HWColor`, `HWColor.fixed`, `HWDefaultColor`, `HWJson`, `HWTimedData`, `HWItemData`, or `HWAppearanceData`).
+
+Gradients work inside `HWAppearanceData`, and stored `HWGradient('key')` works in `HWDataOnly` and `HWDataExists`. A gradient cannot sit inside `HWJson`, `HWTimedData`, or `HWItemData`, cannot be rendered as text (`HWText`), and cannot be sent in a tap payload. See [`HWGradient`](/generator/styling/hw-gradient) for validation rules, fallbacks, and platform behavior.
 
 ## Appearance-aware data
 

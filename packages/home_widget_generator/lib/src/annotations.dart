@@ -124,6 +124,22 @@ class HomeWidgetAndroidConfiguration {
   /// default widget background.
   final HWDataType<int>? backgroundColor;
 
+  /// A gradient painted as the widget background instead of
+  /// [backgroundColor], an [HWGradient] or an [HWAppearanceData] picking one.
+  ///
+  /// While it has no value — nothing readable is stored, or one of its stored
+  /// colors was never saved and has no default — [backgroundColor] paints
+  /// instead.
+  ///
+  /// With [fillWidgetContent], the gradient is drawn into a bitmap at the
+  /// proportions of the size the widget is composed at: its exact size, or,
+  /// where an `HWSizeAdaptive` declares the widget's sizes, the declared size
+  /// it is composed against. One that depends on the appearance switches live
+  /// between light and dark on Android 12 and newer. Otherwise it is drawn
+  /// square and stretched with the content, and changes with the appearance
+  /// at the next widget update.
+  final HWDataType<HWGradient>? backgroundGradient;
+
   /// Whether to apply default content padding to the widget.
   ///
   /// Defaults to `true`. If true, applies 16.dp root padding on Android.
@@ -167,6 +183,7 @@ class HomeWidgetAndroidConfiguration {
     this.updatePeriodMillis,
     this.useGlanceTheme = true,
     this.backgroundColor = const HWDefaultColor(HWColorRole.defaultBackground),
+    this.backgroundGradient,
     this.applyContentPadding = true,
     this.fillWidgetContent = true,
     this.openAppOnTap = true,
@@ -192,6 +209,7 @@ class HomeWidgetAndroidConfiguration {
           updatePeriodMillis == other.updatePeriodMillis &&
           useGlanceTheme == other.useGlanceTheme &&
           backgroundColor == other.backgroundColor &&
+          backgroundGradient == other.backgroundGradient &&
           applyContentPadding == other.applyContentPadding &&
           fillWidgetContent == other.fillWidgetContent &&
           openAppOnTap == other.openAppOnTap &&
@@ -214,6 +232,7 @@ class HomeWidgetAndroidConfiguration {
       updatePeriodMillis.hashCode ^
       useGlanceTheme.hashCode ^
       backgroundColor.hashCode ^
+      backgroundGradient.hashCode ^
       applyContentPadding.hashCode ^
       fillWidgetContent.hashCode ^
       openAppOnTap.hashCode ^
@@ -355,6 +374,16 @@ class HomeWidgetIOSConfiguration {
   /// widget background in place.
   final HWDataType<int>? backgroundColor;
 
+  /// A gradient painted as the widget background instead of
+  /// [backgroundColor], an [HWGradient] or an [HWAppearanceData] picking one.
+  ///
+  /// While it has no value — one of its stored colors was never saved and has
+  /// no default — [backgroundColor] paints instead, and without one the
+  /// system's own widget background. Like any widget background, iOS removes
+  /// it where it removes the background itself, such as on a Home Screen set
+  /// to Tinted or Clear and on the Lock Screen.
+  final HWDataType<HWGradient>? backgroundGradient;
+
   /// Whether to apply default system content margin to the widget.
   ///
   /// Defaults to `true`. If false, disables the default system padding using contentMarginsDisabled().
@@ -385,6 +414,7 @@ class HomeWidgetIOSConfiguration {
     required this.groupId,
     this.supportedFamilies,
     this.backgroundColor,
+    this.backgroundGradient,
     this.applyContentPadding = true,
     this.useLiveDataInPreview,
     this.provisioningProfile,
@@ -397,6 +427,7 @@ class HomeWidgetIOSConfiguration {
           groupId == other.groupId &&
           supportedFamilies == other.supportedFamilies &&
           backgroundColor == other.backgroundColor &&
+          backgroundGradient == other.backgroundGradient &&
           applyContentPadding == other.applyContentPadding &&
           useLiveDataInPreview == other.useLiveDataInPreview &&
           provisioningProfile == other.provisioningProfile;
@@ -406,6 +437,7 @@ class HomeWidgetIOSConfiguration {
       groupId.hashCode ^
       supportedFamilies.hashCode ^
       backgroundColor.hashCode ^
+      backgroundGradient.hashCode ^
       applyContentPadding.hashCode ^
       useLiveDataInPreview.hashCode ^
       provisioningProfile.hashCode;

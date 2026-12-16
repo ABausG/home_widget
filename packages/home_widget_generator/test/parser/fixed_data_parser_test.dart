@@ -125,7 +125,8 @@ String? _fixedFormOf(HWDataType<dynamic> type) => switch (type) {
       HWTimedData() ||
       HWItemData() ||
       HWPayload() ||
-      HWAppearanceData() =>
+      HWAppearanceData() ||
+      HWGradient() =>
         null,
     };
 
@@ -147,7 +148,8 @@ bool? _fixedFormIsDataDependency(HWDataType<dynamic> type) => switch (type) {
       HWTimedData() ||
       HWItemData() ||
       HWPayload() ||
-      HWAppearanceData() =>
+      HWAppearanceData() ||
+      HWGradient() =>
         null,
     };
 
@@ -167,6 +169,8 @@ const _everyDataType = <HWDataType<dynamic>>[
   HWItemData(HWString('label')),
   HWPayload('name', HWString('label')),
   HWAppearanceData(light: HWString('light'), dark: HWString('dark')),
+  HWGradient.linear(colors: [HWColor('from'), HWColor('to')]),
+  HWGradient.radial(colors: [HWColor('from'), HWColor('to')]),
 ];
 
 void main() {
@@ -230,10 +234,11 @@ void main() {
       final covered = <Type>{};
       for (final type in _everyDataType) {
         covered.add(type.runtimeType);
-        // A selector is no field of its own: its sides are.
+        // A selector is no field of its own: its sides are. Nor is a
+        // gradient: its colors are.
         expect(
           type.isDataDependency,
-          type is! HWAppearanceData,
+          type is! HWAppearanceData && type is! HWGradient,
           reason: 'a stored ${type.runtimeType} is no data dependency',
         );
         final name = _fixedFormOf(type);
@@ -247,6 +252,7 @@ void main() {
               isA<HWItemData<dynamic>>(),
               isA<HWPayload<dynamic>>(),
               isA<HWAppearanceData<dynamic>>(),
+              isA<HWGradient>(),
             ),
           );
           continue;

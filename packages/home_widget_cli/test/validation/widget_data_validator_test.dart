@@ -2215,6 +2215,46 @@ void main() {
       );
     });
 
+    test('spells a stored gradient default the way it is written', () {
+      expect(
+        () => validateWidgetData(
+          _declaring(const [
+            HWGradient(
+              'brand',
+              defaultValue: HWGradient.linear(
+                colors: [HWColor.fixed(0xFF000000), HWColor.fixed(0xFFFFFFFF)],
+                stops: [0.25, 1],
+                end: HWAlignment.bottomEnd,
+              ),
+            ),
+            HWGradient(
+              'brand',
+              defaultValue: HWGradient.radial(
+                colors: [HWColor.fixed(0xFF000000), HWColor.fixed(0xFFFFFFFF)],
+                radius: 0.75,
+              ),
+            ),
+          ]),
+        ),
+        _throwsMessage(
+          allOf(
+            contains(
+              'HWGradient(defaultValue: HWGradient.linear(colors: '
+              '[HWColor.fixed(0xFF000000), HWColor.fixed(0xFFFFFFFF)], '
+              'stops: [0.25, 1.0], begin: HWAlignment.centerStart, '
+              'end: HWAlignment.bottomEnd))',
+            ),
+            contains(
+              'HWGradient(defaultValue: HWGradient.radial(colors: '
+              '[HWColor.fixed(0xFF000000), HWColor.fixed(0xFFFFFFFF)], '
+              'center: HWAlignment.center, radius: 0.75))',
+            ),
+            isNot(contains('Instance of')),
+          ),
+        ),
+      );
+    });
+
     test('reports a preview instant as its ISO text when a key clashes', () {
       expect(
         () => validateWidgetData(

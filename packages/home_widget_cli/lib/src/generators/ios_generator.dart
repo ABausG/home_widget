@@ -343,11 +343,16 @@ struct ${widgetClassName}Entry: TimelineEntry {
     );
 
     final customBgColor = spec.data.iOS?.backgroundColor;
+    final bgGradient = spec.data.iOS?.backgroundGradient;
     final applyPadding = spec.data.iOS?.applyContentPadding ?? true;
-    final hasCustomBg = customBgColor != null;
-    final hasOptionalBg =
-        customBgColor != null && !hwSwiftColorIsConstant(customBgColor);
+    final hasCustomBg = customBgColor != null || bgGradient != null;
+    final hasOptionalBg = bgGradient == null &&
+        customBgColor != null &&
+        !hwSwiftColorIsConstant(customBgColor);
     final containerBackgroundModifier = switch (customBgColor) {
+      _ when bgGradient != null => '.applyContainerBackground(gradient: '
+          '${hwSwiftGradient(bgGradient, dataExpr)}, fallback: '
+          '${customBgColor == null ? 'nil' : hwSwiftColorValue(customBgColor, dataExpr)})',
       null => '.applyContainerBackground()',
       final color when hasOptionalBg => '.applyContainerBackground(optional: '
           '${hwSwiftColor(color, dataExpr: dataExpr)})',
@@ -460,9 +465,11 @@ struct ${widgetClassName}Entry: TimelineEntry {
         swiftViewModifiers: {
           ...spec.effectiveWidgetTree.swiftViewModifiers,
           if (customBgColor != null) ...customBgColor.swiftViewModifiers,
+          if (bgGradient != null) ...bgGradient.swiftViewModifiers,
         },
         hasCustomContainerBackground: hasCustomBg,
         hasOptionalContainerBackground: hasOptionalBg,
+        hasGradientContainerBackground: bgGradient != null,
         applyContentPadding: applyPadding,
       ),
     );

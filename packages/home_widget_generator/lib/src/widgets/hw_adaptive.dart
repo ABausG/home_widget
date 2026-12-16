@@ -100,6 +100,25 @@ class HWAdaptive extends HWWidget {
     return sized == null ? null : HWAdaptive(ios: sized, android: android);
   }
 
+  @override
+  HWWidget _kotlinGradientSized(
+          _HWKotlinLength width, _HWKotlinLength height) =>
+      HWAdaptive(
+        ios: ios,
+        android: android._kotlinGradientSized(width, height),
+      );
+
+  @override
+  HWWidget _kotlinGradientFilled(
+    _HWKotlinLength width,
+    _HWKotlinLength height, [
+    HWEmitContext? context,
+  ]) =>
+      HWAdaptive(
+        ios: ios,
+        android: android._kotlinGradientFilled(width, height, context),
+      );
+
   /// The Android side's, the only one Glance draws.
   @override
   HWWidget? _kotlinFilling({

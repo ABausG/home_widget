@@ -108,6 +108,25 @@ abstract class HWConditional extends HWWidget implements HWDataWidget {
     return _withBranches(first ?? firstBranch, second ?? secondBranch);
   }
 
+  @override
+  HWWidget _kotlinGradientSized(
+          _HWKotlinLength width, _HWKotlinLength height) =>
+      _withBranches(
+        firstBranch._kotlinGradientSized(width, height),
+        secondBranch._kotlinGradientSized(width, height),
+      );
+
+  @override
+  HWWidget _kotlinGradientFilled(
+    _HWKotlinLength width,
+    _HWKotlinLength height, [
+    HWEmitContext? context,
+  ]) =>
+      _withBranches(
+        firstBranch._kotlinGradientFilled(width, height, context),
+        secondBranch._kotlinGradientFilled(width, height, context),
+      );
+
   /// The branch taken is only known at runtime, so a stack lays out each of
   /// them by what it needs itself.
   @override
@@ -246,12 +265,15 @@ class HWDataExists extends HWConditional {
   Set<HWNativeHelper> get renderHelpers => {
         if (imageLeafOf(data) != null) HWNativeHelper.hwImageExists,
         if (data is HWAppearanceData) ...HWAppearanceChoice.pickHelpers,
+        if (data.readValues.any((value) => value is HWGradient))
+          HWNativeHelper.hwDecodeGradient,
       };
 
   /// An image counts as present when there is an image to display for it:
   /// a saved file still on disk, or an asset key that names an asset the app
   /// shipped with. [HWNativeHelper.hwImageExists] decides, on the same routing
-  /// [HWNativeHelper.hwDecodeImage] renders through.
+  /// [HWNativeHelper.hwDecodeImage] renders through. A stored gradient counts
+  /// as present when what is stored can be drawn.
   ///
   /// An [HWAppearanceData] is present when the side it picks, falling back
   /// the way it does, is: each side the way it is on its own, a stored one
@@ -292,6 +314,10 @@ class HWDataExists extends HWConditional {
       side.isFixed && imageLeafOf(side) == null;
 
   static String _swiftPresent(HWDataType<dynamic> data, String dataExpr) {
+    if (data is HWGradient) {
+      return '${HWNativeHelper.hwDecodeGradient.name}'
+          '(${data.swiftAccess(dataExpr)}) != nil';
+    }
     if (imageLeafOf(data) == null) {
       return '${data.swiftAccess(dataExpr)} != nil';
     }
@@ -302,6 +328,10 @@ class HWDataExists extends HWConditional {
   }
 
   static String _kotlinPresent(HWDataType<dynamic> data, String dataExpr) {
+    if (data is HWGradient) {
+      return '${HWNativeHelper.hwDecodeGradient.name}'
+          '(${data.kotlinAccess(dataExpr)}) != null';
+    }
     if (imageLeafOf(data) == null) {
       return '${data.kotlinAccess(dataExpr)} != null';
     }

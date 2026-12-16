@@ -15,6 +15,7 @@ import '../utils/string_literals.dart';
 import 'hw_alignment.dart';
 import 'hw_color.dart';
 import 'hw_emit_context.dart';
+import 'hw_gradient.dart';
 import 'hw_generatable.dart';
 import 'hw_size.dart';
 import 'hw_text_style.dart';
@@ -109,6 +110,21 @@ sealed class HWSingleChildWidget extends HWWidget {
   /// Whether this wrapper's Glance output is [child]'s with a modifier put on
   /// the child's own composable, rather than a composable of its own.
   bool get _kotlinInjectsIntoChild => true;
+
+  /// The child's, for a wrapper whose modifier lands on the child's own
+  /// composable.
+  @override
+  bool get _kotlinPaintsBackground =>
+      _kotlinInjectsIntoChild && child._kotlinPaintsBackground;
+
+  /// A wrapper whose modifier lands on the child's composable passes the size
+  /// on to it.
+  @override
+  HWWidget _kotlinGradientSized(
+          _HWKotlinLength width, _HWKotlinLength height) =>
+      _kotlinInjectsIntoChild
+          ? _wrapping(child._kotlinGradientSized(width, height))
+          : this;
 
   /// This wrapper around [widget] in place of [child].
   HWSingleChildWidget _wrapping(HWWidget widget);
@@ -390,6 +406,57 @@ sealed class HWWidget implements HWGeneratable {
     bool placing = false,
   }) =>
       null;
+
+  /// Whether this widget's outermost Glance composable already carries a
+  /// background, which a background injected into it would replace: for one
+  /// whose output is picked where it sits, whether any widget it picks from
+  /// does.
+  bool get _kotlinPaintsBackground =>
+      _kotlinChoices(null)?.any((widget) => widget._kotlinPaintsBackground) ??
+      false;
+
+  /// [_kotlinPaintsBackground], for the root background `home_widget_cli`
+  /// puts around the tree.
+  ///
+  /// Codegen-internal: consumed by `home_widget_cli`, not by app code.
+  bool get kotlinPaintsBackground => _kotlinPaintsBackground;
+
+  /// The axes any widget Glance can render where this one sits fills, laid
+  /// out inside the `Box` of the root background `home_widget_cli` puts
+  /// around the tree.
+  ///
+  /// Codegen-internal: consumed by `home_widget_cli`, not by app code.
+  HWKotlinRoom get kotlinLandingRoom => _kotlinLandingRoom(this);
+
+  /// This widget with the composable a size of [width] × [height] is
+  /// injected into knowing that size, for a gradient drawn at its aspect
+  /// ratio; `this` where no gradient takes the size.
+  HWWidget _kotlinGradientSized(
+          _HWKotlinLength width, _HWKotlinLength height) =>
+      this;
+
+  /// This widget laid out in a box of [width] × [height]: the size is its
+  /// own where every widget Glance can render here fills both axes, and a
+  /// choice asks each widget it picks from on its own. [context] decides the
+  /// slots of an [HWSizeAdaptive].
+  HWWidget _kotlinGradientFilled(
+    _HWKotlinLength width,
+    _HWKotlinLength height, [
+    HWEmitContext? context,
+  ]) =>
+      _kotlinFillsBoth(this) ? _kotlinGradientSized(width, height) : this;
+
+  /// This widget laid out in the whole widget less [inset] dp on each side,
+  /// so that every gradient taking the size from it is drawn at the widget's
+  /// own aspect ratio. [context] decides the slots of an [HWSizeAdaptive].
+  ///
+  /// Codegen-internal: consumed by `home_widget_cli`, not by app code.
+  HWWidget kotlinFillingWidget({double inset = 0, HWEmitContext? context}) =>
+      _kotlinGradientFilled(
+        _HWKotlinLength.ofWidget(2 * inset),
+        _HWKotlinLength.ofWidget(2 * inset),
+        context,
+      );
 
   /// This widget with every picture Glance draws where it sits filling the
   /// axes asked for, or null when it draws none that can.
@@ -723,7 +790,7 @@ HWKotlinRoom _kotlinFillingRoom(
 /// `Column` or `Row` running along [axis]: the axes the child, laid out inside
 /// the `Box`, fills there.
 HWKotlinRoom _kotlinBoxRoom(HWWidget child, HWAxis? axis) {
-  final asked = child.kotlinRoomIn(null);
+  final asked = _kotlinLandingRoom(child);
   return _kotlinFillingRoom(
     axis,
     fillsWidth: asked.fillsWidth,
@@ -731,10 +798,62 @@ HWKotlinRoom _kotlinBoxRoom(HWWidget child, HWAxis? axis) {
   );
 }
 
+/// The axes any widget Glance can render where [widget] sits fills, laid out
+/// inside a `Box`.
+HWKotlinRoom _kotlinLandingRoom(HWWidget widget) {
+  var fillsWidth = false;
+  var fillsHeight = false;
+  for (final landing in _kotlinLandings(widget)) {
+    final room = landing.kotlinRoomIn(null);
+    fillsWidth |= room.fillsWidth;
+    fillsHeight |= room.fillsHeight;
+  }
+  return HWKotlinRoom(fillsWidth: fillsWidth, fillsHeight: fillsHeight);
+}
+
 /// [size] less [by], a finite size never below zero and an open or infinite
 /// one as it is.
 double? _inset(double? size, double by) =>
     size == null || size.isInfinite ? size : (size - by).clamp(0.0, size);
+
+/// The length Glance knows a box at along one axis: [dp] dp, or with
+/// [ofWidget] the whole widget's along that axis less [dp].
+class _HWKotlinLength {
+  final double dp;
+  final bool ofWidget;
+
+  const _HWKotlinLength(this.dp) : ofWidget = false;
+
+  const _HWKotlinLength.ofWidget([this.dp = 0]) : ofWidget = true;
+
+  /// This length less [by].
+  _HWKotlinLength inset(double by) => ofWidget
+      ? _HWKotlinLength.ofWidget(dp + by)
+      : _HWKotlinLength(_inset(dp, by)!);
+
+  /// The Kotlin `Float` of this length along [axis], `width` or `height`.
+  String kotlin(String axis) {
+    if (!ofWidget) return '${dp}f';
+    final whole = 'LocalSize.current.$axis.value';
+    return dp == 0 ? whole : 'maxOf(0f, $whole - ${dp}f)';
+  }
+}
+
+/// Whether either axis of [size] is the whole widget's.
+bool _kotlinOfWidget((_HWKotlinLength, _HWKotlinLength)? size) =>
+    size != null && (size.$1.ofWidget || size.$2.ofWidget);
+
+/// Whether Glance renders something where [widget] sits and every widget it
+/// can render there fills both axes, and so takes the size of the box it is
+/// laid out in.
+bool _kotlinFillsBoth(HWWidget widget) {
+  final landings = _kotlinLandings(widget);
+  return landings.isNotEmpty &&
+      landings.every((w) {
+        final room = w.kotlinRoomIn(null);
+        return room.fillsWidth && room.fillsHeight;
+      });
+}
 
 /// The fixed children of the [stack], `HWColumn`, `HWRow` or `HWStack`, [obj]
 /// holds.

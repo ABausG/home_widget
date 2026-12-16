@@ -22,3 +22,46 @@ HWText(
 ```
 
 See [Text size](/generator/widgets/hw-text#text-size).
+
+## Outer Background Colors Are No Longer Dropped on Android
+
+On Android, a background color wrapped around a widget that already paints its own background is now drawn in a separate Glance `Box` — with the child filling it wherever the outer box has a size — instead of being injected onto the child's composable. Before 0.6.0, both backgrounds landed on the same composable and Glance dropped the outer one, leaving only the inner background visible.
+
+What can look different on Android after regenerating:
+
+- **Nested backgrounds:** An [`HWColoredBox`](/generator/widgets/hw-colored-box), or an [`HWDecoratedBox`](/generator/widgets/hw-decorated-box) with only a `color` (no border or gradient), around a child that paints its own background now renders as a separate box behind the child, matching iOS and Flutter. You will see it where the inner decoration has rounded corners, a semi-transparent color, or a missing stored color.
+- **Outer color around conditional or adaptive widgets:** An outer `HWColoredBox` or color-only `HWDecoratedBox` around [`HWDataExists`](/generator/widgets/hw-conditional), [`HWBoolConditional`](/generator/widgets/hw-conditional), [`HWSizeAdaptive`](/generator/widgets/hw-size-adaptive), or [`HWAppearanceAdaptive`](/generator/widgets/hw-appearance-adaptive) goes into each branch, and any branch that paints its own background gets the separate box.
+- **Borders and padding around conditional or adaptive widgets:** A border or [`HWPadding`](/generator/widgets/hw-padding) around a conditional or adaptive widget now takes the room any of its branches asks for (before, a bordered box around one did not stretch in an `HWRow` or `HWColumn`).
+- **Unfilled widget root:** With `HomeWidgetAndroidConfiguration(fillWidgetContent: false)`, the widget `backgroundColor` (including the default `HWDefaultColor(HWColorRole.defaultBackground)`) is now drawn behind root content that paints its own background — including a conditional or adaptive root whose branch paints a background — and the root keeps the room its content fills.
+- **Baseline rows:** Text inside an outer color that now renders in its own `Box` no longer aligns by baseline in an [`HWRow`](/generator/widgets/hw-row) with [`HWCrossAxisAlignment.baseline`](/generator/styling/hw-alignment#hwcrossaxisalignment).
+
+To keep the old look where an outer color used to be hidden, remove the outer `HWColoredBox` or `HWBoxDecoration.color`:
+
+```dart
+HWColoredBox( // [!code --]
+  color: HWColor.fixed(0xFFEEEEEE), // [!code --]
+  child: HWDecoratedBox( // [!code --]
+    decoration: HWBoxDecoration( // [!code --]
+      color: HWColor.fixed(0xFF2196F3), // [!code --]
+      borderRadius: HWBorderRadius.circular(12), // [!code --]
+    ), // [!code --]
+    child: HWText(HWString.fixed('Card')), // [!code --]
+  ), // [!code --]
+) // [!code --]
+HWDecoratedBox( // [!code ++]
+  decoration: HWBoxDecoration( // [!code ++]
+    color: HWColor.fixed(0xFF2196F3), // [!code ++]
+    borderRadius: HWBorderRadius.circular(12), // [!code ++]
+  ), // [!code ++]
+  child: HWText(HWString.fixed('Card')), // [!code ++]
+) // [!code ++]
+```
+
+For an unfilled widget root (`fillWidgetContent: false`), set `backgroundColor: null` on [`HomeWidgetAndroidConfiguration`](/generator/annotation#homewidgetandroidconfiguration) to keep the root unpainted:
+
+```dart
+HomeWidgetAndroidConfiguration(
+  fillWidgetContent: false,
+  backgroundColor: null, // [!code ++]
+)
+```
