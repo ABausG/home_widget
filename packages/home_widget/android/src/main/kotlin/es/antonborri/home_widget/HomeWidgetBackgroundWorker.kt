@@ -78,7 +78,14 @@ class HomeWidgetBackgroundWorker(private val context: Context, workerParams: Wor
             ?: throw IllegalStateException("Failed to lookup callback information")
 
     withContext(Dispatchers.Main) {
-      engine = FlutterEngine(context)
+      engine =
+          FlutterEngine(context).also {
+            // Listen before the dispatcher starts: it reports HomeWidget.backgroundInitialized as
+            // soon as it runs, and a report that finds no handler is lost, which leaves every
+            // later interaction queued until the process ends.
+            channel = MethodChannel(it.dartExecutor.binaryMessenger, CHANNEL_NAME)
+            channel.setMethodCallHandler(this@HomeWidgetBackgroundWorker)
+          }
       val callback =
           DartExecutor.DartCallback(
               context.assets,
