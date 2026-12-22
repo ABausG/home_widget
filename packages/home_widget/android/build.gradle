@@ -1,5 +1,5 @@
-group 'es.antonborri.home_widget'
-version '1.0-SNAPSHOT'
+group = 'es.antonborri.home_widget'
+version = '1.0-SNAPSHOT'
 
 buildscript {
     ext.kotlin_version = '1.9.0'
@@ -34,7 +34,7 @@ if (!useBuiltInKotlin) {
 android {
     // Conditional for compatibility with AGP <4.2.
     if (project.android.hasProperty("namespace")) {
-        namespace 'es.antonborri.home_widget'
+        namespace = 'es.antonborri.home_widget'
     }
     compileSdk 35
 
