@@ -1212,6 +1212,12 @@ void _ensureWidgetExtensionObjects(
     if (missing.isNotEmpty) editor.insertObjects(isa, missing.join());
   }
 
+  final embedPhaseId = _embedExtensionsPhaseId(
+    editor.project,
+    runnerTargetId: anchors.runnerTargetId,
+    ownPhaseId: ids.copyFilesPhaseId,
+  );
+
   insertMissing('PBXBuildFile', {
     ids.embedBuildFileId: '''
 \t\t${ids.embedBuildFileId} /* $widgetClassName.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = ${ids.productFileRefId} /* $widgetClassName.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -1244,9 +1250,10 @@ void _ensureWidgetExtensionObjects(
 ''',
   });
 
-  insertMissing('PBXCopyFilesBuildPhase', {
-    ids.copyFilesPhaseId: '''
-\t\t${ids.copyFilesPhaseId} /* Embed Foundation Extensions */ = {
+  if (embedPhaseId == ids.copyFilesPhaseId) {
+    insertMissing('PBXCopyFilesBuildPhase', {
+      ids.copyFilesPhaseId: '''
+\t\t${ids.copyFilesPhaseId} /* $_embedExtensionsPhaseName */ = {
 \t\t\tisa = PBXCopyFilesBuildPhase;
 \t\t\tbuildActionMask = 2147483647;
 \t\t\tdstPath = "";
@@ -1254,11 +1261,12 @@ void _ensureWidgetExtensionObjects(
 \t\t\tfiles = (
 \t\t\t\t${ids.embedBuildFileId} /* $widgetClassName.appex in Embed Foundation Extensions */,
 \t\t\t);
-\t\t\tname = "Embed Foundation Extensions";
+\t\t\tname = "$_embedExtensionsPhaseName";
 \t\t\trunOnlyForDeploymentPostprocessing = 0;
 \t\t};
 ''',
-  });
+    });
+  }
 
   insertMissing('PBXFileReference', {
     ids.productFileRefId: '''
@@ -1447,16 +1455,16 @@ void _ensureWidgetExtensionObjects(
 
   final runnerPhases =
       editor.project.object(anchors.runnerTargetId)!.strings('buildPhases');
-  if (newTarget || !runnerPhases.contains(ids.copyFilesPhaseId)) {
+  if (newTarget || !runnerPhases.contains(embedPhaseId)) {
     _ensureRunnerEmbedsWidgetExtensionInSafeOrder(
       editor,
       runnerTargetId: anchors.runnerTargetId,
-      embedCopyPhaseId: ids.copyFilesPhaseId,
+      embedCopyPhaseId: embedPhaseId,
     );
   }
   editor
     ..addArrayEntry(
-      ids.copyFilesPhaseId,
+      embedPhaseId,
       'files',
       ids.embedBuildFileId,
       comment: '$widgetClassName.appex in Embed Foundation Extensions',
@@ -2784,6 +2792,35 @@ Future<void> ensureWidgetExtensionDevelopmentTeamInXcodeProject({
 /// The `ios/` directory holding the `.xcodeproj` of [pbxprojFile].
 Directory _projectDirOf(File pbxprojFile) => pbxprojFile.parent.parent;
 
+const _embedExtensionsPhaseName = 'Embed Foundation Extensions';
+
+/// The id of the Runner build phase a widget extension is embedded through.
+///
+/// That is [ownPhaseId], the phase this patcher made for the widget, while the
+/// project still has it. A widget without one joins the phase Runner already
+/// embeds its app extensions with, whether Xcode or this patcher made that
+/// one, as Xcode keeps a single such phase per target. [ownPhaseId] is only
+/// used for a new phase when Runner has none.
+String _embedExtensionsPhaseId(
+  Pbxproj project, {
+  required String runnerTargetId,
+  required String ownPhaseId,
+}) {
+  if (project.object(ownPhaseId) != null) return ownPhaseId;
+  final runner = project.object(runnerTargetId);
+  if (runner == null) return ownPhaseId;
+  return project
+          .buildPhasesOf(runner, 'PBXCopyFilesBuildPhase')
+          .where(
+            (phase) =>
+                phase.string('name') == _embedExtensionsPhaseName &&
+                phase.string('dstSubfolderSpec') == '13',
+          )
+          .firstOrNull
+          ?.id ??
+      ownPhaseId;
+}
+
 /// Puts the extension's embed phase into Runner's build phases in an order
 /// that does not create a build cycle.
 ///
@@ -2796,7 +2833,7 @@ void _ensureRunnerEmbedsWidgetExtensionInSafeOrder(
   required String embedCopyPhaseId,
 }) {
   final project = editor.project;
-  const title = 'Embed Foundation Extensions';
+  const title = _embedExtensionsPhaseName;
   final phases = project.object(runnerTargetId)?.fields.array('buildPhases');
   if (phases == null) {
     editor.addArrayEntry(

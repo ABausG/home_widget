@@ -371,6 +371,39 @@ void main() {
       }
     });
 
+    test('embeds the widget through the phase Xcode made for its extension',
+        () async {
+      const xcodePhase = '3AAC6A4E2B1CD43900ED5F59';
+      const xcodeEmbed = '3AAC6A492B1CD43900ED5F59';
+
+      final generated = await generate();
+
+      final pbxproj = Pbxproj.parse(generated);
+      final copyPhases = pbxproj.buildPhasesOf(
+        pbxproj.nativeTargetNamed('Runner')!,
+        'PBXCopyFilesBuildPhase',
+      );
+      expect(
+        [
+          for (final phase in copyPhases)
+            if (phase.string('name') == 'Embed Foundation Extensions') phase.id,
+        ],
+        [xcodePhase],
+      );
+      expect(
+        pbxproj.object(xcodePhase)!.strings('files'),
+        [xcodeEmbed, xcodeObjectId('buildfile:embed:$_widget')],
+      );
+      expect(pbxproj.object(xcodeObjectId('phase:copy:$_widget')), isNull);
+      // "Embed Frameworks" copies to another destination and is left alone.
+      expect(
+        pbxproj.object('9705A1C41CF9048500538489')!.strings('files'),
+        isEmpty,
+      );
+      expect(_undefinedReferences(generated), isEmpty);
+      expect(await generate(), generated);
+    });
+
     test('adds configurations for a flavor introduced later', () async {
       final before = Pbxproj.parse(await generate());
       final extension = before.nativeTargetNamed(_widget)!;
@@ -520,7 +553,10 @@ void main() {
       final editor = PbxprojEditor.parsed(wired);
       final items = runner.fields.array('buildPhases')!.items;
       final embed = items.singleWhere(
-        (item) => item.string == xcodeObjectId('phase:copy:$_widget'),
+        (item) => wired
+            .object(item.string)!
+            .strings('files')
+            .contains(xcodeObjectId('buildfile:embed:$_widget')),
       );
       editor.setArrayItems(runner.id, 'buildPhases', [
         editor.itemText(embed),
@@ -864,8 +900,13 @@ void main() {
       final pbxproj = Pbxproj.parse(renamed.readAsStringSync());
       expect(dependsOnWidget(pbxproj, 'MyApp'), isTrue);
       expect(
-        pbxproj.nativeTargetNamed('MyApp')!.strings('buildPhases'),
-        contains(xcodeObjectId('phase:copy:$_widget')),
+        pbxproj
+            .buildPhasesOf(
+              pbxproj.nativeTargetNamed('MyApp')!,
+              'PBXCopyFilesBuildPhase',
+            )
+            .expand((phase) => phase.strings('files')),
+        contains(xcodeObjectId('buildfile:embed:$_widget')),
       );
       final extensionSettings = _settingsByConfiguration(pbxproj, _widget);
       expect(
