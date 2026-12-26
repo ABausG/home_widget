@@ -4204,10 +4204,12 @@ void main() {
     final embedPhase =
         '${xcodeObjectId('phase:copy:GreetingHomeWidget')} /* Embed Foundation Extensions */';
 
-    Future<String> patch() async {
+    Future<String> patch([
+      String widgetClassName = 'GreetingHomeWidget',
+    ]) async {
       await ensureWidgetExtensionTargetInXcodeProject(
         pbxprojFile: pbxprojFile,
-        widgetClassName: 'GreetingHomeWidget',
+        widgetClassName: widgetClassName,
       );
       return pbxprojFile.readAsStringSync();
     }
@@ -4263,6 +4265,91 @@ void main() {
         '\t\t\t\t3B06AD1E1E4923F5004D2608 /* Thin Binary */,\n'
         '\t\t\t);\n',
       );
+    });
+
+    test('embeds a second widget through the phase of the first', () async {
+      pbxprojFile.writeAsStringSync(_buildFlavoredPbxproj(flavors: const []));
+
+      await patch();
+      final result = await patch('OtherHomeWidget');
+
+      expect(
+        'Embed Foundation Extensions'.allMatches(runnerBuildPhases(result)),
+        hasLength(1),
+      );
+      final pbxproj = Pbxproj.parse(result);
+      expect(
+        pbxproj
+            .object(xcodeObjectId('phase:copy:GreetingHomeWidget'))!
+            .strings('files'),
+        [
+          xcodeObjectId('buildfile:embed:GreetingHomeWidget'),
+          xcodeObjectId('buildfile:embed:OtherHomeWidget'),
+        ],
+      );
+      expect(
+        pbxproj.object(xcodeObjectId('phase:copy:OtherHomeWidget')),
+        isNull,
+      );
+      expect(await patch('OtherHomeWidget'), result);
+    });
+
+    test('moves the phase it reuses ahead of the script phases', () async {
+      // Xcode appends the phase of a new extension target after "Thin Binary".
+      pbxprojFile.writeAsStringSync(
+        _buildFlavoredPbxproj(flavors: const [])
+            .replaceFirst(
+              runnerPhases,
+              '\t\t\tbuildPhases = (\n'
+              '\t\t\t\t97C146EA1CF9000F007C117D /* Sources */,\n'
+              '\t\t\t\t97C146EB1CF9000F007C117D /* Frameworks */,\n'
+              '\t\t\t\t97C146EC1CF9000F007C117D /* Resources */,\n'
+              '\t\t\t\t3B06AD1E1E4923F5004D2608 /* Thin Binary */,\n'
+              '\t\t\t\tC0DE00000000000000000002 /* Embed Foundation Extensions */,\n'
+              '\t\t\t);\n',
+            )
+            .replaceFirst(
+              '/* Begin PBXSourcesBuildPhase section */',
+              '/* Begin PBXCopyFilesBuildPhase section */\n'
+                  '\t\tC0DE00000000000000000002 /* Embed Foundation Extensions */ = {\n'
+                  '\t\t\tisa = PBXCopyFilesBuildPhase;\n'
+                  '\t\t\tdstSubfolderSpec = 13;\n'
+                  '\t\t\tfiles = (\n'
+                  '\t\t\t);\n'
+                  '\t\t\tname = "Embed Foundation Extensions";\n'
+                  '\t\t};\n'
+                  '/* End PBXCopyFilesBuildPhase section */\n'
+                  '\n'
+                  '/* Begin PBXShellScriptBuildPhase section */\n'
+                  '\t\t3B06AD1E1E4923F5004D2608 /* Thin Binary */ = {\n'
+                  '\t\t\tisa = PBXShellScriptBuildPhase;\n'
+                  '\t\t\tname = "Thin Binary";\n'
+                  '\t\t};\n'
+                  '/* End PBXShellScriptBuildPhase section */\n'
+                  '\n'
+                  '/* Begin PBXSourcesBuildPhase section */',
+            ),
+      );
+
+      final result = await patch();
+
+      expect(
+        runnerBuildPhases(result),
+        '\t\t\tbuildPhases = (\n'
+        '\t\t\t\t97C146EA1CF9000F007C117D /* Sources */,\n'
+        '\t\t\t\t97C146EB1CF9000F007C117D /* Frameworks */,\n'
+        '\t\t\t\t97C146EC1CF9000F007C117D /* Resources */,\n'
+        '\t\t\t\tC0DE00000000000000000002 /* Embed Foundation Extensions */,\n'
+        '\t\t\t\t3B06AD1E1E4923F5004D2608 /* Thin Binary */,\n'
+        '\t\t\t);\n',
+      );
+      expect(
+        Pbxproj.parse(result)
+            .object('C0DE00000000000000000002')!
+            .strings('files'),
+        [xcodeObjectId('buildfile:embed:GreetingHomeWidget')],
+      );
+      expect(await patch(), result);
     });
 
     test('creates the build phases of a Runner that has none', () async {
