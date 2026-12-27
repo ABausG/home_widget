@@ -1787,7 +1787,12 @@ void main() {
               ),
             ),
             HWDecoratedBox(
-              decoration: HWBoxDecoration(gradient: HWGradient('brand')),
+              decoration: HWBoxDecoration(
+                gradient: HWGradient(
+                  'brand',
+                  colorSpace: HWGradientColorSpace.perceptual,
+                ),
+              ),
               child: HWText(HWString.fixed('brand')),
             ),
           ],

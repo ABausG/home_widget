@@ -70,8 +70,9 @@ Use `HWGradient('key')` when the gradient comes from your app at runtime — its
 | `key` | `String` | required | Storage key for the gradient. |
 | `defaultValue` | `HWGradient?` | `null` | Fallback gradient used when nothing is stored. Must be written with `HWGradient.linear`, `HWGradient.radial`, or `HWGradient.sweep` using `HWColor.fixed` colors only. |
 | `previewValue` | `HWGradient?` | `null` | Sample gradient shown in the [widget gallery](/generator/previews) when nothing is stored. Same rules as `defaultValue`. |
+| `colorSpace` | `HWGradientColorSpace` | `HWGradientColorSpace.srgb` | How the colors between two stops are blended — see [Color space](#color-space). Also applies to `defaultValue` and `previewValue`. |
 
-Passing a stored `HWGradient`, an `HWGradient.elliptical`, a stored `HWColor`, or an `HWDefaultColor` inside `defaultValue` or `previewValue` fails generation — both defaults are written into the widget as constant JSON, and Flutter has no elliptical `Gradient` for `getData()` to return. Likewise, `saveData` cannot store an elliptical gradient.
+Passing a stored `HWGradient`, an `HWGradient.elliptical`, a stored `HWColor`, or an `HWDefaultColor` inside `defaultValue` or `previewValue` fails generation — both defaults are written into the widget as constant JSON, and Flutter has no elliptical `Gradient` for `getData()` to return. Likewise, `saveData` cannot store an elliptical gradient. A `defaultValue` or `previewValue` with `colorSpace: HWGradientColorSpace.perceptual` fails generation too: set it on the `HWGradient('key')` itself.
 
 ```dart
 const heroGradient = HWGradient(
@@ -162,11 +163,12 @@ A stored `HWGradient('key')` cannot sit inside `HWJson`, `HWTimedData`, or `HWIt
 
 When the geometry stays fixed in the schema — or when you want an elliptical gradient, system color roles (`HWDefaultColor`), or `HWJson`, `HWTimedData`, or `HWItemData` stop colors — use `HWGradient.linear`, `HWGradient.radial`, `HWGradient.elliptical`, or `HWGradient.sweep`.
 
-All four constructors take `colors` (at least two [color values](/generator/styling/hw-color)) and an optional `stops` list:
+All four constructors take `colors` (at least two [color values](/generator/styling/hw-color)), an optional `stops` list, and an optional `colorSpace`:
 
 - **`colors`** must contain at least two non-null color values.
 - **`stops`** is optional. When omitted, colors are spread evenly from `0.0` to `1.0`. When given, it must have the same length as `colors`, with every value in `0.0` to `1.0` and never decreasing. Two equal adjacent stops draw a hard edge.
 - **`begin`**, **`end`**, and **`center`** use the directional [`HWAlignment`](/generator/styling/hw-alignment) values and mirror in right-to-left layouts.
+- **`colorSpace`** decides how the colors between two stops are blended — see [Color space](#color-space).
 
 ### Linear (`HWGradient.linear`)
 
@@ -178,6 +180,7 @@ Runs in a straight line from `begin` (the first color) to `end` (the last color)
 | `stops` | `List<double>?` | `null` | Position of each color from `0.0` to `1.0`, one per color, non-decreasing. |
 | `begin` | `HWAlignment` | `HWAlignment.centerStart` | Start point of the gradient. Must differ from `end`. |
 | `end` | `HWAlignment` | `HWAlignment.centerEnd` | End point of the gradient. Must differ from `begin`. |
+| `colorSpace` | `HWGradientColorSpace` | `HWGradientColorSpace.srgb` | How the colors between two stops are blended — see [Color space](#color-space). |
 
 Setting `begin` and `end` to the same alignment fails generation.
 
@@ -216,6 +219,7 @@ Radiates outward in a circle from `center` (the first color) to `radius` (the la
 | `stops` | `List<double>?` | `null` | Position of each color from `0.0` to `1.0`, one per color, non-decreasing. |
 | `center` | `HWAlignment` | `HWAlignment.center` | Center point of the circle. |
 | `radius` | `double` | `0.5` | Radius as a fraction of the box's shortest side. Must be finite and greater than `0`; may exceed `1.0`. |
+| `colorSpace` | `HWGradientColorSpace` | `HWGradientColorSpace.srgb` | How the colors between two stops are blended — see [Color space](#color-space). |
 
 A `radius` of `0.5` reaches the midpoint of the box's shorter edges. Values greater than `1.0` extend past the shorter edges. Setting `radius` to `0`, a negative number, or a non-finite number fails generation. On Android, give the box a fixed width and height so the circle is not stretched into an ellipse — see [Android](#android).
 
@@ -251,6 +255,7 @@ A radial gradient stretched to the box's proportions, like SwiftUI's `Elliptical
 | `stops` | `List<double>?` | `null` | Position of each color from `0.0` to `1.0`, one per color, non-decreasing. |
 | `center` | `HWAlignment` | `HWAlignment.center` | Center point of the ellipse. |
 | `radius` | `double` | `0.5` | Fraction of the box's width horizontally and of its height vertically. Must be finite and greater than `0`; may exceed `1.0`. |
+| `colorSpace` | `HWGradientColorSpace` | `HWGradientColorSpace.srgb` | How the colors between two stops are blended — see [Color space](#color-space). |
 
 A `radius` of `0.5` around `HWAlignment.center` touches all four edges. Setting `radius` to `0`, a negative number, or a non-finite number fails generation.
 
@@ -289,6 +294,7 @@ Sweeps clockwise around `center` from `startAngle` to `endAngle`, like Flutter's
 | `center` | `HWAlignment` | `HWAlignment.center` | Center point the gradient sweeps around. |
 | `startAngle` | `double` | `0.0` | Start angle in radians, within `0` to `2 * math.pi`. |
 | `endAngle` | `double` | `2 * math.pi` | End angle in radians, within `0` to `2 * math.pi` and greater than `startAngle`. |
+| `colorSpace` | `HWGradientColorSpace` | `HWGradientColorSpace.srgb` | How the colors between two stops are blended — see [Color space](#color-space). |
 
 Angle `0` points toward the end edge (3 o'clock in left-to-right layouts). Before `startAngle` the first color shows; after `endAngle` the last color shows. Angles outside `0` to `2 * math.pi`, or `endAngle <= startAngle`, fail generation. On Android, give the box a fixed width and height so the sweep is not stretched to the box's aspect ratio — see [Android](#android).
 
@@ -367,6 +373,33 @@ HWColumn.builder(
   ),
 )
 ```
+
+## Color space
+
+`colorSpace` decides which colors show between two stops. The stops themselves always keep their exact colors.
+
+| Value | Between two stops |
+| --- | --- |
+| `HWGradientColorSpace.srgb` (default) | Blends in sRGB, like Flutter does. The widget shows the same colors as the gradient in your app. |
+| `HWGradientColorSpace.perceptual` | Blends in evenly perceived steps, SwiftUI's own look. Some pairs, such as blue and yellow, blend without a grey middle. |
+
+```dart
+const morningSky = HWGradient.linear(
+  colors: [HWColor.fixed(0xFF0000FF), HWColor.fixed(0xFFFFFF00)],
+  colorSpace: HWGradientColorSpace.perceptual,
+);
+```
+
+- The option works for every kind of gradient, including a stored `HWGradient('key', colorSpace: ...)`.
+- It has no effect on iOS 14 and 15, where the system decides how colors blend.
+- It only changes how the widget draws the gradient. The saved format, `saveData`, and `getData` stay the same, so two slots can show the same key in different color spaces.
+- Each side of an `HWAppearanceData` keeps its own `colorSpace`.
+
+### Fading to a transparent color
+
+A gradient that fades to a transparent color looks different in the widget than in Flutter. Flutter also mixes in the hidden color of the transparent end; iOS and Android do not. `Colors.transparent` is transparent black, so a fade to it looks greyer in your app than in the widget.
+
+For example, halfway from `0xFF2196F3` to `0x00FF9800` over white, Flutter shows `(200, 203, 188)` and the widget `(144, 203, 249)`. To get the same fade in both, use the visible color with zero alpha as the transparent end, such as `0xFF2196F3` to `0x002196F3`.
 
 ## Where a gradient goes
 
@@ -581,6 +614,7 @@ Glance has no native gradient modifier, so the generated Android widget draws ea
 
 ### iOS
 
+- On iOS 16+, gradients are blended in their [`colorSpace`](#color-space). iOS 14 and 15 offer no choice of one.
 - Rendered natively with SwiftUI `LinearGradient`, `RadialGradient` (sized against `min(width, height)` via `GeometryReader`), `EllipticalGradient` (iOS 15+; scaled `RadialGradient` below iOS 15), and `AngularGradient`, flipped in right-to-left layouts unless stored with `Alignment`, and clipped with `RoundedRectangle(cornerRadius:)`.
 - `HomeWidgetIOSConfiguration.backgroundGradient` uses `containerBackground(for: .widget)` on iOS 17+ and falls back to `.background(...)` on earlier versions.
 - Appearance changes switch live between light, dark, Tinted, Clear, and Lock Screen modes.

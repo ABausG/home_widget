@@ -159,6 +159,36 @@ const roleColorPreview = HWGradient(
     ],
   ),
 );
+const perceptualLinear = HWGradient.linear(
+  colors: [HWColor.fixed(0xFF000000), HWColor.fixed(0xFFFFFFFF)],
+  colorSpace: HWGradientColorSpace.perceptual,
+);
+const perceptualRadial = HWGradient.radial(
+  colors: [HWColor.fixed(0xFF000000), HWColor.fixed(0xFFFFFFFF)],
+  colorSpace: HWGradientColorSpace.perceptual,
+);
+const perceptualElliptical = HWGradient.elliptical(
+  colors: [HWColor.fixed(0xFF000000), HWColor.fixed(0xFFFFFFFF)],
+  colorSpace: HWGradientColorSpace.perceptual,
+);
+const perceptualSweep = HWGradient.sweep(
+  colors: [HWColor.fixed(0xFF000000), HWColor.fixed(0xFFFFFFFF)],
+  colorSpace: HWGradientColorSpace.perceptual,
+);
+const perceptualStored = HWGradient(
+  'brand',
+  defaultValue: HWGradient.linear(
+    colors: [HWColor.fixed(0xFF000000), HWColor.fixed(0xFFFFFFFF)],
+    colorSpace: HWGradientColorSpace.srgb,
+  ),
+  colorSpace: HWGradientColorSpace.perceptual,
+);
+const perceptualDefault = HWGradient('x', defaultValue: perceptualLinear);
+const perceptualPreview = HWGradient(
+  'x',
+  previewValue: perceptualSweep,
+  colorSpace: HWGradientColorSpace.perceptual,
+);
 const storedInJson = HWJson('g', HWGradient('inside'));
 const storedInTimed = HWTimedData(HWGradient('inside'));
 const storedInItem = HWItemData(HWGradient('inside'));
@@ -366,6 +396,33 @@ void main() {
           gradient('ellipticalPicked')! as HWAppearanceData<HWGradient>;
       expect(value.light, isA<HWEllipticalGradient>());
       expect(value.dark, isA<HWRadialGradient>());
+    });
+
+    test('the color space of each kind and of a stored gradient', () {
+      for (final (name, type) in [
+        ('perceptualLinear', isA<HWLinearGradient>()),
+        ('perceptualRadial', isA<HWRadialGradient>()),
+        ('perceptualElliptical', isA<HWEllipticalGradient>()),
+        ('perceptualSweep', isA<HWSweepGradient>()),
+        ('perceptualStored', isA<HWGradient>()),
+      ]) {
+        expect(
+          gradient(name),
+          type.having(
+            (value) => value.colorSpace,
+            'colorSpace',
+            HWGradientColorSpace.perceptual,
+          ),
+          reason: name,
+        );
+      }
+      for (final name in ['linear', 'radial', 'elliptical', 'sweep', 'brand']) {
+        expect(
+          (gradient(name)! as HWGradient).colorSpace,
+          HWGradientColorSpace.srgb,
+          reason: name,
+        );
+      }
     });
 
     test('nothing for an absent slot', () {
@@ -636,8 +693,19 @@ void main() {
       ),
       ('storedColorDefault', 'has colors[1] that is not an HWColor.fixed'),
       ('roleColorPreview', 'has colors[0] that is not an HWColor.fixed'),
+      (
+        'perceptualDefault',
+        'The defaultValue of HWGradient("x") sets colorSpace, which only takes '
+            'effect on the gradient a slot shows. Set it on HWGradient("x") '
+            'itself: HWGradient("x", colorSpace: '
+            'HWGradientColorSpace.perceptual, ...).',
+      ),
+      (
+        'perceptualPreview',
+        'The previewValue of HWGradient("x") sets colorSpace',
+      ),
     ]) {
-      test('rejects a default or preview that is not constant: $name', () {
+      test('rejects a default or preview that cannot be stored: $name', () {
         expect(
           () => gradient(name),
           throwsGeneratorError(contains(message)),

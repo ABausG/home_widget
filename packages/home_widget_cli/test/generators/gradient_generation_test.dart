@@ -797,6 +797,104 @@ void main() {
     expect(ios, contains('case linear, radial, elliptical, sweep'));
   });
 
+  group('a perceptual gradient', () {
+    const perceptual = HWGradientColorSpace.perceptual;
+
+    test('is blended in the slots asking for it only', () async {
+      const tree = HWColumn(
+        children: [
+          HWDecoratedBox(
+            decoration: HWBoxDecoration(gradient: HWGradient('brand')),
+            child: HWText(HWString.fixed('a')),
+          ),
+          HWDecoratedBox(
+            decoration: HWBoxDecoration(
+              gradient: HWGradient(
+                'brand',
+                defaultValue: _fixed,
+                colorSpace: perceptual,
+              ),
+            ),
+            child: HWText(HWString.fixed('b')),
+          ),
+        ],
+      );
+      final spec = _spec(tree: tree);
+      final field = spec.dataFields.single as HWGradient;
+      expect(field.key, 'brand');
+      expect(field.defaultValue, _fixed);
+
+      final android = await kotlin(spec);
+      expect(android, contains('context, hwDecodeGradient(widgetData.brand)'));
+      expect(
+        android,
+        contains('context, hwPerceptual(hwDecodeGradient(widgetData.brand))'),
+      );
+      expect(
+        android,
+        contains('private fun hwPerceptual(gradient: BrandGradientValue?): '
+            'BrandGradientValue? {'),
+      );
+      expect(android, contains('import kotlin.math.pow'));
+
+      final ios = await swift(spec);
+      expect(ios, contains('gradient: hwDecodeGradient(entry.data.brand),'));
+      expect(
+        ios,
+        contains('gradient: hwPerceptual(hwDecodeGradient(entry.data.brand)),'),
+      );
+      expect(ios, contains('func hwPerceptual('));
+    });
+
+    test('stores what any other does', () {
+      HWWidget tree(HWGradientColorSpace colorSpace) => HWDecoratedBox(
+            decoration: HWBoxDecoration(
+              gradient: HWGradient(
+                'brand',
+                defaultValue: _fixed,
+                colorSpace: colorSpace,
+              ),
+            ),
+            child: _tree,
+          );
+      expect(
+        DartHelperGenerator(_spec(tree: tree(perceptual))).generate(),
+        DartHelperGenerator(_spec(tree: tree(HWGradientColorSpace.srgb)))
+            .generate(),
+      );
+    });
+
+    test('paints the background and stamps the preview fingerprint', () async {
+      const gradient = HWGradient.linear(
+        colors: [HWColor.fixed(0xFF000000), HWColor.fixed(0xFFFFFFFF)],
+        begin: HWAlignment.topStart,
+        end: HWAlignment.bottomEnd,
+        colorSpace: perceptual,
+      );
+      final spec = _spec(androidGradient: gradient, iosGradient: gradient);
+      expect(
+        await kotlin(spec),
+        contains('hwGradientBackground(context, hwPerceptual('
+            '${hwKotlinGradient(_fixed, 'null')}), '),
+      );
+      expect(
+        await swift(spec),
+        contains('.applyContainerBackground(gradient: hwPerceptual('
+            '${hwSwiftGradient(_fixed, 'null')}), '),
+      );
+      expect(
+        spec.previewContentHash,
+        isNot(_spec(androidGradient: _fixed).previewContentHash),
+      );
+    });
+
+    test('brings no helper into a widget without one', () async {
+      final spec = _spec(androidGradient: _picked, iosGradient: _picked);
+      expect(await kotlin(spec), isNot(contains('hwPerceptual')));
+      expect(await swift(spec), isNot(contains('hwPerceptual')));
+    });
+  });
+
   group('a stored gradient', () {
     const brand = HWGradient(
       'brand',

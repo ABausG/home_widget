@@ -322,6 +322,150 @@ void main() {
     });
   });
 
+  group('the color space', () {
+    const perceptual = HWGradientColorSpace.perceptual;
+    const kinds = <(HWFixedGradient, HWFixedGradient)>[
+      (
+        HWLinearGradient(colors: [_black, _white]),
+        HWLinearGradient(colors: [_black, _white], colorSpace: perceptual),
+      ),
+      (
+        HWRadialGradient(colors: [_black, _white]),
+        HWRadialGradient(colors: [_black, _white], colorSpace: perceptual),
+      ),
+      (
+        HWEllipticalGradient(colors: [_black, _white]),
+        HWEllipticalGradient(colors: [_black, _white], colorSpace: perceptual),
+      ),
+      (
+        HWSweepGradient(colors: [_black, _white]),
+        HWSweepGradient(colors: [_black, _white], colorSpace: perceptual),
+      ),
+    ];
+    const stored = HWGradient('brand');
+    const storedPerceptual = HWGradient('brand', colorSpace: perceptual);
+
+    test('is sRGB by default and tells two gradients apart', () {
+      for (final (plain, blended) in [...kinds, (stored, storedPerceptual)]) {
+        expect(plain.colorSpace, HWGradientColorSpace.srgb);
+        expect(blended.colorSpace, perceptual);
+        expect(blended, isNot(plain));
+        expect(blended.hashCode, isNot(plain.hashCode));
+      }
+      // Built at runtime, so that neither is the canonical constant.
+      final key = ['brand'].single;
+      expect(HWGradient(key), stored);
+      expect(HWGradient(key).hashCode, stored.hashCode);
+      expect(HWGradient(key), isNot(const HWGradient('other')));
+    });
+
+    test('is spelled out only where it is not the default', () {
+      for (final (plain, blended) in kinds) {
+        expect('$plain', isNot(contains('colorSpace')));
+        expect(
+          '$blended',
+          '${'$plain'.substring(0, '$plain'.length - 1)}, '
+              'colorSpace: HWGradientColorSpace.perceptual)',
+        );
+      }
+    });
+
+    test('is no part of what is stored', () {
+      for (final (plain, blended) in kinds) {
+        expect(blended.storedJson, plain.storedJson);
+      }
+    });
+
+    test('keeps two slots of one stored gradient compatible', () {
+      expect(stored.isCompatibleWith(storedPerceptual), isTrue);
+      expect(
+        stored
+            .mergedWith(
+              const HWGradient(
+                'brand',
+                defaultValue: HWGradient.linear(colors: [_black, _white]),
+                colorSpace: perceptual,
+              ),
+            )
+            .defaultValue,
+        isA<HWLinearGradient>(),
+      );
+      expect(
+        (storedPerceptual.mergedWith(stored) as HWGradient).colorSpace,
+        perceptual,
+      );
+    });
+
+    test('reaches the generated code only where it is not the default', () {
+      for (final (plain, blended) in [...kinds, (stored, storedPerceptual)]) {
+        expect(
+          hwSwiftGradient(blended, 'data'),
+          'hwPerceptual(${hwSwiftGradient(plain, 'data')})',
+        );
+        expect(
+          hwKotlinGradient(blended, 'data'),
+          'hwPerceptual(${hwKotlinGradient(plain, 'data')})',
+        );
+        expect(hwSwiftGradient(plain, 'data'), isNot(contains('hwPerceptual')));
+        expect(
+          blended.renderHelpers,
+          {...plain.renderHelpers, HWNativeHelper.hwPerceptual},
+        );
+        expect(
+          plain.renderHelpers,
+          isNot(contains(HWNativeHelper.hwPerceptual)),
+        );
+      }
+    });
+
+    test('is each side of an appearance pick its own', () {
+      const picked = HWAppearanceData<HWGradient>(
+        light: storedPerceptual,
+        dark: HWGradient.linear(colors: [_black, _white]),
+      );
+      final dark = hwKotlinGradient(picked.dark, 'data');
+      expect(
+        hwKotlinGradient(picked, 'data'),
+        contains('{ hwPerceptual(hwDecodeGradient(data.brand)) }, { $dark }'),
+      );
+      expect(dark, startsWith('hwGradient('));
+      expect(
+        hwSwiftGradient(picked, 'data'),
+        contains('light: hwPerceptual(hwDecodeGradient(data.brand)), '
+            'dark: hwGradient(.linear'),
+      );
+    });
+
+    test('is asked of SwiftUI from iOS 16', () {
+      final swift = HWNativeHelper.hwGradient.swift!;
+      expect(
+        swift,
+        contains('if #available(iOS 16.0, macOS 13.0, tvOS 16.0, '
+            'watchOS 9.0, *) {\n'
+            '      blendedView(value.perceptual ? .perceptual : .device)'),
+      );
+      for (final style in ['linear', 'radial', 'elliptical', 'angular']) {
+        expect(swift, contains('.${style}Gradient('));
+      }
+      expect('radient.colorSpace(space)'.allMatches(swift), hasLength(4));
+    });
+
+    test('splits each pair of colors into steps on Android', () {
+      final kotlin = HWNativeHelper.hwPerceptual.kotlin!;
+      expect(kotlin, contains('for (step in 1 until 16) {'));
+      expect(kotlin, contains('if (span <= 0f) continue'));
+      expect(
+        HWNativeHelper.hwPerceptual.kotlinIn('Brand'),
+        contains('private fun hwPerceptual(gradient: BrandGradientValue?): '
+            'BrandGradientValue? {'),
+      );
+      expect(
+        HWNativeHelper.hwPerceptual.dependencies,
+        [HWNativeHelper.hwGradient],
+      );
+    });
+  });
+
   group('Swift', () {
     test('builds each kind with its geometry', () {
       expect(

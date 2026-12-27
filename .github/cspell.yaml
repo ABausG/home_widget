@@ -226,6 +226,11 @@ words:
     - AARRGGBB
     - autoclosure
     - desaturated
+    # gradient color spaces
+    - cbrt # cube root
+    - oklab
+    - srgb
+    - ushr # Kotlin's unsigned shift
 ignoreWords:
     # generator localization docs/examples (German + Portuguese sample text)
     - Lokalisierte

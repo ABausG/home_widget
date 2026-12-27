@@ -1,5 +1,19 @@
 part of '../types.dart';
 
+/// The color space an [HWGradient] blends its colors in, which decides the
+/// colors shown between two stops.
+///
+/// Takes effect on Android and from iOS 16.
+enum HWGradientColorSpace {
+  /// Plain sRGB, the way Flutter blends a gradient: the widget shows the
+  /// colors the app does.
+  srgb,
+
+  /// A space of evenly perceived steps, SwiftUI's own look: some pairs of
+  /// colors, such as blue and yellow, blend without a grey middle.
+  perceptual,
+}
+
 /// A gradient, accepted by `HWBoxDecoration.gradient` and by the
 /// `backgroundGradient` of the Android and iOS configurations.
 ///
@@ -45,8 +59,20 @@ class HWGradient extends HWDataType<HWGradient> {
   @override
   final HWGradient? previewValue;
 
+  /// The color space the gradient is blended in where it is drawn.
+  ///
+  /// It is no part of what is stored: slots showing one stored gradient may
+  /// each blend it in another space, and its [defaultValue] and
+  /// [previewValue] are blended in this one.
+  final HWGradientColorSpace colorSpace;
+
   /// A gradient stored under [key].
-  const HWGradient(super.key, {this.defaultValue, this.previewValue});
+  const HWGradient(
+    super.key, {
+    this.defaultValue,
+    this.previewValue,
+    this.colorSpace = HWGradientColorSpace.srgb,
+  });
 
   /// A gradient running in a straight line from `begin` to `end`, Flutter's
   /// `LinearGradient`.
@@ -57,6 +83,7 @@ class HWGradient extends HWDataType<HWGradient> {
     List<double>? stops,
     HWAlignment begin,
     HWAlignment end,
+    HWGradientColorSpace colorSpace,
   }) = HWLinearGradient;
 
   /// A gradient running outwards from `center` in a circle of `radius`,
@@ -69,6 +96,7 @@ class HWGradient extends HWDataType<HWGradient> {
     List<double>? stops,
     HWAlignment center,
     double radius,
+    HWGradientColorSpace colorSpace,
   }) = HWRadialGradient;
 
   /// A gradient running outwards from `center` in an ellipse stretched to
@@ -81,6 +109,7 @@ class HWGradient extends HWDataType<HWGradient> {
     List<double>? stops,
     HWAlignment center,
     double radius,
+    HWGradientColorSpace colorSpace,
   }) = HWEllipticalGradient;
 
   /// A gradient sweeping clockwise around `center` from `startAngle` to
@@ -95,6 +124,7 @@ class HWGradient extends HWDataType<HWGradient> {
     HWAlignment center,
     double startAngle,
     double endAngle,
+    HWGradientColorSpace colorSpace,
   }) = HWSweepGradient;
 
   /// The stored value is the gradient as one JSON string.
@@ -186,8 +216,10 @@ class HWGradient extends HWDataType<HWGradient> {
 
   /// A stored gradient is drawn through the helper decoding it.
   @override
-  Set<HWNativeHelper> get renderHelpers => const {
+  Set<HWNativeHelper> get renderHelpers => {
         HWNativeHelper.hwDecodeGradient,
+        if (colorSpace == HWGradientColorSpace.perceptual)
+          HWNativeHelper.hwPerceptual,
       };
 
   /// Always throws: a gradient is not display text.
@@ -217,6 +249,8 @@ class HWGradient extends HWDataType<HWGradient> {
   /// How a schema writes this gradient.
   String get _spelling => 'HWGradient("$key")';
 
+  /// The merged field stands for what is stored, which no [colorSpace] is
+  /// part of: two that differ merge, and each slot keeps its own.
   @override
   HWGradient _merged(HWDataType<dynamic> other) {
     final gradient = other as HWGradient;
@@ -224,8 +258,16 @@ class HWGradient extends HWDataType<HWGradient> {
       key,
       defaultValue: defaultValue ?? gradient.defaultValue,
       previewValue: previewValue ?? gradient.previewValue,
+      colorSpace: colorSpace,
     );
   }
+
+  @override
+  bool operator ==(Object other) =>
+      super == other && other is HWGradient && colorSpace == other.colorSpace;
+
+  @override
+  int get hashCode => Object.hash(super.hashCode, colorSpace);
 }
 
 /// A gradient whose geometry is written into the schema: the target of
@@ -246,7 +288,11 @@ sealed class HWFixedGradient extends HWGradient {
   /// Two equal stops draw a hard edge.
   final List<double>? stops;
 
-  const HWFixedGradient._({required this.colors, this.stops}) : super('');
+  const HWFixedGradient._({
+    required this.colors,
+    this.stops,
+    super.colorSpace,
+  }) : super('');
 
   /// Never a field of its own: each stored color is one.
   @override
@@ -282,7 +328,7 @@ sealed class HWFixedGradient extends HWGradient {
 
   /// This gradient in its stored form, a JSON object, when every color is an
   /// [HWFixedColor]: what a stored [HWGradient]'s `defaultValue` and
-  /// `previewValue` are compiled into.
+  /// `previewValue` are compiled into. The [colorSpace] is left out of it.
   ///
   /// Codegen-internal: consumed by `home_widget_cli`, not by app code.
   String get storedJson {
@@ -308,6 +354,8 @@ sealed class HWFixedGradient extends HWGradient {
   @override
   Set<HWNativeHelper> get renderHelpers => {
         HWNativeHelper.hwGradient,
+        if (colorSpace == HWGradientColorSpace.perceptual)
+          HWNativeHelper.hwPerceptual,
         for (final color in colors) ...color.renderHelpers,
       };
 
@@ -348,6 +396,8 @@ sealed class HWFixedGradient extends HWGradient {
       'colors: [${colors.map(spell).join(', ')}]',
       if (stops case final stops?) 'stops: $stops',
       ..._spellingArguments,
+      if (colorSpace != HWGradientColorSpace.srgb)
+        'colorSpace: HWGradientColorSpace.${colorSpace.name}',
     ];
     return '$_spelling(${arguments.join(', ')})';
   }
@@ -373,7 +423,8 @@ sealed class HWFixedGradient extends HWGradient {
               : other.stops != null && _listEquals(stops!, other.stops!)) &&
           _listEquals(unitPoints, other.unitPoints) &&
           unitRadius == other.unitRadius &&
-          angles == other.angles;
+          angles == other.angles &&
+          colorSpace == other.colorSpace;
 
   @override
   int get hashCode => Object.hash(
@@ -383,6 +434,7 @@ sealed class HWFixedGradient extends HWGradient {
         Object.hashAll(unitPoints),
         unitRadius,
         angles,
+        colorSpace,
       );
 }
 
@@ -419,6 +471,7 @@ class HWLinearGradient extends HWFixedGradient {
     super.stops,
     this.begin = HWAlignment.centerStart,
     this.end = HWAlignment.centerEnd,
+    super.colorSpace,
   }) : super._();
 
   @override
@@ -451,6 +504,7 @@ class HWRadialGradient extends HWFixedGradient {
     super.stops,
     this.center = HWAlignment.center,
     this.radius = 0.5,
+    super.colorSpace,
   }) : super._();
 
   @override
@@ -487,6 +541,7 @@ class HWEllipticalGradient extends HWFixedGradient {
     super.stops,
     this.center = HWAlignment.center,
     this.radius = 0.5,
+    super.colorSpace,
   }) : super._();
 
   @override
@@ -525,6 +580,7 @@ class HWSweepGradient extends HWFixedGradient {
     this.center = HWAlignment.center,
     this.startAngle = 0.0,
     this.endAngle = 2 * math.pi,
+    super.colorSpace,
   }) : super._();
 
   @override

@@ -94,6 +94,27 @@ const pickedStored = HWAppearanceData(
   light: wrappedColors,
   dark: appearanceColors,
 );
+const perceptualPicked = HWAppearanceData(
+  light: HWGradient.linear(
+    colors: [HWColor.fixed(0xFF0000FF), HWColor('perceptualEnd')],
+    colorSpace: HWGradientColorSpace.perceptual,
+  ),
+  dark: HWGradient.sweep(
+    colors: [HWColor.fixed(0xFF0000FF), HWColor.fixed(0xFFFFFF00)],
+    stops: [0.5, 0.5],
+    startAngle: 1,
+    colorSpace: HWGradientColorSpace.perceptual,
+  ),
+  iosAccented: HWGradient.elliptical(
+    colors: [HWColor.fixed(0xFF0000FF), HWColor.fixed(0x00FFFF00)],
+    colorSpace: HWGradientColorSpace.perceptual,
+  ),
+  iosVibrant: radialStored,
+);
+const brandPerceptual = HWGradient(
+  'brandGradient',
+  colorSpace: HWGradientColorSpace.perceptual,
+);
 const brandGradient = HWGradient(
   'brandGradient',
   defaultValue: HWGradient.linear(
@@ -131,6 +152,7 @@ const storedMixed = HWAppearanceData(
 /// Every stored gradient spelling, by the name it is declared under.
 const _storedGradients = [
   'brandGradient',
+  'brandPerceptual',
   'bareGradient',
   'storedPair',
   'storedMixed',
@@ -148,6 +170,7 @@ const _gradients = [
   'ellipticalPicked',
   'picked',
   'pickedStored',
+  'perceptualPicked',
 ];
 
 /// The number the next link or button id ends in: an id is unique within a

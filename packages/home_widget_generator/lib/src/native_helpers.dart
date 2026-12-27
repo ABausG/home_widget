@@ -1394,6 +1394,9 @@ private fun hwColor(argb: Long?) =
   ///
   /// SwiftUI draws it with `HwGradientView`, and `HwGradientBackground` fills
   /// a rounded box with it, or with a fallback color while it has no value.
+  /// SwiftUI blends a gradient perceptually by itself, so from iOS 16 the view
+  /// asks for the device color space, plain sRGB, unless the value came
+  /// through [hwPerceptual]; before that there is no choice of one.
   /// Glance has no gradient: `hwGradientBackground` sets a bitmap of it as the
   /// background, drawn at the pixel size of the box given, at most 256 px on
   /// its long side, or 256 px square without one, and kept weakly per
@@ -1419,6 +1422,7 @@ struct HwGradientValue {
   let startAngle: Double
   let endAngle: Double
   let absolute: Bool
+  var perceptual = false
 }
 
 func hwGradient(
@@ -1479,6 +1483,40 @@ struct HwGradientView: View {
   }
 
   @ViewBuilder private var gradientView: some View {
+    if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
+      blendedView(value.perceptual ? .perceptual : .device)
+    } else {
+      systemView
+    }
+  }
+
+  @available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
+  @ViewBuilder private func blendedView(_ space: Gradient.ColorSpace) -> some View {
+    switch value.kind {
+    case .linear:
+      Rectangle().fill(
+        .linearGradient(gradient.colorSpace(space), startPoint: point(0), endPoint: point(2)))
+    case .radial:
+      GeometryReader { proxy in
+        Rectangle().fill(
+          .radialGradient(
+            gradient.colorSpace(space), center: point(0), startRadius: 0,
+            endRadius: CGFloat(value.radius) * min(proxy.size.width, proxy.size.height)))
+      }
+    case .elliptical:
+      Rectangle().fill(
+        .ellipticalGradient(
+          gradient.colorSpace(space), center: point(0), startRadiusFraction: 0,
+          endRadiusFraction: CGFloat(value.radius)))
+    case .sweep:
+      Rectangle().fill(
+        .angularGradient(
+          sweepGradient.colorSpace(space), center: point(0), startAngle: .zero,
+          endAngle: .radians(2 * Double.pi)))
+    }
+  }
+
+  @ViewBuilder private var systemView: some View {
     switch value.kind {
     case .linear:
       LinearGradient(gradient: gradient, startPoint: point(0), endPoint: point(2))
@@ -1807,6 +1845,92 @@ private fun hwDecodeGradient(raw: String?): HwGradientValue? {
     kotlinImports: {
       'import kotlin.math.PI',
       'import org.json.JSONObject',
+    },
+    dependencies: [HWNativeHelper.hwGradient],
+    localeDependent: false,
+  ),
+
+  /// A gradient blended in a perceptual color space rather than in sRGB.
+  ///
+  /// SwiftUI blends in one itself. An Android shader only blends in sRGB, so
+  /// each pair of colors is split into 16 steps of the colors in between, their
+  /// alpha premultiplied and mixed in Oklab, the way SwiftUI does it. A pair at
+  /// one stop stays the hard edge it is.
+  hwPerceptual(
+    swift: '''
+func hwPerceptual(_ gradient: HwGradientValue?) -> HwGradientValue? {
+  var blended = gradient
+  blended?.perceptual = true
+  return blended
+}''',
+    kotlin: '''
+private fun hwPerceptual(gradient: HwGradientValue?): HwGradientValue? {
+    if (gradient == null) return null
+
+    fun toLinear(channel: Int): Double {
+        val value = channel / 255.0
+        return if (value <= 0.04045) value / 12.92 else ((value + 0.055) / 1.055).pow(2.4)
+    }
+
+    fun fromLinear(value: Double): Int {
+        val linear = value.coerceIn(0.0, 1.0)
+        val encoded =
+            if (linear <= 0.0031308) linear * 12.92 else 1.055 * linear.pow(1 / 2.4) - 0.055
+        return (encoded * 255).roundToInt()
+    }
+
+    fun toOklab(argb: Int): DoubleArray {
+        val red = toLinear((argb shr 16) and 0xFF)
+        val green = toLinear((argb shr 8) and 0xFF)
+        val blue = toLinear(argb and 0xFF)
+        val l = Math.cbrt(0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue)
+        val m = Math.cbrt(0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue)
+        val s = Math.cbrt(0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue)
+        val alpha = (argb ushr 24) / 255.0
+        return doubleArrayOf(
+            alpha * (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s),
+            alpha * (1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s),
+            alpha * (0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s),
+            alpha,
+        )
+    }
+
+    fun mix(from: DoubleArray, to: DoubleArray, fraction: Double): Int {
+        val alpha = from[3] + (to[3] - from[3]) * fraction
+        if (alpha <= 0.0) return 0
+        val (lightness, a, b) = List(3) { (from[it] + (to[it] - from[it]) * fraction) / alpha }
+        val l = (lightness + 0.3963377774 * a + 0.2158037573 * b).pow(3)
+        val m = (lightness - 0.1055613458 * a - 0.0638541728 * b).pow(3)
+        val s = (lightness - 0.0894841775 * a - 1.2914855480 * b).pow(3)
+        val red = fromLinear(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s)
+        val green = fromLinear(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s)
+        val blue = fromLinear(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)
+        return ((alpha * 255).roundToInt() shl 24) or (red shl 16) or (green shl 8) or blue
+    }
+
+    val last = gradient.colors.lastIndex
+    val positions = gradient.stops ?: List(last + 1) { it / last.toFloat() }
+    val colors = mutableListOf<Int>()
+    val stops = mutableListOf<Float>()
+    for (index in 0 until last) {
+        colors.add(gradient.colors[index])
+        stops.add(positions[index])
+        val span = positions[index + 1] - positions[index]
+        if (span <= 0f) continue
+        val from = toOklab(gradient.colors[index])
+        val to = toOklab(gradient.colors[index + 1])
+        for (step in 1 until 16) {
+            colors.add(mix(from, to, step / 16.0))
+            stops.add(positions[index] + span * step / 16f)
+        }
+    }
+    colors.add(gradient.colors[last])
+    stops.add(positions[last])
+    return gradient.copy(colors = colors, stops = stops)
+}''',
+    kotlinImports: {
+      'import kotlin.math.pow',
+      'import kotlin.math.roundToInt',
     },
     dependencies: [HWNativeHelper.hwGradient],
     localeDependent: false,

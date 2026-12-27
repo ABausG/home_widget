@@ -6,6 +6,7 @@ import 'package:home_widget_generator/home_widget_generator.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../helpers/stored_gradient.dart';
 import '../helpers/test_flutter_project.dart';
 
 /// Exposes the private codec of the generated helper to the Flutter test.
@@ -14,7 +15,9 @@ const _wrappers = r'''
 String encodeForTest(Gradient gradient) => _$encodeGradient(gradient);
 
 Gradient? decodeForTest(String? raw) => _$gradient(raw);
-''';
+
+const storedLinearForTest = '''
+    "'$storedLinearGradientJson';\n";
 
 /// Runs inside the temporary Flutter project, against the generated codec.
 const _flutterTest = r'''
@@ -67,6 +70,15 @@ void expectAlignment(AlignmentGeometry actual, AlignmentGeometry expected) {
 }
 
 void main() {
+  test('stores the JSON the pixel test decodes in Swift', () {
+    expect(
+      encodeForTest(
+        const LinearGradient(colors: [Color(0xFF2196F3), Color(0xFFFF9800)]),
+      ),
+      storedLinearForTest,
+    );
+  });
+
   group('round trip', () {
     test('a linear gradient with a free Alignment', () {
       const gradient = LinearGradient(

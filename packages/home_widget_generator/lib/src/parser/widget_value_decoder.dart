@@ -276,6 +276,14 @@ class WidgetValueDecoder {
           'constant ARGB value.',
         );
       }
+      if (gradient.colorSpace != HWGradientColorSpace.srgb) {
+        throw GeneratorError(
+          '$where sets colorSpace, which only takes effect on the gradient a '
+          'slot shows. Set it on HWGradient("$key") itself: '
+          'HWGradient("$key", colorSpace: '
+          'HWGradientColorSpace.${gradient.colorSpace.name}, ...).',
+        );
+      }
       return gradient;
     }
 
@@ -283,8 +291,13 @@ class WidgetValueDecoder {
       key,
       defaultValue: fixedOf('defaultValue'),
       previewValue: fixedOf('previewValue'),
+      colorSpace: _decodeGradientColorSpace(obj),
     );
   }
+
+  static HWGradientColorSpace _decodeGradientColorSpace(DartObject obj) =>
+      decodeEnum(getField(obj, 'colorSpace'), HWGradientColorSpace.values) ??
+      HWGradientColorSpace.srgb;
 
   /// Decodes an [HWFixedGradient] written as [typeName], checking its
   /// colors, stops and geometry.
@@ -340,6 +353,8 @@ class WidgetValueDecoder {
       }
     }
 
+    final colorSpace = _decodeGradientColorSpace(obj);
+
     if (typeName == 'HWRadialGradient' || typeName == 'HWEllipticalGradient') {
       final radius = getField(obj, 'radius')?.toDoubleValue() ?? 0.5;
       if (radius.isNaN || radius <= 0 || radius.isInfinite) {
@@ -357,12 +372,14 @@ class WidgetValueDecoder {
               stops: stops,
               center: center,
               radius: radius,
+              colorSpace: colorSpace,
             )
           : HWEllipticalGradient(
               colors: colors,
               stops: stops,
               center: center,
               radius: radius,
+              colorSpace: colorSpace,
             );
     }
 
@@ -394,6 +411,7 @@ class WidgetValueDecoder {
             HWAlignment.center,
         startAngle: startAngle,
         endAngle: endAngle,
+        colorSpace: colorSpace,
       );
     }
 
@@ -412,6 +430,7 @@ class WidgetValueDecoder {
       stops: stops,
       begin: begin,
       end: end,
+      colorSpace: colorSpace,
     );
   }
 

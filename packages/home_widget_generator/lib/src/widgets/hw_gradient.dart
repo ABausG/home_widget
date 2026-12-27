@@ -16,8 +16,11 @@ String hwSwiftGradient(HWDataType<dynamic> gradient, String dataExpr) {
     return gradient.swiftPick((side) => hwSwiftGradient(side, dataExpr));
   }
   if (gradient is! HWFixedGradient) {
-    return '${HWNativeHelper.hwDecodeGradient.name}'
-        '(${gradient.swiftReadExpr(dataExpr)})';
+    return _inColorSpace(
+      gradient,
+      '${HWNativeHelper.hwDecodeGradient.name}'
+      '(${gradient.swiftReadExpr(dataExpr)})',
+    );
   }
   final colors = [
     for (final color in gradient.colors) hwSwiftColorValue(color, dataExpr),
@@ -35,7 +38,10 @@ String hwSwiftGradient(HWDataType<dynamic> gradient, String dataExpr) {
       'endAngle: ${endAngle.toDouble()}',
     ],
   ];
-  return '${HWNativeHelper.hwGradient.name}(${arguments.join(', ')})';
+  return _inColorSpace(
+    gradient,
+    '${HWNativeHelper.hwGradient.name}(${arguments.join(', ')})',
+  );
 }
 
 /// The Kotlin value [gradient] paints with, nullable; the counterpart of
@@ -55,8 +61,11 @@ String hwKotlinGradient(
     );
   }
   if (gradient is! HWFixedGradient) {
-    return '${HWNativeHelper.hwDecodeGradient.name}'
-        '(${gradient.kotlinReadExpr(dataExpr)})';
+    return _inColorSpace(
+      gradient,
+      '${HWNativeHelper.hwDecodeGradient.name}'
+      '(${gradient.kotlinReadExpr(dataExpr)})',
+    );
   }
   final colors = [
     for (final color in gradient.colors) hwKotlinColorValue(color, dataExpr),
@@ -76,8 +85,19 @@ String hwKotlinGradient(
       'endAngle = ${_kotlinFloat(endAngle)}',
     ],
   ];
-  return '${HWNativeHelper.hwGradient.name}(${arguments.join(', ')})';
+  return _inColorSpace(
+    gradient,
+    '${HWNativeHelper.hwGradient.name}(${arguments.join(', ')})',
+  );
 }
+
+/// [value], the native expression of [gradient], as the gradient's own color
+/// space blends it.
+String _inColorSpace(HWDataType<dynamic> gradient, String value) =>
+    gradient is HWGradient &&
+            gradient.colorSpace == HWGradientColorSpace.perceptual
+        ? '${HWNativeHelper.hwPerceptual.name}($value)'
+        : value;
 
 /// The Kotlin imports [hwKotlinGradient] needs for [gradient], besides those
 /// of the helpers it calls.

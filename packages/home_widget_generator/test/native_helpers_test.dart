@@ -320,6 +320,7 @@ void main() {
         HWNativeHelper.hwAppearanceImage,
         HWNativeHelper.hwGradientImages,
         HWNativeHelper.hwDecodeGradient,
+        HWNativeHelper.hwPerceptual,
       };
       for (final helper in HWNativeHelper.values) {
         expect(
