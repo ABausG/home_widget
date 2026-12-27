@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:home_widget_cli/src/util/naming.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -330,6 +331,8 @@ Future<void> typecheckIosScenario(BuildScenario scenario) async {
     '-typecheck',
     '-parse-as-library',
     '-application-extension',
+    '-D',
+    widgetExtensionCompilationCondition,
     ...target,
     '-I',
     modules.path,

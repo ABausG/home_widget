@@ -530,7 +530,9 @@ void main() {
       );
       expect(
         text.toSwift(0, dataExpr: 'data'),
-        contains('hwFont("packages/my_fonts/Chewy", 700, false, 16)'),
+        contains(
+          r'hwScaledFont(16) { hwFont("packages/my_fonts/Chewy", 700, false, $0) }',
+        ),
       );
     });
 

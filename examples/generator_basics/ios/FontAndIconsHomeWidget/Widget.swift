@@ -57,17 +57,17 @@ struct FontAndIconsHomeWidgetEntryView: View {
     VStack(alignment: .center, spacing: 0) {
       Spacer(minLength: 0)
       Text(verbatim: "Chewy")
-        .font(hwFont("Chewy", 400, false, 24))
+        .modifier(hwScaledFont(24) { hwFont("Chewy", 400, false, $0) })
       Text(verbatim: "The same family again, wrapping to the room the label leaves it.")
-        .font(hwFont("Chewy", 400, false, 14))
+        .modifier(hwScaledFont(14) { hwFont("Chewy", 400, false, $0) })
         .multilineTextAlignment(.center)
         .padding(.top, 4.0)
       HStack(alignment: .firstTextBaseline, spacing: 0) {
         Spacer(minLength: 0)
         Text(verbatim: "Chewy")
-          .font(hwFont("Chewy", 400, false, 20))
+          .modifier(hwScaledFont(20) { hwFont("Chewy", 400, false, $0) })
         Text(verbatim: "serif on Android")
-          .font(hwFont("Chewy", 400, false, 11))
+          .modifier(hwScaledFont(11) { hwFont("Chewy", 400, false, $0) })
         Spacer(minLength: 0)
       }
       .padding(.top, 4.0)
@@ -294,4 +294,22 @@ func hwFont(_ family: String, _ weight: Int, _ italic: Bool, _ size: CGFloat) ->
   guard let nearest = (weight <= 400 ? lighter + heavier : heavier + lighter).first
   else { return .system(size: size) }
   return hwAssetFont(nearest.asset, size)
+}
+
+private struct HWScaledFont: ViewModifier {
+  @ScaledMetric private var size: CGFloat
+  private let font: (CGFloat) -> Font
+
+  init(size: CGFloat, font: @escaping (CGFloat) -> Font) {
+    _size = ScaledMetric(wrappedValue: size)
+    self.font = font
+  }
+
+  func body(content: Content) -> some View {
+    content.font(font(size))
+  }
+}
+
+func hwScaledFont(_ size: CGFloat, _ font: @escaping (CGFloat) -> Font) -> some ViewModifier {
+  return HWScaledFont(size: size, font: font)
 }

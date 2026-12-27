@@ -95,7 +95,7 @@ override val stateDefinition: GlanceStateDefinition<*>?
 
 ### WidgetReceiver
 
-To get automatic Updates you should extend from [HomeWidgetGlanceWidgetReceiver](android/src/main/kotlin/es/antonborri/home_widget/HomeWidgetGlanceWidgetReceiver.kt)
+Extend [`HomeWidgetGlanceWidgetReceiver`](https://github.com/ABausG/home_widget/blob/main/packages/home_widget/android/src/main/kotlin/es/antonborri/home_widget/HomeWidgetGlanceWidgetReceiver.kt) instead of `GlanceAppWidgetReceiver` directly. It re-arms [scheduled updates](/usage/update-widget#scheduled-updates) when a Widget is added to the home screen and lets you opt into automatic registration for [Widget Previews](/features/widget-previews).
 
 Your Receiver should then look like this, using the previously define `AppWidget` as the generic type.
 

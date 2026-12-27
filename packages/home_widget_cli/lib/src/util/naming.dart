@@ -157,6 +157,11 @@ String widgetResourcePrefix(String className) =>
 String flavorCompilationCondition(String flavor) =>
     'HW_FLAVOR_${flavor.toUpperCase().replaceAll(RegExp(r'[^A-Za-z0-9]'), '_')}';
 
+/// The Swift compilation condition set on every configuration of the extension
+/// target of an interactive widget, so code shared with the app target can
+/// leave out what only the app may compile.
+const widgetExtensionCompilationCondition = 'HW_WIDGET_EXTENSION';
+
 /// Converts a PascalCase or camelCase string into snake_case.
 String toSnakeCase(String input) {
   final trimmed = input.trim();

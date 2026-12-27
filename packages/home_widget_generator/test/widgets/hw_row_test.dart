@@ -801,6 +801,44 @@ Row(verticalAlignment = Alignment.Top) {
         );
       });
 
+      test('a text keeping its size is measured at that size', () {
+        final node = HWRow(
+          children: [
+            HWText(
+              HWString.fixed('50'),
+              style: HWTextStyle(fontFamily: 'Chewy', fontSize: 28),
+              textScaler: HWTextScaler.noScaling,
+            ),
+            HWText(
+              HWString.fixed('Points'),
+              style: HWTextStyle(fontSize: 14),
+              textScaler: HWTextScaler.noScaling,
+            ),
+            HWText(
+              HWString.fixed('total'),
+              textScaler: HWTextScaler.noScaling,
+            ),
+          ],
+          crossAxisAlignment: HWCrossAxisAlignment.baseline,
+        );
+        const ascents =
+            'listOf(HomeWidgetFonts.textAscentPx(context, HomeWidgetFonts'
+            '.typeface(context, "Chewy", 400, false), hwFixedSp(context, 28f)), '
+            'HomeWidgetFonts.textAscentPx(context, null, '
+            'hwFixedSp(context, 14f), weight = 400, italic = false), '
+            'HomeWidgetFonts.textAscentPx(context, null, '
+            'hwFixedSp(context, null), weight = 400, italic = false))';
+        final r = node.toKotlin(0, dataExpr: 'data');
+        for (var index = 0; index < 3; index++) {
+          expect(
+            r,
+            contains('.baselinePadding(context, $ascents, $index))) {'),
+          );
+        }
+        expect(node.nativeHelpers, contains(HWNativeHelper.hwFixedSp));
+        expect(node.androidNativeHelpers, contains(HWNativeHelper.hwFixedSp));
+      });
+
       test('the ascent follows the style size, weight and slant', () {
         final node = HWRow(
           children: [

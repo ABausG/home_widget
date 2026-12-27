@@ -210,7 +210,7 @@ void main() {
       expect(
         const HWText(HWString.fixed('Hi'), style: style)
             .toSwift(0, dataExpr: 'data'),
-        contains('hwFont("Chewy", 400, false, 14)'),
+        contains(r'hwScaledFont(14) { hwFont("Chewy", 400, false, $0) }'),
       );
     });
   });

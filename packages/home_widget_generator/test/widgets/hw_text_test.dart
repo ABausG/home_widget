@@ -270,7 +270,12 @@ void main() {
         );
         final result = node.toSwift(0, dataExpr: 'data');
         expect(result, contains('Text(verbatim: "Styled")'));
-        expect(result, contains('.font(.system(size: 24.0, weight: .bold))'));
+        expect(
+          result,
+          contains(
+            r'.modifier(hwScaledFont(24) { .system(size: $0, weight: .bold) })',
+          ),
+        );
         expect(
           result,
           contains(
@@ -360,7 +365,11 @@ void main() {
           style: HWRoleTextStyle.headline(fontSize: 30),
         );
         final result = node.toSwift(0, dataExpr: 'data');
-        expect(result, contains('.font(.system(size: 30.0))'));
+        expect(
+          result,
+          contains(r'.modifier(hwScaledFont(30) { .system(size: $0) })'),
+        );
+        expect(result, isNot(contains('.font(.headline)')));
       });
 
       test('HWTextStyle baseStyle resolution', () {

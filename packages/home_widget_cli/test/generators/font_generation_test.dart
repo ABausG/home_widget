@@ -130,7 +130,13 @@ void main() {
         ),
       );
 
-      expect(swift, contains('.font(hwFont("Chewy", 400, false, 20))'));
+      expect(
+        swift,
+        contains(
+          r'.modifier(hwScaledFont(20) { hwFont("Chewy", 400, false, $0) })',
+        ),
+      );
+      expect(swift, contains('func hwScaledFont('));
       // Which file that is, is read from the manifest on the device rather
       // than written into the extension here.
       expect(swift, contains('appendingPathComponent("FontManifest.json")'));
@@ -146,6 +152,23 @@ void main() {
       );
 
       expect(swift, isNot(contains('func hwFont(')));
+      expect(swift, isNot(contains('hwScaledFont')));
+    });
+
+    test('a text keeping its size uses the plain font', () async {
+      final swift = await generateSwift(
+        _spec(
+          widget: const HWText(
+            HWString.fixed('plain'),
+            style: HWTextStyle(fontFamily: 'Chewy', fontSize: 20),
+            textScaler: HWTextScaler.noScaling,
+          ),
+        ),
+      );
+
+      expect(swift, contains('.font(hwFont("Chewy", 400, false, 20))'));
+      expect(swift, isNot(contains('hwScaledFont')));
+      expect(swift, isNot(contains('hwFixedSp')));
     });
 
     test('the helpers iOS has no body for leave no empty bodies behind',
@@ -207,6 +230,52 @@ void main() {
       expect(kotlin, isNot(contains('hwFont')));
       // Three blank lines in a row is what a helper with an empty body leaves.
       expect(kotlin, isNot(contains('\n\n\n\n')));
+    });
+
+    test('a text keeping its size brings the conversion along', () async {
+      final kotlin = await generateKotlin(
+        _spec(
+          widget: const HWColumn(
+            children: [
+              HWText(
+                HWString.fixed('glance'),
+                style: HWTextStyle(fontSize: 14),
+                textScaler: HWTextScaler.noScaling,
+              ),
+              HWText(
+                HWString.fixed('bitmap'),
+                style: HWTextStyle(fontFamily: 'Chewy', fontSize: 20),
+                textScaler: HWTextScaler.noScaling,
+              ),
+            ],
+          ),
+        ),
+      );
+
+      expect(
+        'private fun hwFixedSp(context: Context, sizeDp: Float?): Float'
+            .allMatches(kotlin),
+        hasLength(1),
+      );
+      expect(kotlin, contains('fontSize = hwFixedSp(context, 14f).sp'));
+      expect(kotlin, contains('fontSizeSp = hwFixedSp(context, 20f),'));
+      expect(kotlin, contains('import android.util.TypedValue'));
+      expect(kotlin, contains('import android.widget.TextView'));
+      expect(kotlin, isNot(contains('hwScaledFont')));
+    });
+
+    test('a text following the system size needs no conversion', () async {
+      final kotlin = await generateKotlin(
+        _spec(
+          widget: const HWText(
+            HWString.fixed('glance'),
+            style: HWTextStyle(fontSize: 14),
+          ),
+        ),
+      );
+
+      expect(kotlin, isNot(contains('hwFixedSp')));
+      expect(kotlin, contains('fontSize = 14.sp'));
     });
   });
 

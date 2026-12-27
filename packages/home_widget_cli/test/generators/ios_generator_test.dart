@@ -872,10 +872,15 @@ import UIKit
     late File widgetFile;
     late File podsXcconfigFile;
 
-    WidgetSpec counterSpec({bool button = true}) => WidgetSpec(
+    WidgetSpec counterSpec({
+      bool button = true,
+      Map<String, HomeWidgetFlavor>? flavors,
+    }) =>
+        WidgetSpec(
           data: HomeWidget(
             name: 'Counter',
             iOS: HomeWidgetIOSConfiguration(groupId: 'group.counter'),
+            flavors: flavors,
           ),
           className: 'Counter',
           dataFields: const [HWInt('count')],
@@ -980,6 +985,47 @@ $dependencies
             .allMatches(pbxproj),
         hasLength(2),
       );
+      expect(
+        'SWIFT_ACTIVE_COMPILATION_CONDITIONS = '
+                '"\$(inherited) HW_WIDGET_EXTENSION";'
+            .allMatches(pbxproj),
+        hasLength(3),
+      );
+    });
+
+    test('builds the extension of a flavored app with both conditions',
+        () async {
+      writeRunnerXcodeProject(tempDir, flavors: const [_devNoEntitlements]);
+      podfileFile.writeAsStringSync(podfile);
+      final flavors = {'dev': const HomeWidgetFlavor()};
+      Future<void> generateFlavored({bool button = true}) => IosGenerator(
+            spec: counterSpec(button: button, flavors: flavors),
+            projectRoot: tempDir,
+          ).generate();
+      await generateFlavored(button: false);
+      final unwired = pbxprojFile.readAsStringSync();
+
+      await generateFlavored();
+      final wired = pbxprojFile.readAsStringSync();
+      await generateFlavored();
+
+      expect(pbxprojFile.readAsStringSync(), wired);
+      expect(
+        'SWIFT_ACTIVE_COMPILATION_CONDITIONS = '
+                '"\$(inherited) HW_FLAVOR_DEV HW_WIDGET_EXTENSION";'
+            .allMatches(wired),
+        hasLength(3),
+      );
+      expect(
+        'SWIFT_ACTIVE_COMPILATION_CONDITIONS = '
+                '"\$(inherited) HW_WIDGET_EXTENSION";'
+            .allMatches(wired),
+        hasLength(3),
+      );
+
+      await generateFlavored(button: false);
+
+      expect(pbxprojFile.readAsStringSync(), unwired);
     });
 
     test('gives the extension a CocoaPods target in a Podfile project',
@@ -1159,6 +1205,10 @@ $dependencies
       expect(
         pbxprojFile.readAsStringSync(),
         isNot(contains('CounterHomeWidgetIntent.swift')),
+      );
+      expect(
+        pbxprojFile.readAsStringSync(),
+        isNot(contains('HW_WIDGET_EXTENSION')),
       );
       expect(appDelegateFile.readAsStringSync(), patchedAppDelegate);
     });
