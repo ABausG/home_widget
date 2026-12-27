@@ -76,7 +76,7 @@ HWImage(
 | Platform | Resolves to | Generated code |
 | --- | --- | --- |
 | Android | A drawable or mipmap resource of the app: `res/drawable*/ic_sun.*` or `res/mipmap*/ic_sun.*` (PNG, WebP, JPEG, GIF, nine-patch, or an XML vector or shape drawable) in any source set under `android/app/src/`, so flavor resources count too. | `ImageProvider(R.drawable.ic_sun)`, or `R.mipmap.ic_sun` for a mipmap. A compile-time reference: nothing is decoded at render time. |
-| iOS | An image set `ic_sun.imageset` in an asset catalog (`*.xcassets`) under `ios/` — the Runner's `Assets.xcassets` or a catalog of the widget extension. | A SwiftUI `Image` referenced by name, looked up in the widget extension first and then in the containing app. |
+| iOS | An image set `ic_sun.imageset` in an asset catalog (`*.xcassets`) under `ios/` — the Runner's `Assets.xcassets` or a catalog of the widget extension. | A SwiftUI `Image` referenced by name, looked up in the widget extension first and then in the containing app. An oversized image set is scaled down; see [iOS image sizing](#ios-image-sizing). |
 
 Prefer a native asset over `HWImageData.asset` when:
 
@@ -107,7 +107,6 @@ An image an Android widget renders must also have a valid Android resource name:
 
 <Warning>
 - Only resources of the app module are found on Android. An image that ships only inside a third-party Android library or AAR is reported as missing.
-- On iOS, a native asset is not scaled down before it is handed to WidgetKit. When the `HWImage` sets `width` or `height`, runtime images and `HWImageData.asset` are decoded at that size. With neither set, iOS only caps the longest side at 1536 px, which can still exceed WidgetKit's limit. If an image is too large, WidgetKit rejects it and the whole widget stays on its placeholder, not just the image. For a native asset, the limit counts the pixels of the image file, not the `width` or `height` in your schema. The limit differs per device: on an iPhone 17 simulator on iOS 26.2, a 4800 × 4800 px image was rejected with a reported maximum of about 1.07 million pixels (roughly 1000 × 1000 px). Size the image set for how large the widget shows it, or use `HWImageData.asset` with a `width` or `height` on the `HWImage`.
 - A native asset cannot be a side of an [`HWAppearanceData`](/generator/appearance), since the native resource carries its own dark variant. Add a `drawable-night` resource or a Dark appearance to the image set instead.
 - A native asset cannot be a case or `fallback` of an [`HWChoiceData`](/generator/choice-data). Use [`HWChoiceConditional`](/generator/widgets/hw-choice-conditional) with an `HWImage(HWImageData.nativeAsset(...))` per case instead.
 - Like `HWImageData.asset`, a native asset is a generation error inside `HWTimedData`, `HWJson`, `HWItemData` and `HWEntityData`, and in `HWDataExists`: it ships with the app, so there is nothing to store, nothing to vary and nothing to check.
@@ -187,9 +186,16 @@ HWSizedBox.expand(
 
 Without a box around it, an image without `width` / `height` takes the size of its bitmap on Android, while on iOS it grows to the room it is offered, so give an image either its own size or a box to fill.
 
-<Warning>
-On iOS Lock Screen families (`accessoryCircular`, `accessoryRectangular`, `accessoryInline`), the decoded image must stay within WidgetKit's Lock Screen image limit (roughly 1069 × 432 px) in both dimensions, or WidgetKit rejects the widget. Set the `width` or `height` that bounds the image — or both for extreme aspect ratios, since an unset axis is derived from the image's aspect ratio. An image with neither `width` nor `height` decodes up to a 1536 px cap and can exceed the limit.
-</Warning>
+## iOS image sizing
+
+WidgetKit rejects a widget when a single image in it has too many pixels, leaving the whole widget on its placeholder rather than just that image. The limit is counted per image (several images are not added up) and scales with the widget size — measured on iOS 26.2 at 4.4 times the widget's pixel area (about 1.07 million pixels for a small widget on an iPhone 17).
+
+The generated iOS code keeps every `HWImage` below that limit on its own, across all three image kinds and every widget family, including Lock Screen `accessoryCircular` and `accessoryRectangular` (`accessoryInline` is capped too, though it was not tested on a device):
+
+- **Runtime images and `HWImageData.asset`:** decoded at the declared `width` / `height` when set, never above a per-family maximum pixel area, and never scaled up. With neither set, they decode at that maximum — still at least about 1.6 times the widget's pixel area, so a photo filling the widget stays sharp.
+- **`HWImageData.nativeAsset`:** an image set below the maximum is referenced by name as-is. Only a larger one is redrawn smaller, at the declared `width` / `height` or at the maximum when neither is set. Its Dark appearance still switches live on a placed widget, template image sets keep their tint, vector image sets stay sharp, and `iosAccentedRendering` still works.
+
+Setting `width` or `height` is not needed to avoid the rejection, but it is still worthwhile: a smaller image uses less memory, which is limited for widget extensions.
 
 ## Getting an image onto the widget
 

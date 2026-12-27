@@ -157,7 +157,13 @@ class HWImage extends HWWidget implements HWDataWidget {
   Iterable<HWDataType<dynamic>> get ownValues => [dataType];
 
   @override
-  Set<String> get swiftViewModifiers => dataType.swiftViewModifiers;
+  Set<String> get swiftViewModifiers => {
+        if (_isNativeAsset)
+          HWAppearanceChoice.swiftEnvironmentDeclaration
+        else
+          _swiftWidgetFamilyDeclaration,
+        ...dataType.swiftViewModifiers,
+      };
 
   /// A picture sits in the middle of a box larger than it is, which is what
   /// Flutter's `Image` and Glance's `fitCenter` do with it.
@@ -293,9 +299,16 @@ class HWImage extends HWWidget implements HWDataWidget {
     );
   }
 
+  /// The arguments the Swift image helpers bound the size of the picture by.
+  String get _swiftSizeArgs {
+    final environment =
+        _isNativeAsset ? HWAppearanceChoice.swiftEnvironment : 'widgetFamily';
+    return '${width ?? 'nil'}, ${height ?? 'nil'}, $environment';
+  }
+
   /// The Swift `UIImage?` the image of [side] decodes to.
   String _swiftSideImage(HWDataType<dynamic> side, String dataExpr) {
-    final sizeArgs = '${width ?? 'nil'}, ${height ?? 'nil'}';
+    final sizeArgs = _swiftSizeArgs;
     final decode = HWNativeHelper.hwDecodeImage.name;
     final image = imageLeafOf(side)!;
     final path = side.swiftVariantValue(dataExpr);
@@ -323,7 +336,7 @@ class HWImage extends HWWidget implements HWDataWidget {
     final buffer = StringBuffer();
 
     final image = imageData;
-    final sizeArgs = '${width ?? 'nil'}, ${height ?? 'nil'}';
+    final sizeArgs = _swiftSizeArgs;
     final decode = HWNativeHelper.hwDecodeImage.name;
     final data = dataType;
     final view = _isNativeAsset ? 'image' : 'Image(uiImage: uiImage)';
@@ -336,7 +349,8 @@ class HWImage extends HWWidget implements HWDataWidget {
     } else if (image.isNativeAsset) {
       final name = escapeSwiftStringLiteral(image.nativeAssetName!);
       buffer.writeln(
-        '${pad}if let image = ${HWNativeHelper.hwNativeImage.name}("$name") {',
+        '${pad}if let image = ${HWNativeHelper.hwNativeImage.name}('
+        '"$name", $sizeArgs) {',
       );
     } else if (image.isAsset) {
       final asset = escapeSwiftStringLiteral(image.effectiveAssetKey!);

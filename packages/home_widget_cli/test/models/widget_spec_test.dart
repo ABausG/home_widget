@@ -837,7 +837,14 @@ void main() {
           dataFields: [tree.dataType],
           widgetTree: tree,
         );
-        expect(spec.androidNativeHelpers, [HWNativeHelper.hwDecodeImage]);
+        expect(
+          kotlinNativeHelpers(spec.androidNativeHelpers),
+          [HWNativeHelper.hwDecodeImage],
+        );
+        expect(spec.iosNativeHelpers, [
+          HWNativeHelper.hwBoundedImageSide,
+          HWNativeHelper.hwDecodeImage,
+        ]);
       }
     });
 

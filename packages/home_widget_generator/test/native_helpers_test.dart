@@ -297,6 +297,7 @@ void main() {
         HWNativeHelper.hwResolveTimeZone,
         HWNativeHelper.hwLocalizedEntries,
         HWNativeHelper.hwDecodeLocalized,
+        HWNativeHelper.hwBoundedImageSide,
         HWNativeHelper.hwDecodeImage,
         HWNativeHelper.hwImageExists,
         HWNativeHelper.hwNativeImage,
@@ -900,6 +901,50 @@ void main() {
     });
   });
 
+  group('hwBoundedImageSide', () {
+    final swift = swiftOf(HWNativeHelper.hwBoundedImageSide);
+
+    test('caps the area of an image per widget family', () {
+      expect(swift, contains('case .systemSmall: maxArea = 60_000'));
+      expect(swift, contains('case .systemMedium: maxArea = 120_000'));
+      expect(swift, contains('default: maxArea = 240_000'));
+      expect(
+        swift,
+        contains('family == .systemExtraLarge { maxArea = 480_000 }'),
+      );
+      expect(
+        swift,
+        contains('family == .accessoryRectangular { maxArea = 30_000 }'),
+      );
+      expect(
+        swift,
+        contains(
+          'family == .accessoryCircular || family == .accessoryInline '
+          '{ maxArea = 12_000 }',
+        ),
+      );
+      expect(
+        swift,
+        contains(
+          'let maxSide = scale * '
+          '(maxArea * max(aspect, 1 / aspect)).squareRoot()',
+        ),
+      );
+    });
+
+    test('sizes an undeclared axis by the aspect ratio, within the cap', () {
+      expect(swift, contains(r'?? heightPt.map({ CGFloat($0) * aspect })'));
+      expect(swift, contains(r'?? widthPt.map({ CGFloat($0) / aspect })'));
+      expect(swift, contains('else { return maxSide }'));
+      expect(
+        swift,
+        contains(
+          'return min((max(width, height) * scale).rounded(), maxSide)',
+        ),
+      );
+    });
+  });
+
   group('hwDecodeImage', () {
     const helper = HWNativeHelper.hwDecodeImage;
 
@@ -926,22 +971,14 @@ void main() {
       expect(kotlinOf(helper), contains('inSampleSize = sampleSize(bounds)'));
     });
 
-    test('sizes an undeclared axis by the aspect ratio, not the flat cap', () {
+    test('bounds the size by the upright pixels of the source', () {
       final swift = swiftOf(helper);
       expect(swift, contains('kCGImagePropertyPixelWidth'));
       expect(swift, contains('kCGImagePropertyOrientation'));
       expect(
         swift,
         contains(
-          'let targetWidth = widthPx ?? heightPx.map { \$0 * aspect } '
-          '?? fallback',
-        ),
-      );
-      expect(
-        swift,
-        contains(
-          'let targetHeight = heightPx ?? widthPx.map { \$0 / aspect } '
-          '?? fallback',
+          'hwBoundedImageSide(sourceSize, widthPt, heightPt, family, scale)',
         ),
       );
     });
@@ -952,7 +989,7 @@ void main() {
     });
 
     test('names ImageIO, which a widget extension does not already import', () {
-      expect(helper.swiftImports, {'import ImageIO'});
+      expect(helper.swiftImports, {'import ImageIO', 'import WidgetKit'});
       expect(helper.kotlinImports, {
         'import android.content.Context',
         'import android.graphics.Bitmap',
@@ -992,8 +1029,9 @@ void main() {
       expect(kotlin, contains('removeAll { it.get() == null }'));
     });
 
-    test('depends on nothing', () {
-      expect(helper.dependencies, isEmpty);
+    test('depends on the size bound, which only iOS has', () {
+      expect(helper.dependencies, [HWNativeHelper.hwBoundedImageSide]);
+      expect(HWNativeHelper.hwBoundedImageSide.kotlin, isNull);
     });
   });
 
@@ -1098,17 +1136,48 @@ void main() {
 
     test('looks in the extension first, then in the containing app', () {
       final swift = swiftOf(helper);
-      expect(swift, contains('func hwNativeImage(_ name: String) -> Image?'));
-      final ownLookup = swift.indexOf('return Image(decorative: name)');
-      final appLookup =
-          swift.indexOf('return Image(decorative: name, bundle: appBundle)');
-      expect(ownLookup, isNonNegative);
-      expect(appLookup, greaterThan(ownLookup));
-      expect(swift, contains('bundleURL.pathExtension == "appex"'));
+      expect(
+        swift,
+        contains('for case let bundle? in [Bundle.main, appBundle] {'),
+      );
+      expect(swift, contains('extensionURL.pathExtension == "appex"'));
       expect(
         swift,
         contains(
-          'bundleURL.deletingLastPathComponent().deletingLastPathComponent()',
+          'extensionURL.deletingLastPathComponent()'
+          '.deletingLastPathComponent()',
+        ),
+      );
+    });
+
+    test('references an image within the cap by name', () {
+      expect(
+        swiftOf(helper),
+        contains(
+          'if side <= hwBoundedImageSide(source, nil, nil, family, scale) {\n'
+          '      return Image(decorative: name, bundle: bundle)\n'
+          '    }',
+        ),
+      );
+    });
+
+    test('redraws a larger one at its declared size', () {
+      final swift = swiftOf(helper);
+      expect(
+        swift,
+        contains(
+            'hwBoundedImageSide(source, widthPt, heightPt, family, scale)'),
+      );
+      expect(swift, contains('environment.colorScheme == .dark ? .dark'));
+      expect(
+        swift,
+        contains('return Image(decorative: cgImage, scale: scale)'),
+      );
+      expect(
+        swift,
+        contains(
+          '.renderingMode(image.renderingMode == .alwaysTemplate '
+          '? .template : .original)',
         ),
       );
     });
@@ -1116,7 +1185,7 @@ void main() {
     test('is Swift only', () {
       expect(helper.kotlin, isNull);
       expect(helper.kotlinImports, isEmpty);
-      expect(helper.swiftImports, {'import SwiftUI'});
+      expect(helper.swiftImports, {'import SwiftUI', 'import WidgetKit'});
       expect(helper.toKotlin(0, dataExpr: 'data'), isEmpty);
     });
   });

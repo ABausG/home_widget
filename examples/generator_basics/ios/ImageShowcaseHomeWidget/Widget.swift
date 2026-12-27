@@ -66,10 +66,12 @@ struct ImageShowcaseHomeWidgetEntry: TimelineEntry {
 struct ImageShowcaseHomeWidgetEntryView: View {
   var entry: Provider.Entry
 
+  @Environment(\.widgetFamily) var widgetFamily
+
   var body: some View {
     VStack(alignment: .center, spacing: 0) {
       Spacer(minLength: 0)
-      if let uiImage = hwDecodeImage("assets/logo.png", 24.0, 24.0) {
+      if let uiImage = hwDecodeImage("assets/logo.png", 24.0, 24.0, widgetFamily) {
         Image(uiImage: uiImage)
           .resizable()
           .aspectRatio(contentMode: .fit)
@@ -78,7 +80,9 @@ struct ImageShowcaseHomeWidgetEntryView: View {
       }
       Group {
         if hwImageExists(entry.data.picture) {
-          if let path = entry.data.picture, let uiImage = hwDecodeImage(path, 64.0, 64.0) {
+          if let path = entry.data.picture,
+            let uiImage = hwDecodeImage(path, 64.0, 64.0, widgetFamily)
+          {
             hwAccentedRendering(Image(uiImage: uiImage).resizable(), "fullColor")
               .aspectRatio(contentMode: .fill)
               .frame(width: 64.0, height: 64.0)
@@ -93,7 +97,8 @@ struct ImageShowcaseHomeWidgetEntryView: View {
       .padding(.top, 8.0)
       HStack(alignment: .center, spacing: 0) {
         Spacer(minLength: 0)
-        if let path = entry.data.slide, let uiImage = hwDecodeImage(path, 28.0, 28.0) {
+        if let path = entry.data.slide, let uiImage = hwDecodeImage(path, 28.0, 28.0, widgetFamily)
+        {
           Image(uiImage: uiImage)
             .resizable()
             .aspectRatio(contentMode: .fit)
@@ -101,7 +106,9 @@ struct ImageShowcaseHomeWidgetEntryView: View {
             .accessibilityLabel("Picture for the current time slot")
         }
         Group {
-          if let path = entry.data.contact?.avatar, let uiImage = hwDecodeImage(path, 28.0, 28.0) {
+          if let path = entry.data.contact?.avatar,
+            let uiImage = hwDecodeImage(path, 28.0, 28.0, widgetFamily)
+          {
             Image(uiImage: uiImage)
               .resizable()
               .aspectRatio(contentMode: .fill)
@@ -280,7 +287,32 @@ func hwAccentedRendering(_ image: Image, _ mode: String) -> AnyView {
   return AnyView(image.widgetAccentedRenderingMode(modes[mode]))
 }
 
-func hwDecodeImage(_ path: String, _ widthPt: Double?, _ heightPt: Double?) -> UIImage? {
+func hwBoundedImageSide(
+  _ source: CGSize, _ widthPt: Double?, _ heightPt: Double?, _ family: WidgetFamily,
+  _ scale: CGFloat
+) -> CGFloat {
+  var maxArea: CGFloat
+  switch family {
+  case .systemSmall: maxArea = 60_000
+  case .systemMedium: maxArea = 120_000
+  default: maxArea = 240_000
+  }
+  if #available(iOS 15.0, *), family == .systemExtraLarge { maxArea = 480_000 }
+  if #available(iOS 16.0, *) {
+    if family == .accessoryRectangular { maxArea = 30_000 }
+    if family == .accessoryCircular || family == .accessoryInline { maxArea = 12_000 }
+  }
+  let aspect = source.width > 0 && source.height > 0 ? source.width / source.height : 1
+  let maxSide = scale * (maxArea * max(aspect, 1 / aspect)).squareRoot()
+  guard let width = widthPt.map({ CGFloat($0) }) ?? heightPt.map({ CGFloat($0) * aspect }),
+    let height = heightPt.map({ CGFloat($0) }) ?? widthPt.map({ CGFloat($0) / aspect })
+  else { return maxSide }
+  return min((max(width, height) * scale).rounded(), maxSide)
+}
+
+func hwDecodeImage(
+  _ path: String, _ widthPt: Double?, _ heightPt: Double?, _ family: WidgetFamily
+) -> UIImage? {
   func assetFile(_ asset: String) -> String? {
     let appBundleURL = Bundle.main.bundleURL
       .deletingLastPathComponent()
@@ -297,20 +329,14 @@ func hwDecodeImage(_ path: String, _ widthPt: Double?, _ heightPt: Double?) -> U
   else { return nil }
   let displayScale = UITraitCollection.current.displayScale
   let scale = displayScale > 0 ? displayScale : 3
-  let fallback = CGFloat(1536)
   let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
   let pixelWidth = (properties?[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue ?? 0
   let pixelHeight = (properties?[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue ?? 0
   let orientation = (properties?[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
   let rotated = (5...8).contains(orientation)
-  let sourceWidth = CGFloat(rotated ? pixelHeight : pixelWidth)
-  let sourceHeight = CGFloat(rotated ? pixelWidth : pixelHeight)
-  let aspect = sourceWidth > 0 && sourceHeight > 0 ? sourceWidth / sourceHeight : 1
-  let widthPx = widthPt.map { CGFloat($0) * scale }
-  let heightPx = heightPt.map { CGFloat($0) * scale }
-  let targetWidth = widthPx ?? heightPx.map { $0 * aspect } ?? fallback
-  let targetHeight = heightPx ?? widthPx.map { $0 / aspect } ?? fallback
-  let maxPixelSize = Int(max(targetWidth, targetHeight).rounded())
+  let sourceSize = CGSize(
+    width: rotated ? pixelHeight : pixelWidth, height: rotated ? pixelWidth : pixelHeight)
+  let maxPixelSize = Int(hwBoundedImageSide(sourceSize, widthPt, heightPt, family, scale))
   guard maxPixelSize > 0 else { return nil }
   let options: [CFString: Any] = [
     kCGImageSourceCreateThumbnailFromImageAlways: true,

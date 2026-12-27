@@ -235,6 +235,10 @@ Set<HWDataType<dynamic>> _dataDependenciesOf(
           if (read.isDataDependency) read,
     };
 
+/// The declaration the generated SwiftUI view carries for `widgetFamily`.
+const String _swiftWidgetFamilyDeclaration =
+    '@Environment(\\.widgetFamily) var widgetFamily';
+
 /// The declarations the generated SwiftUI view needs for [data] to be read.
 Set<String> _swiftViewModifiersOf(Iterable<HWDataType<dynamic>> data) => {
       for (final value in data) ...value.swiftViewModifiers,

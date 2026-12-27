@@ -558,8 +558,7 @@ class HWSizeAdaptive extends HWWidget {
 
   @override
   Set<String> get swiftViewModifiers => {
-        if (!_allIdentical(providedSlots))
-          '@Environment(\\.widgetFamily) var widgetFamily',
+        if (!_allIdentical(providedSlots)) _swiftWidgetFamilyDeclaration,
         ...providedSlots.expand((slot) => slot.swiftViewModifiers),
       };
 
