@@ -380,7 +380,7 @@ HWColumn.builder(
 
 | Value | Between two stops |
 | --- | --- |
-| `HWGradientColorSpace.srgb` (default) | Blends in sRGB, like Flutter does. The widget shows the same colors as the gradient in your app. |
+| `HWGradientColorSpace.srgb` (default) | Blends in sRGB, like Flutter does. The widget shows the same colors as the gradient in your app, except on iOS 14 and 15 and when [fading to a transparent color](#fading-to-a-transparent-color). |
 | `HWGradientColorSpace.perceptual` | Blends in evenly perceived steps, SwiftUI's own look. Some pairs, such as blue and yellow, blend without a grey middle. |
 
 ```dart
