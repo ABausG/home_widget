@@ -73,6 +73,8 @@ words:
     - webp # image format
     - imageset # asset catalog image set
     - xcassets # asset catalog
+    - spriteatlas # asset catalog sprite atlas
+    - brandassets # asset catalog brand assets
     - nullsafety
     - Deeplinks
     - Deque

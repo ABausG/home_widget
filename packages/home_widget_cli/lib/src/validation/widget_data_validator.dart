@@ -221,6 +221,7 @@ void _validateImageKeys(WidgetSpec spec) {
 }
 
 String _describeImage(HWImageData image) {
+  if (image.isNativeAsset) return 'native asset "${image.nativeAssetName}"';
   if (!image.isAsset) return 'runtime image "${image.key}"';
   final package = image.package;
   if (package == null) return 'asset "${image.assetPath}"';

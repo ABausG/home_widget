@@ -102,6 +102,10 @@ class IosImageSets {
   /// The directories under `ios/` that never hold a catalog of the app.
   static const Set<String> _skipped = {'Pods', 'build', '.symlinks'};
 
+  /// The catalog entries whose image sets are not loaded by name. Any other
+  /// folder is a plain group, even with a dot in its name.
+  static const Set<String> _nestedSets = {'.spriteatlas', '.brandassets'};
+
   /// Indexes the catalogs under `<projectRoot>/ios`.
   factory IosImageSets.read(Directory projectRoot) {
     final names = <String>{};
@@ -137,7 +141,7 @@ class IosImageSets {
       final name = p.basename(entry.path);
       if (name.endsWith('.imageset')) {
         names.add('$namespace${p.basenameWithoutExtension(name)}');
-      } else if (p.extension(name).isEmpty) {
+      } else if (!_nestedSets.contains(p.extension(name))) {
         final nested =
             _providesNamespace(entry) ? '$namespace$name/' : namespace;
         _collectImageSets(entry, nested, names);

@@ -213,6 +213,21 @@ void main() {
       expect(() => validate(iosOnly(_sun)), returnsNormally);
     });
 
+    test('finds an image set in a group with a dot in its name', () {
+      writeProjectFile(
+        'ios/Runner/Assets.xcassets/v1.2 Icons/ic_sun.imageset/Contents.json',
+      );
+      expect(() => validate(iosOnly(_sun)), returnsNormally);
+    });
+
+    test('ignores an image set inside a sprite atlas', () {
+      writeProjectFile(
+        'ios/Runner/Assets.xcassets/Game.spriteatlas/ic_sun.imageset/'
+        'Contents.json',
+      );
+      expect(IosImageSets.read(projectRoot).contains('ic_sun'), isFalse);
+    });
+
     test('names an image set in a namespace by its folder', () {
       writeProjectFile(
         'ios/Runner/Assets.xcassets/Weather/Contents.json',
