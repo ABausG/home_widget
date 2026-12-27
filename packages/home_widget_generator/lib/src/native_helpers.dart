@@ -904,12 +904,12 @@ private fun hwReadTimedLocalized(
   /// The longest side, in pixels, an image of [source] pixels is scaled down
   /// to before WidgetKit gets it.
   ///
-  /// That is its declared size, bounded by the pixels one image may have in
-  /// this widget family. WidgetKit rejects the whole widget, not just the
-  /// image, once a single image has more than 4.4 times the pixels of the
-  /// widget itself (measured on iOS 26.2). An extension cannot read the size of
-  /// its widget while rendering, so each family gets a fixed area in square
-  /// points: at least a fifth below what its smallest known canvas allows
+  /// That is the size covering its declared box, bounded by the pixels one
+  /// image may have in this widget family. WidgetKit rejects the whole widget,
+  /// not just the image, once a single image has more than 4.4 times the pixels
+  /// of the widget itself (measured on iOS 26.2). The view only knows the
+  /// family of its widget, not the size, so each family gets a fixed area in
+  /// square points: at least 15 % below what its smallest known canvas allows
   /// (133 pt square for the small family), and at least 1.6 times the area of
   /// its largest one, so a photo filling the widget stays sharp.
   ///
@@ -924,7 +924,7 @@ func hwBoundedImageSide(
   var maxArea: CGFloat
   switch family {
   case .systemSmall: maxArea = 60_000
-  case .systemMedium: maxArea = 120_000
+  case .systemMedium: maxArea = 150_000
   default: maxArea = 240_000
   }
   if #available(iOS 15.0, *), family == .systemExtraLarge { maxArea = 480_000 }
@@ -934,10 +934,9 @@ func hwBoundedImageSide(
   }
   let aspect = source.width > 0 && source.height > 0 ? source.width / source.height : 1
   let maxSide = scale * (maxArea * max(aspect, 1 / aspect)).squareRoot()
-  guard let width = widthPt.map({ CGFloat($0) }) ?? heightPt.map({ CGFloat($0) * aspect }),
-    let height = heightPt.map({ CGFloat($0) }) ?? widthPt.map({ CGFloat($0) / aspect })
-  else { return maxSide }
-  return min((max(width, height) * scale).rounded(), maxSide)
+  let widths = [widthPt.map { CGFloat($0) }, heightPt.map { CGFloat($0) * aspect }]
+  guard let width = widths.compactMap({ $0 }).max() else { return maxSide }
+  return min((max(width, width / aspect) * scale).rounded(), maxSide)
 }''',
     swiftImports: {'import WidgetKit'},
     localeDependent: false,
@@ -1182,12 +1181,13 @@ func hwNativeImage(
       height: max(1, (source.height * factor).rounded()))
     let format = UIGraphicsImageRendererFormat()
     format.scale = 1
+    format.preferredRange = .standard
     let scaled = UIGraphicsImageRenderer(size: size, format: format).image { _ in
       image.draw(in: CGRect(origin: .zero, size: size))
     }
     guard let cgImage = scaled.cgImage else { return nil }
     return Image(decorative: cgImage, scale: scale)
-      .renderingMode(image.renderingMode == .alwaysTemplate ? .template : .original)
+      .renderingMode(image.renderingMode == .alwaysTemplate ? .template : nil)
   }
   return nil
 }''',

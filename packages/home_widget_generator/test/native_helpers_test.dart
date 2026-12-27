@@ -906,7 +906,7 @@ void main() {
 
     test('caps the area of an image per widget family', () {
       expect(swift, contains('case .systemSmall: maxArea = 60_000'));
-      expect(swift, contains('case .systemMedium: maxArea = 120_000'));
+      expect(swift, contains('case .systemMedium: maxArea = 150_000'));
       expect(swift, contains('default: maxArea = 240_000'));
       expect(
         swift,
@@ -932,14 +932,19 @@ void main() {
       );
     });
 
-    test('sizes an undeclared axis by the aspect ratio, within the cap', () {
-      expect(swift, contains(r'?? heightPt.map({ CGFloat($0) * aspect })'));
-      expect(swift, contains(r'?? widthPt.map({ CGFloat($0) / aspect })'));
-      expect(swift, contains('else { return maxSide }'));
+    test('covers the declared box, within the cap', () {
       expect(
         swift,
         contains(
-          'return min((max(width, height) * scale).rounded(), maxSide)',
+          r'let widths = [widthPt.map { CGFloat($0) }, '
+          r'heightPt.map { CGFloat($0) * aspect }]',
+        ),
+      );
+      expect(swift, contains('.max() else { return maxSide }'));
+      expect(
+        swift,
+        contains(
+          'return min((max(width, width / aspect) * scale).rounded(), maxSide)',
         ),
       );
     });
@@ -1177,7 +1182,7 @@ void main() {
         swift,
         contains(
           '.renderingMode(image.renderingMode == .alwaysTemplate '
-          '? .template : .original)',
+          '? .template : nil)',
         ),
       );
     });

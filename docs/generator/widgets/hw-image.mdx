@@ -188,14 +188,14 @@ Without a box around it, an image without `width` / `height` takes the size of i
 
 ## iOS image sizing
 
-WidgetKit rejects a widget when a single image in it has too many pixels, leaving the whole widget on its placeholder rather than just that image. The limit is counted per image (several images are not added up) and scales with the widget size — measured on iOS 26.2 at 4.4 times the widget's pixel area (about 1.07 million pixels for a small widget on an iPhone 17).
+WidgetKit rejects a widget when a single image has too many pixels, leaving the whole widget on its placeholder. The limit applies per image and scales with the widget size.
 
-The generated iOS code keeps every `HWImage` below that limit on its own, across all three image kinds and every widget family, including Lock Screen `accessoryCircular` and `accessoryRectangular` (`accessoryInline` is capped too, though it was not tested on a device):
+The generated iOS code keeps every `HWImage` below that limit across all three image kinds and every widget family, including the Lock Screen families:
 
-- **Runtime images and `HWImageData.asset`:** decoded at the declared `width` / `height` when set, never above a per-family maximum pixel area, and never scaled up. With neither set, they decode at that maximum — still at least about 1.6 times the widget's pixel area, so a photo filling the widget stays sharp.
-- **`HWImageData.nativeAsset`:** an image set below the maximum is referenced by name as-is. Only a larger one is redrawn smaller, at the declared `width` / `height` or at the maximum when neither is set. Its Dark appearance still switches live on a placed widget, template image sets keep their tint, vector image sets stay sharp, and `iosAccentedRendering` still works.
+- **Runtime images and `HWImageData.asset`:** downsampled while decoding to the declared `width` / `height` (large enough to cover the box when both are set), capped at a per-family maximum and never scaled up. With neither set, they decode at that maximum.
+- **`HWImageData.nativeAsset`:** image sets below that maximum are referenced by name as-is. Larger ones are redrawn smaller, to the declared `width` / `height` (also capped at that maximum) or to that maximum with neither set. Dark appearance, template tinting, vector sharpness, and `iosAccentedRendering` keep working.
 
-Setting `width` or `height` is not needed to avoid the rejection, but it is still worthwhile: a smaller image uses less memory, which is limited for widget extensions.
+Declaring `width` or `height` is not needed to avoid the rejection, but it saves memory for runtime images and `HWImageData.asset` because they are scaled down while decoding. An oversized `HWImageData.nativeAsset` still decodes in full before redrawing, regardless of `width` and `height`. In a simulator, redrawing a 2048 × 2048 px PNG image set peaked at about 41 MB, above the roughly 30 MB limit commonly reported for widget extensions on a device (not enforced in the simulator or tested on a device). Size PNG image sets for how large the widget shows them, or use `HWImageData.asset` for large pictures.
 
 ## Getting an image onto the widget
 

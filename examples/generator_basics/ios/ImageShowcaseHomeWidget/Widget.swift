@@ -294,7 +294,7 @@ func hwBoundedImageSide(
   var maxArea: CGFloat
   switch family {
   case .systemSmall: maxArea = 60_000
-  case .systemMedium: maxArea = 120_000
+  case .systemMedium: maxArea = 150_000
   default: maxArea = 240_000
   }
   if #available(iOS 15.0, *), family == .systemExtraLarge { maxArea = 480_000 }
@@ -304,10 +304,9 @@ func hwBoundedImageSide(
   }
   let aspect = source.width > 0 && source.height > 0 ? source.width / source.height : 1
   let maxSide = scale * (maxArea * max(aspect, 1 / aspect)).squareRoot()
-  guard let width = widthPt.map({ CGFloat($0) }) ?? heightPt.map({ CGFloat($0) * aspect }),
-    let height = heightPt.map({ CGFloat($0) }) ?? widthPt.map({ CGFloat($0) / aspect })
-  else { return maxSide }
-  return min((max(width, height) * scale).rounded(), maxSide)
+  let widths = [widthPt.map { CGFloat($0) }, heightPt.map { CGFloat($0) * aspect }]
+  guard let width = widths.compactMap({ $0 }).max() else { return maxSide }
+  return min((max(width, width / aspect) * scale).rounded(), maxSide)
 }
 
 func hwDecodeImage(

@@ -229,6 +229,11 @@ void main() {
     // along with it.
     expect(content, contains('import ImageIO'));
     expect('func hwDecodeImage('.allMatches(content).length, 1);
+    expect('func hwBoundedImageSide('.allMatches(content).length, 1);
+    expect(
+      content,
+      contains(r'@Environment(\.widgetFamily) var widgetFamily'),
+    );
     expect(
       content,
       contains('kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,'),
@@ -262,6 +267,8 @@ void main() {
     expect(content, contains('let avatar: String?'));
     expect(content, isNot(contains('hwDecodeImage')));
     expect(content, isNot(contains('import ImageIO')));
+    expect(content, isNot(contains('hwBoundedImageSide')));
+    expect(content, isNot(contains(r'\.widgetFamily')));
   });
 
   test('reads a timed image path out of the active entry', () async {
