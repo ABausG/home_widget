@@ -209,7 +209,8 @@ void main() {
       expect(
         shared,
         contains(
-          '@Parameter(title: "Unit", default: .celsius) var unit: WeatherUnit',
+          '@Parameter(title: "Unit", default: WeatherUnit.celsius) '
+          'var unit: WeatherUnit',
         ),
       );
       expect(

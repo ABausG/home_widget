@@ -104,7 +104,7 @@ struct ConfigurableWeatherHomeWidgetConfigurationIntent: WidgetConfigurationInte
 
   @Parameter(
     title: LocalizedStringResource("Unit", table: "ConfigurableWeatherConfiguration"),
-    default: .celsius) var unit: ConfigurableWeatherUnit
+    default: ConfigurableWeatherUnit.celsius) var unit: ConfigurableWeatherUnit
 
   @Parameter(
     title: LocalizedStringResource(

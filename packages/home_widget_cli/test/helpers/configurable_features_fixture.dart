@@ -170,9 +170,9 @@ const choiceAccent = HWChoiceOption(
   choices: [
     HWChoice('blue', title: 'Blue'),
     HWChoice('green', title: 'Green'),
-    HWChoice('red', title: 'Red'),
+    HWChoice('none', title: 'None'),
   ],
-  defaultValue: 'blue',
+  defaultValue: 'none',
 );
 
 const choiceGreen = HWColor('green', defaultValue: 0xFF43A047);

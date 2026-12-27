@@ -189,7 +189,8 @@ void main() {
       expect(_unit.codegenKotlinPreviewLiteral(), '"fahrenheit"');
       expect(
         _unit.swiftIntentParameter('Weather'),
-        '@Parameter(title: "Unit", default: .celsius) var unit: WeatherUnit',
+        '@Parameter(title: "Unit", default: WeatherUnit.celsius) '
+        'var unit: WeatherUnit',
       );
       expect(_unit.swiftReportedValue('intent'), 'intent.unit.rawValue');
       expect(_unit.swiftIntentValue('intent'), 'intent.unit');
@@ -809,7 +810,8 @@ void main() {
       expect(
         _accent.swiftIntentParameter('Todo', defaultLocale: 'en'),
         '@Parameter(title: LocalizedStringResource("Accent", table: '
-        '"TodoConfiguration"), default: .blue) var accent: TodoAccent',
+        '"TodoConfiguration"), default: TodoAccent.blue) '
+        'var accent: TodoAccent',
       );
       expect(
         _accent.choices.first.swiftTitleExpression('Todo', defaultLocale: 'en'),

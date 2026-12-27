@@ -876,7 +876,8 @@ class HWChoiceOption extends HWDataType<String>
   }) =>
       '@Parameter(title: '
       '${swiftTitleExpression(widgetClassName, defaultLocale: defaultLocale)}, '
-      'default: ${swiftCaseLiteral(defaultValue)}) '
+      'default: ${enumNameFor(widgetClassName)}'
+      '${swiftCaseLiteral(defaultValue)}) '
       'var $key: ${enumNameFor(widgetClassName)}';
 
   @override
