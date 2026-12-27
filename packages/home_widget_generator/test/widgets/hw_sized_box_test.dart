@@ -1601,6 +1601,37 @@ void main() {
         );
       });
 
+      test('emits each level of deeply nested sized decorations', () {
+        const levels = 12;
+        HWWidget box = const HWText(HWString.fixed('a'));
+        for (var level = 0; level < levels; level++) {
+          box = HWSizedBox(
+            width: 100.0 + level,
+            height: 200.0 + level,
+            child: HWPadding(
+              padding: const HWEdgeInsets.all(4),
+              child: HWDecoratedBox(
+                decoration: HWBoxDecoration(
+                  color: HWColor.fixed(0xFF000000 + level),
+                ),
+                child: box,
+              ),
+            ),
+          );
+        }
+
+        final kotlin = box.toKotlin(0, dataExpr: 'data');
+        expect(
+          kotlin,
+          startsWith('Box(modifier = GlanceModifier.width(111.0.dp)'
+              '.height(211.0.dp).padding('),
+        );
+        for (var level = 0; level < levels; level++) {
+          final color = '0xFF00000${level.toRadixString(16).toUpperCase()}';
+          expect('day = Color($color)'.allMatches(kotlin), hasLength(1));
+        }
+      });
+
       test('kotlinImportsIn swaps the fill for a weight', () {
         const box = HWSizedBox.expand(child: HWText(HWString.fixed('a')));
         expect(

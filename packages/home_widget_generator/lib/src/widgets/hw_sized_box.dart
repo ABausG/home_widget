@@ -163,10 +163,13 @@ class HWSizedBox extends HWWidget {
         },
       );
 
-  /// The child's: the size is injected into the child's composable.
+  /// The child's: the size is injected into the child's composable, and
+  /// sizing the child changes nothing about what its composable paints.
+  ///
+  /// Asks [child] rather than [_kotlinChild], whose rebuild asks this again at
+  /// every level of a nested box.
   @override
-  bool get _kotlinPaintsBackground =>
-      _kotlinChild?._kotlinPaintsBackground ?? false;
+  bool get _kotlinPaintsBackground => child?._kotlinPaintsBackground ?? false;
 
   /// The size given: it is the size of the composable this box's own lands
   /// on, which the box or layout giving it decides.
