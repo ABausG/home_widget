@@ -1041,9 +1041,10 @@ void main() {
 
     test('looks in the extension first, then in the containing app', () {
       final swift = swiftOf(helper);
-      expect(swift, contains('func hwNativeImage(_ name: String) -> UIImage?'));
-      final ownLookup = swift.indexOf('UIImage(named: name)');
-      final appLookup = swift.indexOf('UIImage(named: name, in: appBundle');
+      expect(swift, contains('func hwNativeImage(_ name: String) -> Image?'));
+      final ownLookup = swift.indexOf('return Image(decorative: name)');
+      final appLookup =
+          swift.indexOf('return Image(decorative: name, bundle: appBundle)');
       expect(ownLookup, isNonNegative);
       expect(appLookup, greaterThan(ownLookup));
       expect(swift, contains('bundleURL.pathExtension == "appex"'));
@@ -1058,7 +1059,7 @@ void main() {
     test('is Swift only', () {
       expect(helper.kotlin, isNull);
       expect(helper.kotlinImports, isEmpty);
-      expect(helper.swiftImports, isEmpty);
+      expect(helper.swiftImports, {'import SwiftUI'});
       expect(helper.toKotlin(0, dataExpr: 'data'), isEmpty);
     });
   });

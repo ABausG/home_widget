@@ -212,8 +212,8 @@ void main() {
       );
 
       final swift = files['ios/GreetingHomeWidget/Widget.swift']!;
-      expect(swift, contains('if let uiImage = hwNativeImage("ic_sun") {'));
-      expect(swift, contains('if let uiImage = hwNativeImage("ic_launcher")'));
+      expect(swift, contains('if let image = hwNativeImage("ic_sun") {'));
+      expect(swift, contains('if let image = hwNativeImage("ic_launcher")'));
       expect(swift, contains('func hwNativeImage(_ name: String)'));
       expect(swift, isNot(contains('hwDecodeImage')));
       expect(swift, isNot(contains('paramPrefix')));

@@ -1922,7 +1922,7 @@ class TestWidget {}
       expect(image.dataDependencies, isEmpty);
       expect(
         image.toSwift(0, dataExpr: 'data'),
-        startsWith('if let uiImage = hwNativeImage("ic_sun") {'),
+        startsWith('if let image = hwNativeImage("ic_sun") {'),
       );
       expect(
         image.toKotlin(0, dataExpr: 'data'),

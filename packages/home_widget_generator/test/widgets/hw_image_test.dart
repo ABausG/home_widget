@@ -789,19 +789,33 @@ Group {
 
       test('loads the image set by name on iOS', () {
         expect(sun.toSwift(0, dataExpr: 'entry.data'), '''
-if let uiImage = hwNativeImage("ic_sun") {
-    Image(uiImage: uiImage)
+if let image = hwNativeImage("ic_sun") {
+    image
         .resizable()
         .aspectRatio(contentMode: .fit)
         .frame(width: 24.0, height: 24.0)
 }''');
       });
 
+      test('takes an accented rendering on iOS', () {
+        expect(
+          const HWImage(
+            HWImageData.nativeAsset('ic_sun'),
+            iosAccentedRendering: HWAccentedRendering.fullColor,
+          ).toSwift(0, dataExpr: 'entry.data'),
+          '''
+if let image = hwNativeImage("ic_sun") {
+    hwAccentedRendering(image.resizable(), "fullColor")
+        .aspectRatio(contentMode: .fit)
+}''',
+        );
+      });
+
       test('escapes the name on iOS', () {
         expect(
           const HWImage(HWImageData.nativeAsset('a"b'))
               .toSwift(0, dataExpr: 'entry.data'),
-          startsWith(r'if let uiImage = hwNativeImage("a\"b") {'),
+          startsWith(r'if let image = hwNativeImage("a\"b") {'),
         );
       });
 
@@ -867,8 +881,8 @@ Image(
 )''',
         );
         expect(cover.toSwift(0, dataExpr: 'data'), '''
-if let uiImage = hwNativeImage("hero") {
-    Image(uiImage: uiImage)
+if let image = hwNativeImage("hero") {
+    image
         .resizable()
         .aspectRatio(contentMode: .fill)
         .clipped()

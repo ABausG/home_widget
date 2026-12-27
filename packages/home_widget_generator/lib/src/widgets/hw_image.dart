@@ -317,13 +317,14 @@ class HWImage extends HWWidget implements HWDataWidget {
     final sizeArgs = '${width ?? 'nil'}, ${height ?? 'nil'}';
     final decode = HWNativeHelper.hwDecodeImage.name;
     final data = dataType;
+    final view = _isNativeAsset ? 'image' : 'Image(uiImage: uiImage)';
     if (data is HWAppearanceData) {
       final picked = data.swiftPick((side) => _swiftSideImage(side, dataExpr));
       buffer.writeln('${pad}if let uiImage = $picked {');
     } else if (image.isNativeAsset) {
       final name = escapeSwiftStringLiteral(image.nativeAssetName!);
       buffer.writeln(
-        '${pad}if let uiImage = ${HWNativeHelper.hwNativeImage.name}("$name") {',
+        '${pad}if let image = ${HWNativeHelper.hwNativeImage.name}("$name") {',
       );
     } else if (image.isAsset) {
       final asset = escapeSwiftStringLiteral(image.effectiveAssetKey!);
@@ -340,10 +341,10 @@ class HWImage extends HWWidget implements HWDataWidget {
     if (iosAccentedRendering case final rendering?) {
       buffer.writeln(
         '$pad    ${HWNativeHelper.hwAccentedRendering.name}('
-        'Image(uiImage: uiImage).resizable(), "${rendering.name}")',
+        '$view.resizable(), "${rendering.name}")',
       );
     } else {
-      buffer.writeln('$pad    Image(uiImage: uiImage)');
+      buffer.writeln('$pad    $view');
       buffer.writeln('$pad        .resizable()');
     }
 

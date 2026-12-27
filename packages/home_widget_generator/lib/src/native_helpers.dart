@@ -1106,19 +1106,25 @@ private fun hwImageExists(context: Context, path: String?): Boolean {
   /// `Runner.app/PlugIns/<name>.appex`, as it is for [hwDecodeImage]. A name
   /// no catalog holds is null, never a throw at render time.
   ///
+  /// The image is referenced by name rather than wrapped as a `UIImage`, which
+  /// would scale a vector image set as a bitmap. It is decorative because a
+  /// named `Image` is otherwise announced by its asset name.
+  ///
   /// Android has no counterpart: a native asset is a compile-time `R`
   /// reference there, so the helper declares no Kotlin body.
   hwNativeImage(
     swift: '''
-func hwNativeImage(_ name: String) -> UIImage? {
-  if let image = UIImage(named: name) { return image }
+func hwNativeImage(_ name: String) -> Image? {
+  if UIImage(named: name) != nil { return Image(decorative: name) }
   let bundleURL = Bundle.main.bundleURL
   guard bundleURL.pathExtension == "appex",
     let appBundle = Bundle(
-      url: bundleURL.deletingLastPathComponent().deletingLastPathComponent())
+      url: bundleURL.deletingLastPathComponent().deletingLastPathComponent()),
+    UIImage(named: name, in: appBundle, compatibleWith: nil) != nil
   else { return nil }
-  return UIImage(named: name, in: appBundle, compatibleWith: nil)
+  return Image(decorative: name, bundle: appBundle)
 }''',
+    swiftImports: {'import SwiftUI'},
     localeDependent: false,
   ),
 
