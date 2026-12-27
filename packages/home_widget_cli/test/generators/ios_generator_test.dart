@@ -221,7 +221,8 @@ void main() {
     expect(
       content,
       contains(
-          'if let uiImage = hwDecodeImage("assets/logo.png", nil, nil, widgetFamily) {'),
+        'if let uiImage = hwDecodeImage("assets/logo.png", nil, nil, widgetFamily) {',
+      ),
     );
     expect(content, contains('.aspectRatio(contentMode: .fill)'));
 
@@ -361,7 +362,8 @@ void main() {
     expect(
       content,
       contains(
-          'hwDecodeImage("packages/my_icons/assets/logo.png", nil, nil, widgetFamily)'),
+        'hwDecodeImage("packages/my_icons/assets/logo.png", nil, nil, widgetFamily)',
+      ),
     );
   });
 

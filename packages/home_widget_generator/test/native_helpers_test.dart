@@ -1171,7 +1171,8 @@ void main() {
       expect(
         swift,
         contains(
-            'hwBoundedImageSide(source, widthPt, heightPt, family, scale)'),
+          'hwBoundedImageSide(source, widthPt, heightPt, family, scale)',
+        ),
       );
       expect(swift, contains('environment.colorScheme == .dark ? .dark'));
       expect(

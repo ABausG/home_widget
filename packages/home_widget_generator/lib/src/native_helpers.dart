@@ -1154,17 +1154,22 @@ private fun hwImageExists(context: Context, path: String?): Boolean {
   /// Android has no counterpart: a native asset is a compile-time `R`
   /// reference there, so the helper declares no Kotlin body.
   hwNativeImage(
-    swift: '''
+    swift: r'''
 func hwNativeImage(
   _ name: String, _ widthPt: Double?, _ heightPt: Double?, _ environment: EnvironmentValues
 ) -> Image? {
   let extensionURL = Bundle.main.bundleURL
   let appBundle = extensionURL.pathExtension == "appex"
     ? Bundle(url: extensionURL.deletingLastPathComponent().deletingLastPathComponent()) : nil
-  let traits = UITraitCollection(traitsFrom: [
-    .current,
-    UITraitCollection(userInterfaceStyle: environment.colorScheme == .dark ? .dark : .light),
-  ])
+  let style: UIUserInterfaceStyle = environment.colorScheme == .dark ? .dark : .light
+  let traits: UITraitCollection
+  if #available(iOS 17.0, *) {
+    traits = UITraitCollection.current.modifyingTraits { $0.userInterfaceStyle = style }
+  } else {
+    traits = UITraitCollection(traitsFrom: [
+      .current, UITraitCollection(userInterfaceStyle: style),
+    ])
+  }
   for case let bundle? in [Bundle.main, appBundle] {
     guard let image = UIImage(named: name, in: bundle, compatibleWith: traits) else { continue }
     let family = environment.widgetFamily
