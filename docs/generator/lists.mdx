@@ -78,6 +78,7 @@ On the home screen the row shows one column per saved day, at most 5 of them, sp
 ```dart
 const HWColumn.builder(
   String list, {
+  HWEntityOption? of,
   required HWWidget item,
   int? maxItems,
   HWWidget? whenEmpty,
@@ -89,7 +90,8 @@ const HWColumn.builder(
 
 `HWRow.builder` takes the same parameters.
 
-- `list` is the key the list is saved under. It also names the generated `saveData` parameter (`forecast:`) and the item class (`WeatherForecastItem`). It follows the rules of every data key: ASCII letters and digits, starting with a letter, and no Dart, Kotlin or Swift keyword. It can't also be the key of one of the widget's own fields.
+- `list` is the key the list is saved under. For a widget-wide list, it also names the generated `saveData` parameter (`forecast:`) and the item class (`WeatherForecastItem`). It follows the rules of every data key: ASCII letters and digits, starting with a letter, and no Dart, Kotlin or Swift keyword. It can't also be the key of one of the widget's own fields.
+- `of` (optional) scopes the list to a picked [`HWEntityOption`](/generator/configuration#per-entity-lists) instead of widget-wide data. See [Per-entity lists](#per-entity-lists).
 - `item` is rendered once per saved item, in the order the items were saved. Use an `HWColumn` or `HWRow` to put more than one widget into an item.
 - `maxItems` and `whenEmpty` decide how many items render and what shows when there are none, see [Layout](#layout).
 
@@ -133,7 +135,7 @@ Everything **not** wrapped in `HWItemData` keeps its meaning inside an item. A r
 - `HWIconData`
 - a runtime `HWImageData`, see [Images in items](#images-in-items)
 
-It rejects `HWImageData.asset` and every other fixed value (`HWString.fixed`, `HWColor.fixed`, `HWDefaultColor`, ...), since constants are the same in every item and there is nothing to store per item, and `HWJson`, since JSON objects inside an item aren't supported yet. It also rejects another `HWItemData`, `HWTimedData`, and `HWAppearanceData`: a time-based list is written `HWTimedData(HWItemData(...))` (see [Time-based lists](#time-based-lists)), and an appearance-aware item value is written `HWAppearanceData(light: HWItemData(...), dark: HWItemData(...))` (see [Appearance](/generator/appearance)).
+It rejects `HWImageData.asset` and every other fixed value (`HWString.fixed`, `HWColor.fixed`, `HWDefaultColor`, ...), since constants are the same in every item and there is nothing to store per item, and `HWJson`, since JSON objects inside an item aren't supported yet. It also rejects another `HWItemData`, `HWTimedData`, `HWAppearanceData`, and `HWChoiceData`: a time-based list is written `HWTimedData(HWItemData(...))` (see [Time-based lists](#time-based-lists)), an appearance-aware item value is written `HWAppearanceData(light: HWItemData(...), dark: HWItemData(...))` (see [Appearance](/generator/appearance)), and a choice-based item value is written `HWChoiceData(option, cases: {'a': HWItemData(...), 'b': HWItemData(...)})` (see [Choice Data](/generator/choice-data)).
 
 Each wrapped field keeps its own names for its default and its preview:
 
@@ -361,6 +363,24 @@ await TeamHomeWidget.updateWidget();
 
 `HWItemData(HWImageData.asset(...))` fails generation: a bundled image is the same in every item, so show it with `HWImage(HWImageData.asset(...))`. Likewise, no other fixed value (`HWString.fixed`, `HWInt.fixed`, ...) can be wrapped in `HWItemData`.
 
+## Per-entity lists
+
+In a [configurable widget](/generator/configuration), pass `of: <entityOption>` to render a list belonging to the user's picked entity rather than widget-wide data:
+
+```dart
+const list = HWEntityOption('list', title: 'List', previewTitle: 'Groceries');
+
+HWColumn.builder(
+  'todos',
+  of: list,
+  maxItems: 4,
+  whenEmpty: HWText(HWString.fixed('All done')),
+  item: HWText(HWItemData(HWString('title', previewValue: 'Milk'))),
+)
+```
+
+The list becomes a nullable field on the generated entity class (`List<TodoListTodosItem>? todos`), `whenEmpty` renders when the entity's list is empty or no entity is saved yet, and Android's `maxItems` limit applies the same way. See [Per-entity lists](/generator/configuration#per-entity-lists) for storage and image details.
+
 ## Time-based lists
 
 `HWTimedData(HWItemData(...))` makes a list [time-based](/generator/timed-data): every timed entry carries a whole list, and the builder renders the list of the entry active at render time, the one with the greatest timestamp at or before now. Entries never merge, as for any timed data.
@@ -579,5 +599,6 @@ In these, `<stack>` is `Column` or `Row`.
 ## Not supported yet
 
 - Nested lists: a builder inside another builder's `item`, and JSON objects inside an item.
+- Time-based per-entity lists (`HWTimedData(HWItemData(...))` inside an `of:` builder). Use [time-based entity fields](/generator/configuration#time-based-entity-fields) or a widget-wide [time-based list](#time-based-lists) instead.
 - Fixed children and items in one stack. Nest the builder in a stack of its own instead.
 - A tap target per item. Tapping anywhere on the widget still opens its one [widget URL](/generator/widget-url).

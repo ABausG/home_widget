@@ -202,7 +202,7 @@ DateTime? _\$payloadDateTime(String? value) {
   }
 
   String _fieldType(PayloadField field) =>
-      '${field.type.dartType}${field.isNullable ? '?' : ''}';
+      '${field.enumName ?? field.type.dartType}${field.isNullable ? '?' : ''}';
 
   /// Whether the fallback of [field] can be a constructor default, which a
   /// `DateTime` cannot: it has no const constructor.
@@ -228,7 +228,10 @@ DateTime? _\$payloadDateTime(String? value) {
   /// fallback of a field that is never null.
   String _decode(PayloadField field) {
     final raw = "query['${field.name}']";
+    final enumName = field.enumName;
     final read = switch (field.type) {
+      HWPayloadType.string when enumName != null =>
+        '$enumName.values.asNameMap()[$raw]',
       HWPayloadType.string => raw,
       HWPayloadType.int => '_\$payloadInt($raw)',
       HWPayloadType.double => '_\$payloadDouble($raw)',
@@ -244,6 +247,7 @@ DateTime? _\$payloadDateTime(String? value) {
   String _encode(PayloadField field) {
     final access = field.isNullable ? '${field.name}?' : field.name;
     return switch (field.type) {
+      HWPayloadType.string when field.enumName != null => '$access.name',
       HWPayloadType.string => field.name,
       HWPayloadType.dateTime =>
         '$access.toUtc().millisecondsSinceEpoch.toString()',

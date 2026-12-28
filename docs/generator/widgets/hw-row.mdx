@@ -79,7 +79,8 @@ A builder's items count the same way. On Android an `HWRow.builder` therefore ne
 
 | Name         | Type        | Default      | Description                              |
 | ------------ | ----------- | ------------ | ---------------------------------------- |
-| `list`       | `String`    | **required** (positional) | Key the list is saved under. Also names the generated `saveData` parameter and item class. |
+| `list`       | `String`          | **required** (positional) | Key the list is saved under. Also names the generated `saveData` parameter (or entity field when `of` is set) and item class. |
+| `of`         | `HWEntityOption?` | `null` (widget-wide list) | When set, renders a [per-entity list](/generator/configuration#per-entity-lists) stored on the picked entity. |
 | `item`       | `HWWidget`  | **required** | Rendered once per saved item, in saved order. The only place `HWItemData` reads from. |
 | `maxItems`   | `int?`      | `null` (every item) | Renders at most this many items. 1 or more; required for widgets generated for Android. |
 | `whenEmpty`  | `HWWidget?` | `null` (empty row) | The row's only child while there is no item to render. |

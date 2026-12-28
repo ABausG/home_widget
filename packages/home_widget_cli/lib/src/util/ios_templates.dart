@@ -60,11 +60,22 @@ enum $enumName {
 /// [supportedFamiliesProperty]: Optional property declaration emitted inside
 ///              the `Widget` struct, which [supportedFamilies] then names
 ///              instead of spelling an array literal.
+/// [configurationClassName]: The resolved configuration of a configurable
+///              widget. With it, and [configurationIntentName], the provider
+///              takes the configuration: [getSnapshotBody] and
+///              [getTimelineBody] become static functions reading a
+///              `configuration` and an `isPreview`, an
+///              `AppIntentTimelineProvider` drives them on iOS 17 and newer,
+///              and the flavor enum is left to the file shared with the app.
+/// [promptsForUserConfiguration]: Whether the Edit Widget screen opens when
+///              the configurable widget is added, on iOS 18 and newer.
 /// [header]: Optional header comment. Defaults to "GENERATED CODE...".
 String iosWidgetSwiftTemplate({
   required String widgetClassName,
   required String appGroupId,
   Map<String, String> flavorAppGroupIds = const {},
+  String? configurationClassName,
+  String? configurationIntentName,
   String? widgetUrl,
   String? placeholderBody,
   String? entryDefinition,
@@ -84,6 +95,7 @@ String iosWidgetSwiftTemplate({
   bool hasOptionalContainerBackground = false,
   bool hasGradientContainerBackground = false,
   bool applyContentPadding = true,
+  bool promptsForUserConfiguration = false,
   String? header,
 }) {
   final head = header ?? _defaultHeader;
@@ -157,7 +169,73 @@ $head
     buffer.writeln(import);
   }
 
-  buffer.write('''
+  final entryName = '${widgetClassName}Entry';
+  if (configurationClassName != null && configurationIntentName != null) {
+    buffer.write('''
+
+struct Provider: TimelineProvider {
+  func placeholder(in context: Context) -> $entryName {
+    ${placeholderBody ?? '$entryName(date: Date(), configuration: .preview)'}
+  }
+
+  func getSnapshot(in context: Context, completion: @escaping ($entryName) -> Void) {
+    Self.snapshot(
+      context.isPreview ? .preview : .defaults, isPreview: context.isPreview,
+      completion: completion)
+  }
+
+  func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) {
+    Self.timeline(.defaults, completion: completion)
+  }
+
+  static func snapshot(
+    _ configuration: $configurationClassName, isPreview: Bool,
+    completion: @escaping ($entryName) -> Void
+  ) {
+$snapshotBody
+  }
+
+  static func timeline(
+    _ configuration: $configurationClassName,
+    completion: @escaping (Timeline<$entryName>) -> Void
+  ) {
+$timelineBody
+  }
+}
+
+@available(iOS 17.0, *)
+struct IntentProvider: AppIntentTimelineProvider {
+  func placeholder(in context: Context) -> $entryName {
+    Provider().placeholder(in: context)
+  }
+
+  func snapshot(
+    for intent: $configurationIntentName, in context: Context
+  ) async -> $entryName {
+    await withCheckedContinuation { continuation in
+      Provider.snapshot(
+        context.isPreview ? .preview : $configurationClassName(intent),
+        isPreview: context.isPreview
+      ) { continuation.resume(returning: \$0) }
+    }
+  }
+
+  func timeline(
+    for intent: $configurationIntentName, in context: Context
+  ) async -> Timeline<$entryName> {
+    await withCheckedContinuation { continuation in
+      Provider.timeline($configurationClassName(intent)) { continuation.resume(returning: \$0) }
+    }
+  }
+}
+
+$entryDef
+
+struct ${widgetClassName}EntryView: View {
+  var entry: Provider.Entry
+''');
+  } else {
+    buffer.write('''
 
 $flavorEnum
 
@@ -180,6 +258,7 @@ $entryDef
 struct ${widgetClassName}EntryView: View {
   var entry: Provider.Entry
 ''');
+  }
 
   if (swiftViewModifiers != null && swiftViewModifiers.isNotEmpty) {
     buffer.writeln();
@@ -212,7 +291,40 @@ struct $widgetClassName: Widget {
       ..writeln(supportedFamiliesProperty);
   }
 
-  buffer.write('''
+  if (configurationClassName != null && configurationIntentName != null) {
+    buffer.write('''
+
+  var body: some WidgetConfiguration {
+    if #available(iOS 17.0, *) {
+      return AppIntentConfiguration(
+        kind: kind, intent: $configurationIntentName.self, provider: IntentProvider()
+      ) { entry in
+        ${widgetClassName}EntryView(entry: entry)
+      }
+''');
+    for (final line in configuration) {
+      buffer.writeln('  $line');
+    }
+    if (promptsForUserConfiguration) {
+      buffer.writeln('      .hwPromptsForUserConfiguration()');
+    }
+    buffer.write('''
+    } else {
+      return StaticConfiguration(kind: kind, provider: Provider()) { entry in
+        ${widgetClassName}EntryView(entry: entry)
+      }
+''');
+    for (final line in configuration) {
+      buffer.writeln('  $line');
+    }
+    buffer.write('''
+    }
+  }
+}
+
+''');
+  } else {
+    buffer.write('''
 
   var body: some WidgetConfiguration {
     StaticConfiguration(kind: kind, provider: Provider()) { entry in
@@ -220,15 +332,16 @@ struct $widgetClassName: Widget {
     }
 ''');
 
-  for (final line in configuration) {
-    buffer.writeln(line);
-  }
+    for (final line in configuration) {
+      buffer.writeln(line);
+    }
 
-  buffer.write('''
+    buffer.write('''
   }
 }
 
 ''');
+  }
 
   if (includesContainerBackground &&
       (!hasCustomContainerBackground ||
@@ -294,6 +407,21 @@ extension View {
       self.applyContainerBackground(fallback)
     } else {
       self.applyContainerBackground()
+    }
+  }
+}
+
+''');
+  }
+
+  if (promptsForUserConfiguration) {
+    buffer.write('''
+extension WidgetConfiguration {
+  func hwPromptsForUserConfiguration() -> some WidgetConfiguration {
+    if #available(iOS 18.0, *) {
+      return self.promptsForUserConfiguration()
+    } else {
+      return self
     }
   }
 }
@@ -414,6 +542,10 @@ func $function<Content: View>(_ url: URL?, @ViewBuilder content: () -> Content) 
 /// which the `ForegroundContinuableIntent` conformance asks for, where the
 /// plugin runs the Dart function registered under the key the intent carries.
 ///
+/// The conformance is unavailable to app extensions, so it sits behind
+/// `#if !HW_WIDGET_EXTENSION`, the condition the extension target is built
+/// with.
+///
 /// [intentName]: The name of the intent, e.g. `CounterHomeWidgetIntent`.
 /// [widgetName]: The name of the widget, for the title of the intent.
 /// [header]: Optional header comment. Defaults to "GENERATED CODE...".
@@ -460,9 +592,11 @@ struct $intentName: AppIntent {
   }
 }
 
+#if !$widgetExtensionCompilationCondition
 @available(iOS 17, *)
 @available(iOSApplicationExtension, unavailable)
 extension $intentName: ForegroundContinuableIntent {}
+#endif
 ''';
 }
 

@@ -1,1 +1,7 @@
-<manifest package="es.antonborri.home_widget" />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="es.antonborri.home_widget">
+    <application>
+        <receiver
+            android:name="es.antonborri.home_widget.HomeWidgetPinnedReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

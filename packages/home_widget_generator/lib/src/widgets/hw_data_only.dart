@@ -20,6 +20,13 @@ class HWDataOnly extends HWWidget implements HWDataWidget {
         throw GeneratorError('Unknown data type in HWDataOnly: $d');
       }
       // coverage:ignore-end
+      if (decoded is HWEntityOption) {
+        throw WidgetScopedGeneratorError(
+          'HWDataOnly cannot declare ${decoded.spelling}: an entity option is '
+          'not a field of its own. Declare a field with '
+          'HWEntityData(${decoded.key}, ...).',
+        );
+      }
       return decoded;
     }).toList();
 

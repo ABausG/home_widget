@@ -34,10 +34,12 @@ enum HWGradientColorSpace {
 /// without one what it paints without a gradient.
 ///
 /// Wrap gradients in an [HWAppearanceData] to pick one by the system
-/// appearance; its sides may mix the kinds and forms of gradient. A gradient
-/// cannot be shown as text, stored inside an [HWJson], [HWTimedData] or
-/// [HWItemData], or sent by a tap; a schema-written one cannot be declared by
-/// an `HWDataOnly` or tested by an `HWDataExists` either.
+/// appearance, or in an [HWChoiceData] to pick one by the widget's
+/// configuration; the kinds and forms of gradient may mix there. A gradient
+/// cannot be shown as text, stored inside an [HWJson], [HWTimedData],
+/// [HWItemData] or [HWEntityData], or sent by a tap; a schema-written one
+/// cannot be declared by an `HWDataOnly` or tested by an `HWDataExists`
+/// either.
 ///
 /// Android draws the gradient into a bitmap. Its aspect ratio matches the
 /// box where the size is known — the widget background, a decorated box

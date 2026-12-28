@@ -8,7 +8,7 @@ class HWBoxDecoration {
   final HWDataType<int>? color;
 
   /// A gradient filling the box instead of [color], an [HWGradient] or an
-  /// [HWAppearanceData] picking one.
+  /// [HWAppearanceData] or [HWChoiceData] picking one.
   ///
   /// While it has no value — one of its stored colors was never saved and has
   /// no default — the box is filled with [color] instead.

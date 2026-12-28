@@ -96,6 +96,21 @@ void main() {
 
       expect(returnValue, defaultValue.value);
     });
+
+    testWidgets('Keeps a double marker only for a double', (tester) async {
+      const key = 'floatingNumberKey';
+      const marker = 'home_widget.double.$key';
+
+      await HomeWidget.saveWidgetData(key, 'text');
+      expect(await HomeWidget.getWidgetData(marker), isNull);
+
+      await HomeWidget.saveWidgetData(key, 1.5);
+      expect(await HomeWidget.getWidgetData(marker), true);
+
+      await HomeWidget.saveWidgetData(key, 'text');
+      expect(await HomeWidget.getWidgetData(marker), isNull);
+      expect(await HomeWidget.getWidgetData(key), 'text');
+    });
   });
 
   testWidgets('Update Widget completes', (tester) async {

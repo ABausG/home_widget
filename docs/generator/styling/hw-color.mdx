@@ -27,7 +27,7 @@ description: Runtime stored colors, fixed ARGB values, and semantic system color
 class Brand {}
 ```
 
-To pick different colors for light mode, dark mode, or iOS Tinted, Clear, and Lock Screen appearances, wrap colors in [`HWAppearanceData`](/generator/appearance).
+To pick different colors for light mode, dark mode, or iOS Tinted, Clear, and Lock Screen appearances, wrap colors in [`HWAppearanceData`](/generator/appearance). To pick a color from an [`HWChoiceOption`](/generator/configuration#declaring-options), wrap colors in [`HWChoiceData`](/generator/choice-data).
 
 `HWColor.themed` and `HWThemedColor` were removed in 0.5.0; see [Migration to 0.5.0](/generator/migrations/0.5.0#hwcolorthemed-became-hwappearancedata).
 
@@ -111,7 +111,7 @@ HWText(
 
 ## Color slots
 
-Every color slot is typed `HWDataType<int>` and accepts any color value: a stored `HWColor`, `HWColor.fixed`, `HWDefaultColor`, a color wrapped in `HWJson`, `HWTimedData`, or `HWItemData`, or an [`HWAppearanceData`](/generator/appearance) of colors.
+Every color slot is typed `HWDataType<int>` and accepts any color value: a stored `HWColor`, `HWColor.fixed`, `HWDefaultColor`, a color wrapped in `HWJson`, `HWTimedData`, `HWItemData`, or `HWEntityData`, or an [`HWAppearanceData`](/generator/appearance) or [`HWChoiceData`](/generator/choice-data) of colors.
 
 - [`HWTextStyle.color`](/generator/styling/hw-text-style) and `HWRoleTextStyle.color`
 - [`HWIcon.color`](/generator/widgets/hw-icon)

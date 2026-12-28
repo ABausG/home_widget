@@ -76,7 +76,7 @@ void _validateBuilder(
   if (item.kotlinRendersNothing) return;
 
   final stack = builder is HWColumn ? 'Column' : 'Row';
-  final spelling = "HW$stack.builder('${builder.list}')";
+  final spelling = builder.builderSpelling!;
   final alignment = builder.mainAxisAlignment;
   final name = (alignment ?? HWMainAxisAlignment.start).name;
   final largest = _largestFitting(alignment);

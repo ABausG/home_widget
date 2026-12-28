@@ -264,7 +264,8 @@ class HWDataExists extends HWConditional {
   @override
   Set<HWNativeHelper> get renderHelpers => {
         if (imageLeafOf(data) != null) HWNativeHelper.hwImageExists,
-        if (data is HWAppearanceData) ...HWAppearanceChoice.pickHelpers,
+        if (data case final HWDataSelector<dynamic> selector)
+          ...selector.pickHelpers,
         if (data.readValues.any((value) => value is HWGradient))
           HWNativeHelper.hwDecodeGradient,
       };
@@ -275,17 +276,18 @@ class HWDataExists extends HWConditional {
   /// [HWNativeHelper.hwDecodeImage] renders through. A stored gradient counts
   /// as present when what is stored can be drawn.
   ///
-  /// An [HWAppearanceData] is present when the side it picks, falling back
-  /// the way it does, is: each side the way it is on its own, a stored one
-  /// while it is stored, and a constant one always.
+  /// An [HWDataSelector] is present when the side it picks, falling back the
+  /// way it does, is: each side the way it is on its own, a stored one while
+  /// it is stored, and a constant one always.
   @override
   String conditionSwift({required String dataExpr}) {
     final data = this.data;
-    if (data is HWAppearanceData) {
+    if (data is HWDataSelector) {
       final picked = data.swiftPick(
         (side) => _alwaysPresent(side)
             ? 'true'
             : '(${_swiftPresent(side, dataExpr)} ? true : nil)',
+        dataExpr: dataExpr,
       );
       return '$picked != nil';
     }
@@ -297,18 +299,19 @@ class HWDataExists extends HWConditional {
   @override
   String conditionKotlin({required String dataExpr}) {
     final data = this.data;
-    if (data is HWAppearanceData) {
+    if (data is HWDataSelector) {
       final picked = data.kotlinPick(
         (side) => _alwaysPresent(side)
             ? 'true'
             : 'true.takeIf { ${_kotlinPresent(side, dataExpr)} }',
+        dataExpr: dataExpr,
       );
       return '$picked != null';
     }
     return _kotlinPresent(data, dataExpr);
   }
 
-  /// Whether [side] of an [HWAppearanceData] has a value wherever it is
+  /// Whether [side] of an [HWDataSelector] has a value wherever it is
   /// picked: a constant one, save for an asset, which may not have shipped.
   static bool _alwaysPresent(HWDataType<dynamic> side) =>
       side.isFixed && imageLeafOf(side) == null;
@@ -365,14 +368,19 @@ class HWBoolConditional extends HWConditional {
       defaultLocale: decoder.defaultLocale,
       resourcePrefix: decoder.resourcePrefix,
     );
+    if (data is HWEntityOption) {
+      throw WidgetScopedGeneratorError(
+        'HWBoolConditional cannot test ${data.spelling} directly. Test one of '
+        'its fields instead, such as HWEntityData(${data.key}, HWBool(...)).',
+      );
+    }
     if (data == null || !_isSupportedBoolData(data)) {
       // coverage:ignore-start
       throw GeneratorError('HWBoolConditional requires data');
       // coverage:ignore-end
     }
     // A fixed flag is left for the validator, which says why it is rejected.
-    // The sides of an HWAppearanceData fall back on each other instead.
-    if (data is! HWAppearanceData &&
+    if (data is! HWDataSelector &&
         !data.leaf.isFixed &&
         _boolDefaultValue(data) == null) {
       // coverage:ignore-start
@@ -423,11 +431,12 @@ class HWBoolConditional extends HWConditional {
   /// Rejects a flag no condition can be emitted for: a fixed one, and a
   /// stored one without a default.
   ///
-  /// An [HWAppearanceData] may pick between fixed flags — `light:
+  /// An [HWDataSelector] may pick between fixed flags — `light:
   /// HWBool.fixed(false), dark: HWBool.fixed(true)` spells "is dark" — and a
-  /// side without a value falls back to the others, and to false.
+  /// side without a value tests false, once an [HWAppearanceData] found none
+  /// on its other sides either.
   void _checkTestable() {
-    if (data is HWAppearanceData) return;
+    if (data is HWDataSelector) return;
     final leaf = data.leaf;
     if (leaf is HWBool && leaf.isFixed) {
       throw GeneratorError(
@@ -445,10 +454,12 @@ class HWBoolConditional extends HWConditional {
   }
 
   static bool _isSupportedBoolData(HWDataType<dynamic> data) =>
-      data.leaf is HWBool;
+      data.leaf is HWBool || data.leaf is HWBoolOption;
 
-  static bool? _boolDefaultValue(HWDataType<dynamic> data) {
-    final leaf = data.leaf;
-    return leaf is HWBool ? leaf.defaultValue : null;
-  }
+  static bool? _boolDefaultValue(HWDataType<dynamic> data) =>
+      switch (data.leaf) {
+        final HWBool leaf => leaf.defaultValue,
+        final HWBoolOption option => option.defaultValue,
+        _ => null,
+      };
 }

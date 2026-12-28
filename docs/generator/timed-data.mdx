@@ -18,7 +18,7 @@ Any stored `HWDataType` variant can be wrapped, including `HWColor`, `HWJson`, a
 <Warning>
 `HWTimedData` only belongs at the root of a stored data field. It cannot be nested inside another `HWTimedData`, and it cannot sit inside an `HWJson` — write `HWTimedData(HWJson('weather', ...))`, never `HWJson('weather', HWTimedData(...))`.
 
-To vary a timed value by light/dark or iOS appearance, put [`HWAppearanceData`](/generator/appearance) on the outside: write `HWAppearanceData(light: HWTimedData(...), dark: HWTimedData(...))`, never `HWTimedData(HWAppearanceData(...))`.
+To vary a timed value by light/dark or iOS appearance, put [`HWAppearanceData`](/generator/appearance) on the outside: write `HWAppearanceData(light: HWTimedData(...), dark: HWTimedData(...))`, never `HWTimedData(HWAppearanceData(...))`. The same holds for [`HWChoiceData`](/generator/choice-data): write `HWChoiceData(option, cases: {'a': HWTimedData(...), 'b': HWTimedData(...)})`, never `HWTimedData(HWChoiceData(...))`.
 
 A JSON root also takes a single `HWTimedData` declaration. To reach a deeper value, nest the paths inside that one declaration — `HWTimedData(HWJson('weather', HWJson('wind', HWInt('speed'))))` — rather than wrapping the same root twice.
 </Warning>
@@ -161,6 +161,18 @@ HWColumn.builder(
 ```
 
 The list is a member of the generated timed data class, `final List<WeatherHourlyItem>? hourly;`, rather than a `saveData` parameter of its own. A list is time-based as a whole: every read of its item fields has to be timed, and `HWItemData(HWTimedData(...))` is rejected. With no active entry, an active entry without the list, or an empty list in it, the builder renders its `whenEmpty`. An image in an item belongs to its entry like the [images](#images) above: `saveData` writes one PNG per item and entry, and drops the pictures of the entries and items a new schedule no longer has. See [Time-based lists](/generator/lists#time-based-lists).
+
+## Time-based entity fields
+
+In a [configurable widget](/generator/configuration), wrap an `HWEntityData` in `HWTimedData` — with `HWTimedData` outermost — to give each saved entity its own schedule:
+
+```dart
+HWText.number(
+  HWTimedData(HWEntityData(city, HWDouble('celsius', previewValue: 21))),
+)
+```
+
+Each entity gains a `Map<DateTime, <WidgetClass><Option>TimedData>? timedData` field, iOS builds a timeline per configuration from the union of its entity timestamps, and Android schedules the deduplicated union of timestamps across all saved entities. Built-in entity fields (`id`, `title`, `subtitle`) cannot be timed, time-based per-entity lists (`HWTimedData(HWItemData(...))` inside an `of:` builder) are not supported yet, and apps should prune past entries on each save so the entities file stays small. See [Time-based entity fields](/generator/configuration#time-based-entity-fields).
 
 ## Timezones and DST
 

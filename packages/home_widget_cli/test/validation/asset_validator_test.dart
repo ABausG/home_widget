@@ -616,6 +616,114 @@ void main() {
         );
       });
 
+      test('rejects a missing previewAsset of an entity image', () {
+        writePubspec(['assets/']);
+        const city = HWEntityOption('city', title: 'City');
+        const photo = HWEntityData(
+          city,
+          HWImageData('photo', previewAsset: 'assets/missing.png'),
+        );
+
+        expect(
+          () => validateAssets(
+            WidgetSpec(
+              data: const HomeWidget(
+                name: 'Test Widget',
+                configuration: HomeWidgetConfiguration(options: [city]),
+              ),
+              className: 'TestWidget',
+              widgetTree: const HWImage(photo),
+            ),
+            projectRoot,
+          ),
+          throwsA(
+            isA<GeneratorError>().having(
+              (e) => e.message,
+              'message',
+              endsWith(
+                'Create the file or fix the path in previewAsset of '
+                "HWEntityData(city, HWImageData('photo')).",
+              ),
+            ),
+          ),
+        );
+      });
+
+      test('rejects a missing previewAsset of a time-based entity image', () {
+        writePubspec(['assets/']);
+        const city = HWEntityOption('city', title: 'City');
+        const radar = HWTimedData(
+          HWEntityData(
+            city,
+            HWImageData('radar', previewAsset: 'assets/missing.png'),
+          ),
+        );
+
+        expect(
+          () => validateAssets(
+            WidgetSpec(
+              data: const HomeWidget(
+                name: 'Test Widget',
+                configuration: HomeWidgetConfiguration(options: [city]),
+              ),
+              className: 'TestWidget',
+              widgetTree: const HWImage(radar),
+            ),
+            projectRoot,
+          ),
+          throwsA(
+            isA<GeneratorError>().having(
+              (e) => e.message,
+              'message',
+              endsWith(
+                'Create the file or fix the path in previewAsset of '
+                "HWEntityData(city, HWImageData('radar')).",
+              ),
+            ),
+          ),
+        );
+      });
+
+      test('rejects a missing preview asset of an entity list item', () {
+        writeProjectFile('assets/a.png', 'png');
+        writePubspec(['assets/']);
+        const city = HWEntityOption('city', title: 'City');
+
+        expect(
+          () => validateAssets(
+            WidgetSpec(
+              data: const HomeWidget(
+                name: 'Test Widget',
+                configuration: HomeWidgetConfiguration(options: [city]),
+              ),
+              className: 'TestWidget',
+              widgetTree: const HWColumn.builder(
+                'todos',
+                of: city,
+                maxItems: 3,
+                item: HWImage(
+                  HWItemData(
+                    HWImageData('thumb', previewAsset: 'assets/a.png'),
+                    previewValues: ['assets/missing.png'],
+                  ),
+                ),
+              ),
+            ),
+            projectRoot,
+          ),
+          throwsA(
+            isA<GeneratorError>().having(
+              (e) => e.message,
+              'message',
+              endsWith(
+                'Create the file or fix the path in previewValues[0] of '
+                'HWItemData "thumb" in list "todos" of entity "city".',
+              ),
+            ),
+          ),
+        );
+      });
+
       test('resolves a packages/ preview asset through the package config', () {
         final packageDir = Directory.systemTemp.createTempSync('hw_pkg_item_');
         addTearDown(() => packageDir.deleteSync(recursive: true));

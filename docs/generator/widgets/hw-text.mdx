@@ -46,16 +46,18 @@ per locale at runtime, bind `HWString.localized` instead — see
 
 A number or a date passed to the default constructor is formatted for the device locale: `HWText(HWInt('count'))` is the same as `HWText.number(HWInt('count'))`, and `HWText(HWDateTime('lastSync'))` the same as `HWText.dateTime(HWDateTime('lastSync'))`. See [Formatting](/generator/formatting).
 
-Every constructor also accepts an [`HWAppearanceData`](/generator/appearance) of the matching type. Binding an [`HWColor`](/generator/styling/hw-color), [`HWImageData`](/generator/widgets/hw-image), or [`HWIconData`](/generator/widgets/hw-icon) — directly or inside an `HWAppearanceData` — to `HWText` is a generation error: colors belong in a color slot such as `HWTextStyle(color: ...)`, images in [`HWImage`](/generator/widgets/hw-image), and icons in [`HWIcon`](/generator/widgets/hw-icon).
+Every constructor also accepts an [`HWAppearanceData`](/generator/appearance) or [`HWChoiceData`](/generator/choice-data) of the matching type. Binding an [`HWColor`](/generator/styling/hw-color), [`HWImageData`](/generator/widgets/hw-image), or [`HWIconData`](/generator/widgets/hw-icon), directly or inside an `HWAppearanceData` or `HWChoiceData`, to `HWText` is a generation error: colors belong in a color slot such as `HWTextStyle(color: ...)`, images in [`HWImage`](/generator/widgets/hw-image), and icons in [`HWIcon`](/generator/widgets/hw-icon).
 
 ### HWText.number
 
 `const HWText.number(HWDataType<num> data, {HWNumberFormat format = const HWNumberFormat.decimal(), HWTextStyle? style, HWTextAlign? textAlign, HWTextScaler textScaler = HWTextScaler.system})`
 
-Renders a number formatted for the device locale — grouping and
-decimal separators, percentages, currencies, compact forms. `data` must be an
-`HWInt` or `HWDouble`, optionally wrapped in `HWTimedData`, `HWJson` or, inside
-a [list item](/generator/lists), `HWItemData`.
+Renders a number formatted for the device locale (grouping and
+decimal separators, percentages, currencies, compact forms). `data` must be an
+`HWInt` or `HWDouble`, optionally wrapped in `HWTimedData`, `HWJson`,
+`HWEntityData`, `HWAppearanceData`, `HWChoiceData`, or, inside
+a [list item](/generator/lists), `HWItemData`. An `HWIntOption` of a
+[configurable widget](/generator/configuration#whole-numbers) works too.
 
 ```dart
 HWText.number(HWDouble('total'), format: HWNumberFormat.currency(currency: HWCurrency.code('EUR')))
@@ -74,9 +76,10 @@ HWText.number(HWInt.fixed(10000))
 
 Renders an [`HWDateTime`](/generator/data) value in the device's locale and,
 by default, the device's time zone. `data` must be an `HWDateTime`, optionally
-wrapped in `HWTimedData`, `HWJson` or, inside a [list item](/generator/lists),
+wrapped in `HWTimedData`, `HWJson`, `HWEntityData`, `HWAppearanceData`,
+`HWChoiceData`, or, inside a [list item](/generator/lists),
 `HWItemData`. Pass `timeZone` to show a fixed or
-per-record zone instead — see [Time zones](/generator/formatting#time-zones).
+per-record zone instead (see [Time zones](/generator/formatting#time-zones)).
 
 ```dart
 HWText.dateTime(HWDateTime('lastSync'), format: HWDateFormat.yMMMd)

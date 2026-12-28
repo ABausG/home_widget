@@ -41,6 +41,12 @@ const _appearanceColors = HWGradient.linear(
     _white,
   ],
 );
+const _mood = HWChoiceOption(
+  'mood',
+  title: 'Mood',
+  choices: [HWChoice('calm', title: 'Calm'), HWChoice('wild', title: 'Wild')],
+  defaultValue: 'calm',
+);
 
 void main() {
   group('HWGradient', () {
@@ -192,6 +198,36 @@ void main() {
       expect(hwGradientFollowsAppearance(_radial), isTrue);
       expect(hwGradientFollowsAppearance(_linear), isFalse);
       expect(hwGradientFollowsAppearance(_sweep), isFalse);
+      expect(
+        hwGradientFollowsAppearance(
+          const HWChoiceData(
+            _mood,
+            cases: {'calm': _linear, 'wild': _appearanceColors},
+          ),
+        ),
+        isTrue,
+      );
+      expect(
+        hwGradientFollowsAppearance(
+          const HWGradient.linear(
+            colors: [
+              _black,
+              HWChoiceData(
+                _mood,
+                cases: {'calm': _white},
+                fallback: HWDefaultColor(HWColorRole.contentAccent),
+              ),
+            ],
+          ),
+        ),
+        isTrue,
+      );
+      expect(
+        hwGradientFollowsAppearance(
+          const HWChoiceData(_mood, cases: {'calm': _linear}, fallback: _sweep),
+        ),
+        isFalse,
+      );
     });
 
     test('stretches exactly only where every side Android paints does', () {
@@ -213,6 +249,25 @@ void main() {
         isFalse,
       );
       expect(hwGradientStretchesExactly(const HWGradient('stored')), isFalse);
+      expect(
+        hwGradientStretchesExactly(
+          const HWChoiceData(
+            _mood,
+            cases: {'calm': _elliptical, 'wild': _elliptical},
+          ),
+        ),
+        isTrue,
+      );
+      expect(
+        hwGradientStretchesExactly(
+          const HWChoiceData(
+            _mood,
+            cases: {'calm': _elliptical},
+            fallback: _radial,
+          ),
+        ),
+        isFalse,
+      );
     });
 
     test('spells a fixed gradient the way a schema writes it', () {

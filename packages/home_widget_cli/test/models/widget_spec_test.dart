@@ -1795,6 +1795,17 @@ void main() {
               ),
               child: HWText(HWString.fixed('brand')),
             ),
+            HWText(
+              HWChoiceData(
+                HWChoiceOption(
+                  'unit',
+                  title: 'Unit',
+                  choices: [HWChoice('a', title: 'A')],
+                  defaultValue: 'a',
+                ),
+                cases: {'a': HWString('zone')},
+              ),
+            ),
           ],
         ),
       );

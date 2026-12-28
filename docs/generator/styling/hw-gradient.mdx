@@ -157,7 +157,7 @@ HWDataExists(
 )
 ```
 
-A stored `HWGradient('key')` cannot sit inside `HWJson`, `HWTimedData`, or `HWItemData`, cannot be rendered as text (`HWText`), and cannot be sent in a [tap payload](/generator/data#payloads).
+A stored `HWGradient('key')` cannot sit inside `HWJson`, `HWTimedData`, `HWItemData`, or `HWEntityData`, cannot be rendered as text (`HWText`), and cannot be sent in a [tap payload](/generator/data#payloads).
 
 ## Schema-written gradients
 
@@ -329,8 +329,9 @@ Every entry in `colors` of a schema-written gradient can be any [color value](/g
 
 - A constant color: `HWColor.fixed(0xFF2196F3)` or `HWDefaultColor(HWColorRole.contentAccent)`
 - A runtime stored color: `HWColor('skyTop', defaultValue: 0xFF1565C0)`
-- A wrapped stored color: `HWJson`, `HWTimedData`, or `HWItemData`
+- A wrapped stored color: `HWJson`, `HWTimedData`, `HWItemData`, or `HWEntityData`
 - An appearance-picked color: `HWAppearanceData(light: ..., dark: ...)`
+- A color picked by the widget's configuration: [`HWChoiceData`](/generator/choice-data)
 
 Each stored color becomes its own parameter on the generated `saveData`, `getData`, and `deleteData` methods (or a field on its JSON group, timed entry, or list item class):
 
@@ -407,6 +408,8 @@ Both stored and schema-written gradients fit into two places:
 
 - **`HWBoxDecoration.gradient`** on [`HWDecoratedBox`](/generator/widgets/hw-decorated-box). When the gradient has a value, it paints instead of `HWBoxDecoration.color`. `borderRadius` rounds the gradient along with the border, while `HWBoxBorder` remains single-color.
 - **`backgroundGradient`** on [`HomeWidgetAndroidConfiguration`](/generator/annotation#homewidgetandroidconfiguration) and [`HomeWidgetIOSConfiguration`](/generator/annotation#homewidgetiosconfiguration). When the gradient has a value, it paints as the widget's background instead of `backgroundColor`.
+
+In a [configurable widget](/generator/configuration), both places also take an [`HWChoiceData`](/generator/choice-data) that picks a gradient by the selected choice.
 
 ```dart
 const cardGradient = HWGradient.linear(
@@ -625,4 +628,4 @@ Glance has no native gradient modifier, so the generated Android widget draws ea
 - Tile modes other than clamp, focal points, and transforms (such as `GradientRotation`).
 - Storing an elliptical gradient through `saveData`, or using `HWGradient.elliptical` as `defaultValue` or `previewValue` of a stored `HWGradient('key')` (Flutter has no elliptical `Gradient`).
 - Free `(x, y)` coordinates in schema-written gradients (only the nine [`HWAlignment`](/generator/styling/hw-alignment) constants are accepted there; use a stored `HWGradient('key')` for arbitrary `Alignment(x, y)` points).
-- Wrapping `HWGradient` itself in `HWJson`, `HWTimedData`, or `HWItemData` (wrap the stop colors of a schema-written gradient instead), rendering a gradient as text (`HWText`), or sending one in a tap payload. Schema-written gradients are also rejected in `HWDataOnly`, `HWDataExists`, and `HWBoolConditional`.
+- Wrapping `HWGradient` itself in `HWJson`, `HWTimedData`, `HWItemData`, or `HWEntityData` (wrap the stop colors of a schema-written gradient instead), rendering a gradient as text (`HWText`), or sending one in a tap payload. Schema-written gradients are also rejected in `HWDataOnly`, `HWDataExists`, and `HWBoolConditional`.

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:home_widget_cli/src/util/naming.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -330,6 +331,8 @@ Future<void> typecheckIosScenario(BuildScenario scenario) async {
     '-typecheck',
     '-parse-as-library',
     '-application-extension',
+    '-D',
+    widgetExtensionCompilationCondition,
     ...target,
     '-I',
     modules.path,
@@ -372,7 +375,7 @@ Future<void> _generate(
   final widgetFile = File(p.join(widgetDir.path, 'widget.dart'));
   await widgetFile.writeAsString(scenario.widgetSource);
 
-  final dartOut = p.join(project.root.path, 'lib', 'src', 'home_widget');
+  final dartOut = p.join('lib', 'src', 'home_widget');
   final cliResult = await runCliWithProjectRoot(
     project.root,
     ['generate', '--input', widgetFile.path, '--dart-out', dartOut],

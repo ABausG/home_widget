@@ -7,8 +7,8 @@ const List<BuildScenario> androidBuildScenarios = [
     description: 'sizes one axis of a choice at the widget root',
     className: 'OneAxisChoice',
     widgetSource: '''
-import 'package:flutter/material.dart';
 import 'package:home_widget_generator/home_widget_generator.dart';
+import 'package:material_ui/material_ui.dart';
 
 @HomeWidget(
   name: 'One Axis Choice',
@@ -70,6 +70,90 @@ import 'package:home_widget_generator/home_widget_generator.dart';
   ),
 )
 class SimpleColor {}
+''',
+  ),
+  BuildScenario(
+    description: 'paints gradients picked by a choice',
+    className: 'ChoiceGradient',
+    files: {
+      'lib/main.dart': '''
+import 'package:flutter/widgets.dart';
+
+import 'src/home_widget/widget.home_widget.dart';
+
+Future<void> main() async {
+  await ChoiceGradientHomeWidget.saveData(
+    own: const LinearGradient(colors: [Color(0xFF000000), Color(0xFFFFFFFF)]),
+  );
+  runApp(const SizedBox());
+}
+''',
+      'lib/choice_configuration.dart': '''
+import 'package:flutter/widgets.dart';
+
+import 'src/home_widget/widget.home_widget.dart';
+
+Widget buildChoiceConfiguration(
+  ChoiceGradientConfigurationRequest request,
+) =>
+    const SizedBox();
+''',
+    },
+    widgetSource: '''
+import 'package:cli_test/choice_configuration.dart';
+import 'package:home_widget_generator/home_widget_generator.dart';
+
+const city = HWEntityOption('city', title: 'City');
+const mood = HWChoiceOption(
+  'mood',
+  title: 'Mood',
+  choices: [
+    HWChoice('calm', title: 'Calm'),
+    HWChoice('wild', title: 'Wild'),
+    HWChoice('own', title: 'Own'),
+  ],
+  defaultValue: 'calm',
+);
+const surface = HWChoiceData<HWGradient>(
+  mood,
+  cases: {
+    'calm': HWGradient.linear(
+      colors: [
+        HWColor.fixed(0xFF1E88E5),
+        HWEntityData(city, HWColor('tint')),
+      ],
+    ),
+    'wild': HWGradient.radial(
+      colors: [
+        HWColor('accent', defaultValue: 0xFF43A047),
+        HWDefaultColor(HWColorRole.contentAccent),
+      ],
+    ),
+  },
+  fallback: HWGradient('own'),
+);
+
+@HomeWidget(
+  name: 'Choice Gradient',
+  configuration: HomeWidgetConfiguration(
+    options: [city, mood],
+    androidBuilder: buildChoiceConfiguration,
+  ),
+  android: HomeWidgetAndroidConfiguration(backgroundGradient: surface),
+  widget: HWDecoratedBox(
+    decoration: HWBoxDecoration(gradient: surface),
+    child: HWDataExists(
+      data: HWChoiceData(
+        mood,
+        cases: {'own': HWGradient('own')},
+        fallback: HWGradient('other'),
+      ),
+      whenPresent: HWText(HWString.fixed('own')),
+      whenAbsent: HWText(mood),
+    ),
+  ),
+)
+class ChoiceGradient {}
 ''',
   ),
 ];

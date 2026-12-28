@@ -193,6 +193,41 @@ const storedInJson = HWJson('g', HWGradient('inside'));
 const storedInTimed = HWTimedData(HWGradient('inside'));
 const storedInItem = HWItemData(HWGradient('inside'));
 
+const city = HWEntityOption('city', title: 'City');
+const mood = HWChoiceOption(
+  'mood',
+  title: 'Mood',
+  choices: [HWChoice('calm', title: 'Calm'), HWChoice('wild', title: 'Wild')],
+  defaultValue: 'calm',
+);
+const chosen = HWChoiceData(mood, cases: {'calm': linear}, fallback: bare);
+const chosenColors = HWChoiceData(
+  mood,
+  cases: {'calm': HWColor('a'), 'wild': HWColor('b')},
+);
+const storedInEntity = HWEntityData(city, HWGradient('inside'));
+const linearInEntity = HWEntityData(city, linear);
+
+@HomeWidget(
+  name: 'ChosenExists',
+  widget: HWDataExists(
+    data: chosen,
+    whenPresent: HWText(HWString.fixed('a')),
+    whenAbsent: HWText(HWString.fixed('b')),
+  ),
+)
+class ChosenExists {}
+
+@HomeWidget(
+  name: 'ChosenStoredExists',
+  widget: HWDataExists(
+    data: HWChoiceData(mood, cases: {'calm': brand}, fallback: bare),
+    whenPresent: HWText(HWString.fixed('a')),
+    whenAbsent: HWText(HWString.fixed('b')),
+  ),
+)
+class ChosenStoredExists {}
+
 @HomeWidget(
   name: 'Decorated',
   widget: HWDecoratedBox(
@@ -540,8 +575,9 @@ void main() {
         throwsGeneratorError(
           'HWColoredBox.color takes a color — HWColor("key"), '
           'HWColor.fixed(0xAARRGGBB), HWDefaultColor(role), or an '
-          'HWAppearanceData of colors — got HWGradient. A gradient goes into '
-          'HWBoxDecoration.gradient or a backgroundGradient.',
+          'HWAppearanceData or HWChoiceData of colors — got HWGradient. A '
+          'gradient goes into HWBoxDecoration.gradient or a '
+          'backgroundGradient.',
         ),
       );
       expect(
@@ -553,12 +589,22 @@ void main() {
           contains('got an HWAppearanceData of HWGradient values'),
         ),
       );
+      expect(
+        () => WidgetValueDecoder.decodeColor(
+          constants['chosen'],
+          slot: 'HWColoredBox.color',
+        ),
+        throwsGeneratorError(
+          contains('got an HWChoiceData of HWGradient values'),
+        ),
+      );
     });
 
     for (final (name, wrapper) in [
       ('inJson', 'HWJson'),
       ('inTimed', 'HWTimedData'),
       ('inItem', 'HWItemData'),
+      ('linearInEntity', 'HWEntityData'),
     ]) {
       test('a gradient inside $wrapper', () {
         expect(
@@ -584,14 +630,20 @@ void main() {
           'Test.slot takes a gradient — HWGradient.linear(...), '
           'HWGradient.radial(...), HWGradient.elliptical(...), '
           'HWGradient.sweep(...), a stored '
-          'HWGradient("key"), or an HWAppearanceData of gradients — got '
-          'HWColor.',
+          'HWGradient("key"), or an HWAppearanceData or HWChoiceData of '
+          'gradients — got HWColor.',
         ),
       );
       expect(
         () => gradient('pickedColors'),
         throwsGeneratorError(
           endsWith('got an HWAppearanceData of HWColor values.'),
+        ),
+      );
+      expect(
+        () => gradient('chosenColors'),
+        throwsGeneratorError(
+          endsWith('got an HWChoiceData of HWColor values.'),
         ),
       );
       expect(
@@ -605,6 +657,7 @@ void main() {
       'PickedAsText',
       'DataOnly',
       'Exists',
+      'ChosenExists',
       'Payload',
     ]) {
       test('a gradient outside a gradient slot: $name', () {
@@ -662,6 +715,33 @@ void main() {
       ]);
     });
 
+    test('mixes with a schema-written one in a choice pick', () {
+      final value = gradient('chosen')! as HWChoiceData<HWGradient>;
+      expect(value.cases.values.single, isA<HWLinearGradient>());
+      expect(value.fallback, const HWGradient('bare'));
+      expect(value.readValues, [
+        value.option,
+        const HWColor.fixed(0xFF000000),
+        const HWColor('to', defaultValue: 0xFFFFFFFF),
+        const HWGradient('bare'),
+      ]);
+    });
+
+    test('is tested by HWDataExists through a choice pick', () {
+      final exists = widgetOf('ChosenStoredExists') as HWDataExists;
+      expect(
+        exists.conditionKotlin(dataExpr: 'data'),
+        '(when (hwConfiguration.mood) { '
+        '"calm" -> true.takeIf { hwDecodeGradient(data.brand) != null }; '
+        'else -> true.takeIf { hwDecodeGradient(data.bare) != null } }) '
+        '!= null',
+      );
+      expect(exists.renderHelpers, {
+        HWNativeHelper.hwChoice,
+        HWNativeHelper.hwDecodeGradient,
+      });
+    });
+
     test('is declared by HWDataOnly and tested by HWDataExists', () {
       final only = widgetOf('StoredDataOnly') as HWDataOnly;
       expect(only.dataDependencies, {const HWGradient('saved')});
@@ -717,6 +797,7 @@ void main() {
       ('storedInJson', 'HWJson'),
       ('storedInTimed', 'HWTimedData'),
       ('storedInItem', 'HWItemData'),
+      ('storedInEntity', 'HWEntityData'),
     ]) {
       test('rejects one inside $wrapper', () {
         expect(

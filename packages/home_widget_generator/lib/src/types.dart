@@ -15,7 +15,10 @@ import 'utils/string_literals.dart';
 import 'widgets/hw_alignment.dart';
 
 part 'types/hw_appearance_data.dart';
+part 'types/hw_choice_data.dart';
 part 'types/hw_color.dart';
+part 'types/hw_configuration.dart';
+part 'types/hw_data_selector.dart';
 part 'types/hw_gradient.dart';
 
 /// Base class for all data type descriptors used in @HomeWidget(data: {...}).

@@ -5,15 +5,18 @@ import 'hw_color.dart';
 /// The Swift `HwGradientValue?` [gradient] paints with, nil while it has no
 /// value.
 ///
-/// [gradient] is an [HWGradient] in either form or an [HWAppearanceData]
+/// [gradient] is an [HWGradient] in either form or an [HWDataSelector]
 /// picking one; [dataExpr] is the expression the data class is reached
 /// through.
 ///
 /// Codegen-internal: consumed by the widgets and by `home_widget_cli`, not by
 /// app code.
 String hwSwiftGradient(HWDataType<dynamic> gradient, String dataExpr) {
-  if (gradient is HWAppearanceData) {
-    return gradient.swiftPick((side) => hwSwiftGradient(side, dataExpr));
+  if (gradient is HWDataSelector) {
+    return gradient.swiftPick(
+      (side) => hwSwiftGradient(side, dataExpr),
+      dataExpr: dataExpr,
+    );
   }
   if (gradient is! HWFixedGradient) {
     return _inColorSpace(
@@ -54,9 +57,10 @@ String hwKotlinGradient(
   String dataExpr, {
   String context = 'context',
 }) {
-  if (gradient is HWAppearanceData) {
+  if (gradient is HWDataSelector) {
     return gradient.kotlinPick(
       (side) => hwKotlinGradient(side, dataExpr, context: context),
+      dataExpr: dataExpr,
       context: context,
     );
   }
@@ -134,18 +138,18 @@ bool hwGradientStretchesExactly(HWDataType<dynamic> gradient) =>
       HWEllipticalGradient() => true,
       HWAppearanceData(:final light, :final dark) =>
         hwGradientStretchesExactly(light) && hwGradientStretchesExactly(dark),
+      HWChoiceData(:final sides) => sides.every(hwGradientStretchesExactly),
       _ => false,
     };
 
 /// Whether what [gradient] paints changes with the system appearance on
 /// Android: an [HWAppearanceData] picks it or one of its colors, or a color
-/// is a system role.
+/// is a system role, also as a case of an [HWChoiceData].
 bool hwGradientFollowsAppearance(HWDataType<dynamic> gradient) =>
     switch (gradient) {
-      HWAppearanceData() => true,
-      final HWFixedGradient fixed => fixed.colors.any(
-          (color) => color is HWAppearanceData || color is HWDefaultColor,
-        ),
+      HWAppearanceData() || HWDefaultColor() => true,
+      HWChoiceData(:final sides) => sides.any(hwGradientFollowsAppearance),
+      HWFixedGradient(:final colors) => colors.any(hwGradientFollowsAppearance),
       _ => false,
     };
 
