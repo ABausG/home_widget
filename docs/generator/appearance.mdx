@@ -103,7 +103,7 @@ On iOS, a widget cannot tell Tinted and Clear (Liquid Glass) apart, and every su
 Every data type works inside `HWAppearanceData`:
 
 - [`HWColor`](/generator/styling/hw-color) (stored, `HWColor.fixed`, `HWDefaultColor`)
-- [`HWImageData`](/generator/widgets/hw-image) (runtime and `.asset`)
+- [`HWImageData`](/generator/widgets/hw-image) (runtime and `.asset`; a `.nativeAsset` is a generation error, since the native resource carries its own dark variant — see [Native asset](/generator/widgets/hw-image#native-asset))
 - [`HWIconData`](/generator/widgets/hw-icon) (runtime and `.fixed`)
 - `HWString` (plain, `.fixed`, `.localized`, `.localizedFixed`)
 - `HWInt`, `HWDouble`, `HWBool`, and `HWDateTime` (stored and `.fixed`)

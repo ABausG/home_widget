@@ -224,6 +224,7 @@ void _validateImageKeys(WidgetSpec spec) {
 }
 
 String _describeImage(HWImageData image) {
+  if (image.isNativeAsset) return 'native asset "${image.nativeAssetName}"';
   if (!image.isAsset) return 'runtime image "${image.key}"';
   final package = image.package;
   if (package == null) return 'asset "${image.assetPath}"';
@@ -262,6 +263,8 @@ void _validateFixedData(WidgetSpec spec) {
       }
     }
 
+    if (widget is HWImage) _validateSelectedImage(spec, widget);
+
     if (widget is! HWText) continue;
     for (final field in widget.dataType.readValues) {
       if (field is HWDouble) {
@@ -278,6 +281,31 @@ void _validateFixedData(WidgetSpec spec) {
         _validateFixedDateTime(field, subject: 'Widget "${spec.data.name}"');
       }
     }
+  }
+}
+
+/// Rejects an [HWImage] picking a native asset through an [HWDataSelector],
+/// which only picks between images that are decoded.
+void _validateSelectedImage(WidgetSpec spec, HWImage image) {
+  final data = image.dataType;
+  if (data is! HWDataSelector) return;
+  for (final side in data.sides) {
+    final name = imageLeafOf(side)?.nativeAssetName;
+    if (name == null) continue;
+    throw GeneratorError(
+      'Widget "${spec.data.name}": ${data.typeName} cannot pick '
+      'HWImageData.nativeAsset("$name"). ${switch (data) {
+        HWAppearanceData() =>
+          'A native asset carries its own dark variant: a drawable-night '
+              'resource on Android and an appearance of the image set in the '
+              'iOS asset catalog. Render '
+              'HWImage(HWImageData.nativeAsset(...)) directly and add the dark '
+              'variant to the native projects.',
+        HWChoiceData() =>
+          'Pick between whole images with HWChoiceConditional instead, one '
+              'HWImage(HWImageData.nativeAsset(...)) per case.',
+      }}',
+    );
   }
 }
 

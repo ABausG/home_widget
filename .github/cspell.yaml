@@ -70,6 +70,12 @@ words:
     - Expando # Dart's per-object weak map
     - prefs # short for preferences
     - mipmap # android image format
+    - mipmaps
+    - webp # image format
+    - imageset # asset catalog image set
+    - xcassets # asset catalog
+    - spriteatlas # asset catalog sprite atlas
+    - brandassets # asset catalog brand assets
     - nullsafety
     - Deeplinks
     - Deque

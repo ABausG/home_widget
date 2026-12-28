@@ -97,6 +97,52 @@ void main() {
     verifyNever(() => mockLogger.warn(any()));
   });
 
+  group('native assets picked by a choice', () {
+    test('are rejected in an HWChoiceData', () {
+      for (final data in const [
+        HWChoiceData<String>(
+          _unit,
+          cases: {'celsius': HWImageData.nativeAsset('ic_celsius')},
+          fallback: HWImageData('other'),
+        ),
+        HWChoiceData<String>(
+          _unit,
+          cases: {'fahrenheit': HWImageData('other')},
+          fallback: HWImageData.nativeAsset('ic_celsius'),
+        ),
+      ]) {
+        expect(
+          () => validateWidgetData(
+            _spec(tree: HWImage(data), options: const [_unit]),
+          ),
+          _throwsMessage(
+            'Widget "Weather": HWChoiceData cannot pick '
+            'HWImageData.nativeAsset("ic_celsius"). Pick between whole images '
+            'with HWChoiceConditional instead, one '
+            'HWImage(HWImageData.nativeAsset(...)) per case.',
+          ),
+        );
+      }
+    });
+
+    test('are all collected from an HWChoiceConditional', () {
+      final spec = _spec(
+        tree: const HWChoiceConditional(
+          data: _unit,
+          cases: {
+            'celsius': HWImage(HWImageData.nativeAsset('ic_celsius')),
+            'fahrenheit': HWImage(HWImageData.nativeAsset('ic_fahrenheit')),
+          },
+        ),
+        options: const [_unit],
+      );
+
+      expect(() => validateWidgetData(spec), returnsNormally);
+      expect(spec.androidNativeAssetNames, {'ic_celsius', 'ic_fahrenheit'});
+      expect(spec.iosNativeAssetNames, {'ic_celsius', 'ic_fahrenheit'});
+    });
+  });
+
   group('the configuration', () {
     test('needs options', () {
       expect(
