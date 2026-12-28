@@ -12,7 +12,7 @@ void main() {
     ...appearanceBuildScenarios,
     ...platformSplitBuildScenarios,
     ...gradientBuildScenarios,
-  ];
+  ].where((scenario) => scenario.buildsIosApp);
 
   for (final scenario in scenarios) {
     test(

@@ -501,8 +501,9 @@ ${_schema(
 class GradientTwinOther {}
 ''';
 
-/// Build scenarios for gradients, run on every platform integration test
-/// suite.
+/// Build scenarios for gradients. Android builds an app for each; iOS
+/// type-checks each and builds an app for the two that between them hold every
+/// gradient, a button and the gradient codec.
 final List<BuildScenario> gradientBuildScenarios = [
   for (final (description, className, source) in [
     (
@@ -539,6 +540,7 @@ final List<BuildScenario> gradientBuildScenarios = [
       files: className == 'GradientDecorated' ? _files(className) : const {},
       hasLinks: className == 'GradientDecorated',
       hasButtons: className == 'GradientDecorated',
+      buildsIosApp: className == 'GradientDecorated',
       expectsScheduledUpdateWiring: className != 'GradientStaticRoot' &&
           className != 'GradientEllipticalRoot',
     ),
@@ -567,5 +569,6 @@ final List<BuildScenario> gradientBuildScenarios = [
       className: className,
       widgetSource: source,
       files: _importing(helpers),
+      buildsIosApp: className == 'GradientStored',
     ),
 ];
