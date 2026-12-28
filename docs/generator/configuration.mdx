@@ -215,7 +215,7 @@ A bare `HWEntityOption` is allowed in four places: `HomeWidgetConfiguration.opti
 - Built-in text fields: `HWEntityData.id(city)`, `HWEntityData.title(city)`, and `HWEntityData.subtitle(city)`.
 - Custom fields: `HWEntityData(city, field)` wraps the same types as [`HWItemData`](/generator/lists#hwitemdata) (`HWString` plain or `.localized`, `HWInt`, `HWDouble`, `HWBool`, `HWDateTime`, stored `HWColor`, `HWIconData`, and runtime `HWImageData`). Every custom field read in the tree or declared in [`HWDataOnly`](/generator/widgets/hw-data-only) becomes a nullable field on the generated entity class.
 
-`HWEntityData` cannot wrap fixed values, `HWImageData.asset`, `HWJson`, `HWItemData`, `HWTimedData`, `HWAppearanceData`, `HWChoiceData`, another `HWEntityData`, or an `HWConfigurationOption`. Put `HWTimedData` or `HWChoiceData` on the outside (`HWTimedData(HWEntityData(...))`, `HWChoiceData(unit, cases: {'celsius': HWEntityData(...), ...})`), and never place options or `HWEntityData` inside `HWItemData` or `HWJson`.
+`HWEntityData` cannot wrap fixed values, `HWImageData.asset`, `HWImageData.nativeAsset`, `HWJson`, `HWItemData`, `HWTimedData`, `HWAppearanceData`, `HWChoiceData`, another `HWEntityData`, or an `HWConfigurationOption`. Put `HWTimedData` or `HWChoiceData` on the outside (`HWTimedData(HWEntityData(...))`, `HWChoiceData(unit, cases: {'celsius': HWEntityData(...), ...})`), and never place options or `HWEntityData` inside `HWItemData` or `HWJson`.
 
 ### Per-entity lists
 

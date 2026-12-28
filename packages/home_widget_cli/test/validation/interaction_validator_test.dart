@@ -188,6 +188,19 @@ void main() {
             _button(
               'add',
               data: const [
+                HWPayload('icon', HWImageData.nativeAsset('ic_sun')),
+              ],
+            ),
+          ),
+        ),
+        _throwsMessage(contains('an image (native asset "ic_sun")')),
+      );
+      expect(
+        () => validateWidgetData(
+          _spec(
+            _button(
+              'add',
+              data: const [
                 HWIconData.resolved(
                   'mood',
                   entries: [HWIconEntry('happy', 0xE88A)],

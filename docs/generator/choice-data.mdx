@@ -92,7 +92,7 @@ await WeatherHomeWidget.updateWidget();
 - [`HWIcon`](/generator/widgets/hw-icon).
 - [`HWDataExists`](/generator/widgets/hw-conditional#hwdataexists) and [`HWBoolConditional`](/generator/widgets/hw-conditional#hwboolconditional).
 
-Every case (and `fallback`) can be a stored value, a constant (`.fixed`, `HWString.localizedFixed`, `HWDefaultColor`, or `HWImageData.asset`), an `HWJson` leaf, an `HWItemData`, an `HWTimedData`, or an `HWEntityData` (including `HWTimedData(HWEntityData(...))`).
+Every case (and `fallback`) can be a stored value, a constant (`.fixed`, `HWString.localizedFixed`, `HWDefaultColor`, or `HWImageData.asset`), an `HWJson` leaf, an `HWItemData`, an `HWTimedData`, or an `HWEntityData` (including `HWTimedData(HWEntityData(...))`). `HWImageData.nativeAsset` cannot be a case or `fallback`; use [`HWChoiceConditional`](/generator/widgets/hw-choice-conditional) with an `HWImage(HWImageData.nativeAsset(...))` per case instead.
 
 All cases and `fallback` must hold the same kind of value (for example, all `HWColor` or all `HWDouble`; `HWInt` and `HWDouble` are distinct kinds). For `HWIconData`, every case must come from the same icon font family.
 

@@ -57,6 +57,71 @@ void main() {
       expect(localized.previewTranslations, isNull);
     });
 
+    group('a native asset', () {
+      const sun = HWImageData.nativeAsset('ic_sun');
+
+      test('is fixed and owns nothing generated alongside the widget', () {
+        expect(sun.isFixed, isTrue);
+        expect(sun.isNativeAsset, isTrue);
+        expect(sun.isAsset, isFalse);
+        expect(sun.isDataDependency, isFalse);
+        expect(sun.effectiveAssetKey, isNull);
+        expect(sun.previewAsset, isNull);
+        expect(sun.rawKey, isEmpty);
+        expect(
+          const HWImageData.asset('assets/logo.png').isNativeAsset,
+          isFalse,
+        );
+        expect(const HWImageData('avatar').isNativeAsset, isFalse);
+      });
+
+      test('derives a key no runtime or Flutter asset key can take', () {
+        expect(sun.key, 'nativeAsset_ic_sun');
+        expect(
+          const HWImageData.asset('nativeAsset/ic_sun').key,
+          isNot(sun.key),
+        );
+      });
+
+      test('is told apart by its name', () {
+        expect(sun, const HWImageData.nativeAsset('ic_sun'));
+        expect(sun.hashCode, const HWImageData.nativeAsset('ic_sun').hashCode);
+        expect(sun, isNot(const HWImageData.nativeAsset('ic_moon')));
+        expect(
+          sun.isCompatibleWith(const HWImageData.nativeAsset('ic_sun')),
+          isTrue,
+        );
+        expect(
+          sun.isCompatibleWith(const HWImageData.nativeAsset('ic_moon')),
+          isFalse,
+        );
+        expect(sun.mergedWith(const HWImageData.nativeAsset('ic_sun')), sun);
+      });
+
+      test('is its name as a variant value', () {
+        expect(sun.swiftVariantValue('data'), '"ic_sun"');
+        expect(sun.kotlinVariantValue('data'), '"ic_sun"');
+      });
+
+      test('cannot be rendered as text', () {
+        for (final render in [
+          () => sun.iosToString(outerValue: 'x', innerValue: 'x'),
+          () => sun.androidToString(outerValue: 'x', innerValue: 'x'),
+        ]) {
+          expect(
+            render,
+            throwsA(
+              isA<GeneratorError>().having(
+                (e) => e.message,
+                'message',
+                contains('the native asset "ic_sun"'),
+              ),
+            ),
+          );
+        }
+      });
+    });
+
     test('a wrapper around a fixed value is not itself fixed', () {
       expect(const HWTimedData(HWString.fixed('Hi')).isFixed, isFalse);
       expect(const HWItemData(HWInt.fixed(3)).isFixed, isFalse);

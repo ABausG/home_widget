@@ -5,6 +5,8 @@ String spellFixedValue(HWDataType<dynamic> value) => switch (value) {
       HWLocalizedString() => 'HWString.localizedFixed',
       HWString(:final fixedValue) => 'HWString.fixed("$fixedValue")',
       HWDateTime(:final fixedIso) => 'HWDateTime.fixed("$fixedIso")',
+      HWImageData(:final nativeAssetName?) =>
+        'HWImageData.nativeAsset("$nativeAssetName")',
       HWImageData(:final assetPath) => 'HWImageData.asset("$assetPath")',
       HWIconData() => 'HWIconData.fixed',
       HWInt(:final fixedValue) => 'HWInt.fixed($fixedValue)',

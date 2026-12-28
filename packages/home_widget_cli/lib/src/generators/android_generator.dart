@@ -15,6 +15,7 @@ import '../util/font_resolver.dart';
 import '../util/icon_font_writer.dart';
 import '../util/logger.dart';
 import '../util/fs.dart';
+import '../util/native_assets.dart';
 import '../util/naming.dart';
 import '../util/xml_utils.dart';
 import 'kotlin_widget_emitter.dart';
@@ -313,7 +314,14 @@ class AndroidGenerator {
       spec.androidWidgetTree,
       dataExpr: widgetDataExpr,
       indent: treeIndent,
-      context: spec.androidEmitContext.launching(activityClassName),
+      context: spec.androidEmitContext
+          .launching(activityClassName)
+          .withAndroidMipmaps(
+            androidMipmapNativeAssets(
+              projectRoot,
+              spec.androidNativeAssetNames,
+            ),
+          ),
     );
 
     // A background gradient filling the widget is drawn at the aspect ratio
@@ -559,7 +567,8 @@ $pad}''';
     // `R` only resolves when the two coincide.
     if (spec.constantLocalizedStrings.isNotEmpty ||
         translatedChoiceOptions.isNotEmpty ||
-        spec.iconCodePoints.isNotEmpty) {
+        spec.iconCodePoints.isNotEmpty ||
+        spec.androidNativeAssetNames.isNotEmpty) {
       final rPackage =
           tryDetectAndroidNamespace(projectRoot) ?? detectedPackage;
       if (rPackage == null) {
