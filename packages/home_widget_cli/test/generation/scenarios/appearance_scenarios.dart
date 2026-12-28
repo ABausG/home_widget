@@ -143,10 +143,10 @@ String _schema({
     buffer.writeln("import 'package:cli_test/appearance_interaction.dart';");
   }
   buffer
-    ..writeln("import 'package:flutter/material.dart';")
     ..writeln(
       "import 'package:home_widget_generator/home_widget_generator.dart';",
     )
+    ..writeln("import 'package:material_ui/material_ui.dart';")
     ..writeln()
     ..writeln(_values)
     ..writeln('@HomeWidget(')
