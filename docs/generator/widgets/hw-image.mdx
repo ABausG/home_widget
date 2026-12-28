@@ -11,7 +11,7 @@ Renders an image — one your app saves at runtime, a Flutter asset the native w
 
 `const HWImage(HWDataType<dynamic> image, {double? width, double? height, HWImageFit fit = HWImageFit.contain, String? semanticLabel, HWAccentedRendering? iosAccentedRendering})`
 
-`image` is an `HWImageData`, optionally wrapped in `HWJson`, `HWItemData`, or `HWTimedData`, or an [`HWAppearanceData`](/generator/appearance) picking between images by system appearance. A stored `HWImageData('key')` shows a picture your app saves at runtime; `HWImageData.asset` shows a Flutter asset; `HWImageData.nativeAsset` shows an image resource of the native projects.
+`image` is an `HWImageData`, optionally wrapped in `HWJson`, `HWItemData`, `HWTimedData`, or `HWEntityData`, or an [`HWAppearanceData`](/generator/appearance) or [`HWChoiceData`](/generator/choice-data) picking between images by system appearance or choice option. A stored `HWImageData('key')` shows a picture your app saves at runtime; `HWImageData.asset` shows a Flutter asset; `HWImageData.nativeAsset` shows an image resource of the native projects.
 
 ### Runtime image
 
@@ -109,14 +109,15 @@ An image an Android widget renders must also have a valid Android resource name:
 - Only resources of the app module are found on Android. An image that ships only inside a third-party Android library or AAR is reported as missing.
 - On iOS, a native asset is not scaled down before it is handed to WidgetKit. When the `HWImage` sets `width` or `height`, runtime images and `HWImageData.asset` are decoded at that size. With neither set, iOS only caps the longest side at 1536 px, which can still exceed WidgetKit's limit. If an image is too large, WidgetKit rejects it and the whole widget stays on its placeholder, not just the image. For a native asset, the limit counts the pixels of the image file, not the `width` or `height` in your schema. The limit differs per device: on an iPhone 17 simulator on iOS 26.2, a 4800 × 4800 px image was rejected with a reported maximum of about 1.07 million pixels (roughly 1000 × 1000 px). Size the image set for how large the widget shows it, or use `HWImageData.asset` with a `width` or `height` on the `HWImage`.
 - A native asset cannot be a side of an [`HWAppearanceData`](/generator/appearance), since the native resource carries its own dark variant. Add a `drawable-night` resource or a Dark appearance to the image set instead.
-- Like `HWImageData.asset`, a native asset is a generation error inside `HWTimedData`, `HWJson` and `HWItemData`, and in `HWDataExists`: it ships with the app, so there is nothing to store, nothing to vary and nothing to check.
+- A native asset cannot be a case or `fallback` of an [`HWChoiceData`](/generator/choice-data). Use [`HWChoiceConditional`](/generator/widgets/hw-choice-conditional) with an `HWImage(HWImageData.nativeAsset(...))` per case instead.
+- Like `HWImageData.asset`, a native asset is a generation error inside `HWTimedData`, `HWJson`, `HWItemData` and `HWEntityData`, and in `HWDataExists`: it ships with the app, so there is nothing to store, nothing to vary and nothing to check.
 </Warning>
 
 ## Parameters
 
 | Name                   | Type                   | Default              | Description                                                                                                                                |
 | ---------------------- | ---------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `image`                | `HWDataType<dynamic>`  | **required**         | `HWImageData`, `HWImageData.asset` or `HWImageData.nativeAsset`; a stored or asset image optionally wrapped in `HWJson`, `HWItemData`, `HWTimedData`, or `HWAppearanceData`. |
+| `image`                | `HWDataType<dynamic>`  | **required**         | `HWImageData`, `HWImageData.asset` or `HWImageData.nativeAsset`; a stored or asset image optionally wrapped in `HWJson`, `HWItemData`, `HWTimedData`, `HWEntityData`, `HWAppearanceData`, or `HWChoiceData`. |
 | `width`                | `double?`              | `null`               | Fixed width in logical pixels, or size from the layout.                                                                                    |
 | `height`               | `double?`              | `null`               | Fixed height in logical pixels, or size from the layout.                                                                                   |
 | `fit`                  | `HWImageFit`           | `HWImageFit.contain` | How the image is inscribed into its bounds.                                                                                                |

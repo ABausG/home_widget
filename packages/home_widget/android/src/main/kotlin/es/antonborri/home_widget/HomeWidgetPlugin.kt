@@ -96,7 +96,11 @@ class HomeWidgetPlugin :
           runOnDataQueue(result) {
             val prefs = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
             if (data != null) {
-              prefs.putBoolean("$doubleLongPrefix$id", data is Double)
+              if (data is Double) {
+                prefs.putBoolean("$doubleLongPrefix$id", true)
+              } else {
+                prefs.remove("$doubleLongPrefix$id")
+              }
               when (data) {
                 is Boolean -> prefs.putBoolean(id, data)
                 is Float -> prefs.putFloat(id, data)
@@ -274,7 +278,15 @@ class HomeWidgetPlugin :
         val appWidgetManager = AppWidgetManager.getInstance(context.applicationContext)
 
         if (appWidgetManager.isRequestPinAppWidgetSupported) {
-          appWidgetManager.requestPinAppWidget(myProvider, null, null)
+          val keyPrefix = call.argument<String>("pinnedDataKeyPrefix")
+          val data = call.argument<String>("pinnedData")
+          val successCallback =
+              if (keyPrefix != null && data != null) {
+                HomeWidgetPinnedReceiver.successCallback(context, myProvider, keyPrefix, data)
+              } else {
+                null
+              }
+          appWidgetManager.requestPinAppWidget(myProvider, null, successCallback)
         }
 
         return result.success(null)

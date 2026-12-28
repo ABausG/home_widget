@@ -101,8 +101,9 @@ class HWImage extends HWWidget implements HWDataWidget {
   ///
   /// [image] is an [HWImageData], optionally wrapped in an [HWJson] to read it
   /// from a JSON group or an [HWItemData] to read it from a list item, and/or
-  /// an [HWTimedData] to make it time-based, or an [HWAppearanceData] picking
-  /// one of several by the system appearance.
+  /// an [HWTimedData] to make it time-based, or an [HWAppearanceData] or
+  /// [HWChoiceData] picking one of several by the system appearance or by a
+  /// configured choice.
   const HWImage(
     HWDataType<dynamic> image, {
     this.width,
@@ -179,7 +180,8 @@ class HWImage extends HWWidget implements HWDataWidget {
 
   /// Whether this shows a native asset, which no wrapper can carry.
   bool get _isNativeAsset =>
-      !_kotlinPairs && imageLeafOf(dataType)?.isNativeAsset == true;
+      dataType is! HWDataSelector &&
+      imageLeafOf(dataType)?.isNativeAsset == true;
 
   @override
   Set<String> get kotlinImports {
@@ -266,6 +268,12 @@ class HWImage extends HWWidget implements HWDataWidget {
 
     final dataObj = WidgetValueDecoder.getField(obj, 'data');
     final data = WidgetValueDecoder.decodeDataType(dataObj);
+    if (data is HWEntityOption) {
+      throw WidgetScopedGeneratorError(
+        'HWImage cannot render ${data.spelling} directly. Read one of its '
+        'fields instead, such as HWEntityData(${data.key}, HWImageData(...)).',
+      );
+    }
     if (data != null && imageLeafOf(data) != null) {
       return HWImage(
         data,
@@ -280,7 +288,8 @@ class HWImage extends HWWidget implements HWDataWidget {
     throw GeneratorError(
       'Could not decode HWImage. HWImage requires an HWImageData, optionally '
       'wrapped in HWJson or HWItemData and/or HWTimedData, or an '
-      'HWAppearanceData of them, got: ${dataObj?.type?.element?.name}',
+      'HWAppearanceData or HWChoiceData of them, got: '
+      '${dataObj?.type?.element?.name}',
     );
   }
 
@@ -318,8 +327,11 @@ class HWImage extends HWWidget implements HWDataWidget {
     final decode = HWNativeHelper.hwDecodeImage.name;
     final data = dataType;
     final view = _isNativeAsset ? 'image' : 'Image(uiImage: uiImage)';
-    if (data is HWAppearanceData) {
-      final picked = data.swiftPick((side) => _swiftSideImage(side, dataExpr));
+    if (data is HWDataSelector) {
+      final picked = data.swiftPick(
+        (side) => _swiftSideImage(side, dataExpr),
+        dataExpr: dataExpr,
+      );
       buffer.writeln('${pad}if let uiImage = $picked {');
     } else if (image.isNativeAsset) {
       final name = escapeSwiftStringLiteral(image.nativeAssetName!);
@@ -491,6 +503,13 @@ class HWImage extends HWWidget implements HWDataWidget {
         dark: _kotlinSideBitmap(data.dark, dataExpr),
       );
       buffer.writeln('$pad$pair?.let { bitmaps ->');
+      pictureIndent = indent + 1;
+    } else if (data is HWChoiceData) {
+      final picked = data.kotlinPick(
+        (side) => _kotlinSideBitmap(side, dataExpr),
+        dataExpr: dataExpr,
+      );
+      buffer.writeln('$pad$picked?.let { bitmap ->');
       pictureIndent = indent + 1;
     } else if (image.isAsset) {
       final asset = escapeKotlinStringLiteral(image.effectiveAssetKey!);

@@ -13,6 +13,7 @@ import home_widget
         GeneratedPluginRegistrant.register(with: registry)
       }
     }
+    HomeWidgetGeneratedConfigurations.register()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 

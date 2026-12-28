@@ -6,6 +6,8 @@ import 'package:analyzer/dart/constant/value.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/file_system/physical_file_system.dart';
 import 'package:home_widget_generator/home_widget_generator.dart';
+import 'package:home_widget_generator/home_widget_generator_cli.dart'
+    show HWDataSelector;
 import 'package:home_widget_generator/src/parser/widget_value_decoder.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
@@ -125,7 +127,14 @@ String? _fixedFormOf(HWDataType<dynamic> type) => switch (type) {
       HWTimedData() ||
       HWItemData() ||
       HWPayload() ||
-      HWAppearanceData() =>
+      HWAppearanceData() ||
+      HWChoiceData() ||
+      HWEntityData() ||
+      HWStringOption() ||
+      HWBoolOption() ||
+      HWIntOption() ||
+      HWChoiceOption() ||
+      HWEntityOption() =>
         null,
     };
 
@@ -147,9 +156,24 @@ bool? _fixedFormIsDataDependency(HWDataType<dynamic> type) => switch (type) {
       HWTimedData() ||
       HWItemData() ||
       HWPayload() ||
-      HWAppearanceData() =>
+      HWAppearanceData() ||
+      HWChoiceData() ||
+      HWEntityData() ||
+      HWStringOption() ||
+      HWBoolOption() ||
+      HWIntOption() ||
+      HWChoiceOption() ||
+      HWEntityOption() =>
         null,
     };
+
+const _city = HWEntityOption('city', title: 'City');
+const _unit = HWChoiceOption(
+  'unit',
+  title: 'Unit',
+  choices: [HWChoice('a', title: 'A'), HWChoice('b', title: 'B')],
+  defaultValue: 'a',
+);
 
 /// One stored instance of every concrete data type.
 const _everyDataType = <HWDataType<dynamic>>[
@@ -167,6 +191,16 @@ const _everyDataType = <HWDataType<dynamic>>[
   HWItemData(HWString('label')),
   HWPayload('name', HWString('label')),
   HWAppearanceData(light: HWString('light'), dark: HWString('dark')),
+  HWChoiceData(
+    _unit,
+    cases: {'a': HWString('a'), 'b': HWString('b')},
+  ),
+  HWEntityData(_city, HWString('label')),
+  HWStringOption('note', title: 'Note'),
+  HWBoolOption('compact', title: 'Compact'),
+  HWIntOption('goal', title: 'Goal', defaultValue: 8),
+  _unit,
+  _city,
 ];
 
 void main() {
@@ -233,7 +267,7 @@ void main() {
         // A selector is no field of its own: its sides are.
         expect(
           type.isDataDependency,
-          type is! HWAppearanceData,
+          type is! HWDataSelector,
           reason: 'a stored ${type.runtimeType} is no data dependency',
         );
         final name = _fixedFormOf(type);
@@ -246,7 +280,9 @@ void main() {
               isA<HWTimedData<dynamic>>(),
               isA<HWItemData<dynamic>>(),
               isA<HWPayload<dynamic>>(),
-              isA<HWAppearanceData<dynamic>>(),
+              isA<HWDataSelector<dynamic>>(),
+              isA<HWEntityData<dynamic>>(),
+              isA<HWConfigurationOption>(),
             ),
           );
           continue;

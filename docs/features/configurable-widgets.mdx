@@ -8,6 +8,10 @@ description: Create configurable Widgets and connect them to your Flutter App
 Sometimes you want to give your users the ability to configure their HomeScreenWidgets to their liking.
 For example a weather widget that can show the weather for different locations or a todo list that can show different lists.
 
+<Info>
+Using the widget generator? Declare configuration options directly in your Dart schema instead of writing App Intents and Android configuration activities by hand — see [Configurable Widgets](/generator/configuration) in the generator guide.
+</Info>
+
 ## iOS
 
 On iOS there are two ways to make your App Configurable.
@@ -196,7 +200,7 @@ you can also provide backwards compatibility using [SiriKit Intents](#sirikit-in
 
         ##### Register Configuration in AppDelegate
 
-        In your `AppDelegate.swift` register the Configuration Intent together with the `kind` of your Widget
+        In your `AppDelegate.swift` register the Configuration Intent together with the `kind` of your Widget. (If your app also uses generated configurable widgets, `setConfigurationLookup(to:)` keeps its own map and does not overwrite generated intents registered through `addConfigurationLookup(_:)`. Intents can also conform to `HomeWidgetConfigurationRepresentable` to return a custom `[String: Any]` dictionary to `getInstalledWidgets()`.)
 
         ```swift
         import Flutter
@@ -548,4 +552,4 @@ For a full example, check out the [configurable_widget](https://github.com/ABaus
     </Step>
 </Steps>
 
-For platform details and UI expectations, see the [Android App Widget configuration guide](https://developer.android.com/develop/ui/views/appwidgets/configuration).
+For platform details and UI expectations, see the [Android App Widget configuration guide](https://developer.android.com/develop/ui/views/appwidgets/configuration). If you pin a configurable widget from inside your app on Android, note that pinning skips the configuration activity — pass `androidPinnedDataKeyPrefix` and `androidPinnedData` to [`HomeWidget.requestPinWidget`](/features/pin-widget#storing-initial-data-for-a-pinned-widget) to store initial per-widget data on placement.

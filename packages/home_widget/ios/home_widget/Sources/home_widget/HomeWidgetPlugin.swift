@@ -4,6 +4,13 @@ import Intents
 import UIKit
 import WidgetKit
 
+/// A widget configuration intent that reports its own configuration to
+/// `getInstalledWidgets`, in place of the values read off its parameters.
+public protocol HomeWidgetConfigurationRepresentable {
+  /// The configuration `getInstalledWidgets` reports for a placed widget.
+  var homeWidgetConfiguration: [String: Any] { get }
+}
+
 public class HomeWidgetPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
   FlutterSceneLifeCycleDelegate
 {
@@ -12,10 +19,24 @@ public class HomeWidgetPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
   private static var configurationLookup: [String: any WidgetConfigurationIntent.Type] = [:]
 
   @available(iOS 17.0, *)
+  private static var generatedConfigurationLookup: [String: any WidgetConfigurationIntent.Type] =
+    [:]
+
+  @available(iOS 17.0, *)
   public static func setConfigurationLookup(
     to configuration: [String: any WidgetConfigurationIntent.Type]
   ) {
     configurationLookup = configuration
+  }
+
+  /// Adds the configuration intents of generated widgets, keyed by widget
+  /// kind. These are kept apart from `setConfigurationLookup(to:)`, which
+  /// never replaces them, and are looked up first.
+  @available(iOS 17.0, *)
+  public static func addConfigurationLookup(
+    _ configuration: [String: any WidgetConfigurationIntent.Type]
+  ) {
+    generatedConfigurationLookup.merge(configuration) { _, added in added }
   }
 
   private static var groupId: String?
@@ -279,13 +300,17 @@ public class HomeWidgetPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
                 if widget.configuration != nil {
                   intent = widget.configuration
                 } else if #available(iOS 17.0, *),
-                  let intentType = HomeWidgetPlugin.configurationLookup[widget.kind]
+                  let intentType = HomeWidgetPlugin.generatedConfigurationLookup[widget.kind]
+                    ?? HomeWidgetPlugin.configurationLookup[widget.kind]
                 {
                   intent = widget.widgetConfigurationIntent(of: intentType)
 
                 }
 
-                if let intent = intent {
+                let representedConfiguration =
+                  (intent as? HomeWidgetConfigurationRepresentable)?.homeWidgetConfiguration
+
+                if representedConfiguration == nil, let intent = intent {
 
                   var intentData: [String: Any?] = [:]
                   if #available(iOS 17.0, *),
@@ -407,7 +432,9 @@ public class HomeWidgetPlugin: NSObject, FlutterPlugin, FlutterStreamHandler,
                   "kind": widget.kind,
                 ]
 
-                if !configuration.isEmpty {
+                if let representedConfiguration {
+                  resultMap["configuration"] = representedConfiguration
+                } else if !configuration.isEmpty {
                   resultMap["configuration"] = configuration
                 }
 

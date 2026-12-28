@@ -240,6 +240,36 @@ void main() {
         ),
       );
     });
+
+    test('HomeWidgetConfiguration equal and non-equal', () {
+      const label = HWStringOption('label', title: 'Label');
+      final a = HomeWidgetConfiguration(options: const [label]);
+      final b = HomeWidgetConfiguration(options: const [label]);
+      expect(identical(a, b), isFalse);
+      expect(a, b);
+      expect(a.hashCode, b.hashCode);
+      expect(
+        a,
+        isNot(
+          equals(
+            HomeWidgetConfiguration(
+              options: const [label],
+              configureOnPlacement: true,
+            ),
+          ),
+        ),
+      );
+      expect(
+        a,
+        isNot(
+          equals(
+            HomeWidgetConfiguration(
+              options: const [HWStringOption('label', title: 'Name')],
+            ),
+          ),
+        ),
+      );
+    });
   });
 
   group('format ==/hashCode (non-identical instances, full field path)', () {

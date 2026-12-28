@@ -19,8 +19,13 @@ class HWColumn extends HWFlex {
   /// entries render, and [whenEmpty] is the column's only child while there
   /// is none. The alignments and [spacing] apply to the items exactly as they
   /// do to fixed children.
+  ///
+  /// With [of], the list is a field of the entity picked for that option
+  /// instead of data of the widget, and [whenEmpty] also renders while the
+  /// app saved no entity.
   const HWColumn.builder(
     super.list, {
+    super.of,
     required super.item,
     super.maxItems,
     super.whenEmpty,
@@ -84,6 +89,7 @@ class HWColumn extends HWFlex {
     if (builder != null) {
       return HWColumn.builder(
         builder.list,
+        of: builder.of,
         item: builder.item,
         maxItems: builder.maxItems,
         whenEmpty: builder.whenEmpty,

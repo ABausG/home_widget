@@ -331,6 +331,226 @@ void _removeReceiverFromOtherSourceSets(
   }
 }
 
+/// Action the launcher starts the configuration activity of a widget with.
+const String appWidgetConfigureAction =
+    'android.appwidget.action.APPWIDGET_CONFIGURE';
+
+const String _flutterNormalThemeMetaData =
+    'io.flutter.embedding.android.NormalTheme';
+
+/// The attributes of the launcher activity a configuration activity copies,
+/// so it looks and behaves like the app while Flutter starts.
+const List<String> _copiedLauncherAttributes = [
+  'android:theme',
+  'android:configChanges',
+  'android:windowSoftInputMode',
+];
+
+/// Ensures the configuration activity [activityName] of a configurable widget
+/// is declared, with the `APPWIDGET_CONFIGURE` filter the launcher starts it
+/// through.
+///
+/// The activity stays out of the recent apps and gets a task of its own. It
+/// copies `theme`, `configChanges`, `windowSoftInputMode` and the Flutter
+/// `NormalTheme` of the launcher activity in `src/main`.
+///
+/// [flavors] places it like [ensureAndroidManifestReceiver] places the
+/// receiver: in `src/main` without flavors, otherwise in every flavor's
+/// manifest, and removed from every other source set. A declaration that
+/// differs from the generated one is replaced.
+Future<void> ensureAndroidManifestConfigureActivity(
+  Directory projectRoot, {
+  required String activityName,
+  required String appPackageName,
+  List<String> flavors = const [],
+}) async {
+  final sourceSets = flavors.isEmpty ? const ['main'] : flavors;
+  final activityFqcn = '$appPackageName.$activityName';
+  final desired = _buildConfigureActivityElement(
+    activityFqcn: activityFqcn,
+    launcher: _mainLauncherActivity(projectRoot),
+  );
+
+  for (final sourceSet in sourceSets) {
+    _ensureConfigureActivityInSourceSet(
+      projectRoot,
+      sourceSet: sourceSet,
+      activityFqcn: activityFqcn,
+      desired: desired,
+    );
+  }
+
+  _removeConfigureActivity(
+    projectRoot,
+    keep: sourceSets.toSet(),
+    activityFqcn: activityFqcn,
+  );
+}
+
+/// Removes the configuration activity [activityFqcn] from every manifest
+/// under `android/app/src`, for a widget that is no longer configurable.
+///
+/// Leaves every manifest without one untouched.
+Future<void> removeAndroidManifestConfigureActivity(
+  Directory projectRoot, {
+  required String activityFqcn,
+}) async {
+  _removeConfigureActivity(
+    projectRoot,
+    keep: const {},
+    activityFqcn: activityFqcn,
+  );
+}
+
+XmlElement? _mainLauncherActivity(Directory projectRoot) {
+  final manifestXml =
+      tryParseXmlFile(_androidManifestFile(projectRoot, 'main'));
+  if (manifestXml == null) return null;
+  final application = _androidApplicationElement(manifestXml.rootElement);
+  if (application == null) return null;
+  return application.childElements
+      .where((e) => e.localName == 'activity')
+      .where(isAndroidLauncherActivity)
+      .firstOrNull;
+}
+
+XmlElement _buildConfigureActivityElement({
+  required String activityFqcn,
+  required XmlElement? launcher,
+}) {
+  final normalTheme = launcher?.childElements
+      .where((e) => e.localName == 'meta-data')
+      .where(
+        (e) => e.getAttribute('android:name') == _flutterNormalThemeMetaData,
+      )
+      .firstOrNull
+      ?.getAttribute('android:resource');
+
+  return XmlElement(
+    XmlName('activity'),
+    [
+      XmlAttribute(XmlName('android:name'), activityFqcn),
+      XmlAttribute(XmlName('android:exported'), 'true'),
+      XmlAttribute(XmlName('android:excludeFromRecents'), 'true'),
+      XmlAttribute(XmlName('android:taskAffinity'), ''),
+      for (final attribute in _copiedLauncherAttributes)
+        if (launcher?.getAttribute(attribute) case final value?)
+          XmlAttribute(XmlName(attribute), value),
+    ],
+    [
+      if (normalTheme != null)
+        XmlElement(
+          XmlName('meta-data'),
+          [
+            XmlAttribute(XmlName('android:name'), _flutterNormalThemeMetaData),
+            XmlAttribute(XmlName('android:resource'), normalTheme),
+          ],
+          const [],
+        ),
+      XmlElement(
+        XmlName('intent-filter'),
+        const [],
+        [_actionElement(appWidgetConfigureAction)],
+      ),
+    ],
+    false,
+  );
+}
+
+bool _isConfigureActivity(XmlElement element, String activityFqcn) =>
+    element.localName == 'activity' &&
+    element.getAttribute('android:name') == activityFqcn;
+
+void _ensureConfigureActivityInSourceSet(
+  Directory projectRoot, {
+  required String sourceSet,
+  required String activityFqcn,
+  required XmlElement desired,
+}) {
+  final isMain = sourceSet == 'main';
+  final manifestFile = _androidManifestFile(projectRoot, sourceSet);
+
+  if (!manifestFile.existsSync()) {
+    if (isMain) {
+      logger.warn(
+        'Warning: android/app/src/main/AndroidManifest.xml not found; skipping '
+        'the configuration activity $activityFqcn.',
+      );
+      return;
+    }
+    manifestFile.parent.createSync(recursive: true);
+    manifestFile.writeAsStringSync(_minimalFlavorManifest);
+    logger.detail('Generated: ${manifestFile.path}');
+  }
+
+  final manifestXml = tryParseXmlFile(manifestFile);
+  if (manifestXml == null) {
+    logger.warn(
+      'Warning: Could not parse ${manifestFile.path} as XML; skipping the '
+      'configuration activity $activityFqcn.',
+    );
+    return;
+  }
+
+  var application = _androidApplicationElement(manifestXml.rootElement);
+  if (application == null) {
+    if (isMain) {
+      logger.warn(
+        'Warning: Could not find <application> in AndroidManifest.xml; '
+        'skipping the configuration activity $activityFqcn.',
+      );
+      return;
+    }
+    application = XmlElement(XmlName('application'));
+    manifestXml.rootElement.children.add(application);
+  }
+
+  final element = desired.copy();
+  final existing = application.childElements
+      .where((e) => _isConfigureActivity(e, activityFqcn))
+      .firstOrNull;
+  if (existing == null) {
+    application.children.add(element);
+  } else {
+    existing.replace(element);
+  }
+
+  if (writeXmlFile(manifestFile, manifestXml)) {
+    logger.detail('Updated: ${manifestFile.path}');
+  }
+}
+
+void _removeConfigureActivity(
+  Directory projectRoot, {
+  required Set<String> keep,
+  required String activityFqcn,
+}) {
+  final srcDir = Directory(p.join(projectRoot.path, 'android', 'app', 'src'));
+  if (!srcDir.existsSync()) return;
+
+  for (final dir
+      in srcDir.listSync(followLinks: false).whereType<Directory>()) {
+    if (keep.contains(p.basename(dir.path))) continue;
+
+    final manifestFile = File(p.join(dir.path, 'AndroidManifest.xml'));
+    final manifestXml = tryParseXmlFile(manifestFile);
+    if (manifestXml == null) continue;
+
+    final application = _androidApplicationElement(manifestXml.rootElement);
+    if (application == null) continue;
+
+    final activities = application.childElements
+        .where((e) => _isConfigureActivity(e, activityFqcn))
+        .toList();
+    if (activities.isEmpty) continue;
+
+    activities.forEach(application.children.remove);
+    if (writeXmlFile(manifestFile, manifestXml)) {
+      logger.detail('Updated: ${manifestFile.path}');
+    }
+  }
+}
+
 /// Fully qualified name of the plugin receiver that re-broadcasts scheduled
 /// widget updates and re-arms alarms after a reboot or app update.
 const String scheduledUpdateReceiverFqcn =

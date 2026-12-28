@@ -11,7 +11,10 @@ import 'utils/map_equals.dart';
 import 'utils/string_literals.dart';
 
 part 'types/hw_appearance_data.dart';
+part 'types/hw_choice_data.dart';
 part 'types/hw_color.dart';
+part 'types/hw_configuration.dart';
+part 'types/hw_data_selector.dart';
 
 /// Base class for all data type descriptors used in @HomeWidget(data: {...}).
 sealed class HWDataType<T> {

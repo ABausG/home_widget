@@ -1776,6 +1776,17 @@ void main() {
                 dark: HWString('zone'),
               ),
             ),
+            HWText(
+              HWChoiceData(
+                HWChoiceOption(
+                  'unit',
+                  title: 'Unit',
+                  choices: [HWChoice('a', title: 'A')],
+                  defaultValue: 'a',
+                ),
+                cases: {'a': HWString('zone')},
+              ),
+            ),
           ],
         ),
       );
