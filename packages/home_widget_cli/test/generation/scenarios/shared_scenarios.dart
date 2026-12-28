@@ -550,8 +550,8 @@ class ExplicitUrl {}
     description: 'renders text in a custom font and draws icons',
     className: 'FontAndIcons',
     widgetSource: '''
-import 'package:flutter/material.dart';
 import 'package:home_widget_generator/home_widget_generator.dart';
+import 'package:material_ui/material_ui.dart';
 
 @HomeWidget(
   name: 'Font And Icons',
@@ -595,8 +595,8 @@ class FontAndIcons {}
     className: 'IconRoom',
     widgetSource: '''
 import 'package:cli_test/icon_room_interaction.dart';
-import 'package:flutter/material.dart';
 import 'package:home_widget_generator/home_widget_generator.dart';
+import 'package:material_ui/material_ui.dart';
 
 const fixed = HWIcon(HWIconData.fixed(Icons.favorite), size: 24);
 const stored = HWIcon(
@@ -959,8 +959,8 @@ class SizeRanges {}
     description: 'renders saved lists through row and column builders',
     className: 'ListBuilders',
     widgetSource: '''
-import 'package:flutter/material.dart';
 import 'package:home_widget_generator/home_widget_generator.dart';
+import 'package:material_ui/material_ui.dart';
 
 @HomeWidget(
   name: 'List Builders',

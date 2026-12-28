@@ -7,8 +7,8 @@ const List<BuildScenario> androidBuildScenarios = [
     description: 'sizes one axis of a choice at the widget root',
     className: 'OneAxisChoice',
     widgetSource: '''
-import 'package:flutter/material.dart';
 import 'package:home_widget_generator/home_widget_generator.dart';
+import 'package:material_ui/material_ui.dart';
 
 @HomeWidget(
   name: 'One Axis Choice',
