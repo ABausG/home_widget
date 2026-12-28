@@ -1490,6 +1490,20 @@ func hwAppearance<T>(
     localeDependent: false,
   ),
 
+  /// The case of an `HWChoiceData` the widget shows, which `pick` switches
+  /// over the chosen id for.
+  ///
+  /// Gives the `switch` the optional type every case converts to, which Swift
+  /// cannot infer from cases mixing optional and non-optional values. Android
+  /// picks with a plain `when`.
+  hwChoice(
+    swift: '''
+func hwChoice<T>(_ pick: () -> T?) -> T? {
+  return pick()
+}''',
+    localeDependent: false,
+  ),
+
   /// The variant of an appearance-aware value the widget shows on Android:
   /// the one of the current night mode, then the other one, or null when
   /// neither has a value.

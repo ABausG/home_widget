@@ -97,14 +97,15 @@ String _spellTapTarget(HWSingleChildWidget target) => switch (target) {
 }
 
 /// Rejects [target] sending a value of [payload] under a name an earlier
-/// target of its id sends as another type, adding the types it sends to
-/// [sent], the types of the earlier ones by name.
+/// target of its id sends as another type, or as another choice option, adding
+/// the entries it sends to [sent], the first entry of the earlier ones by
+/// name.
 ///
 /// Targets sharing an id reach the app as one class with one field per name.
 void _validateSharedPayloadTypes(
   HWSingleChildWidget target,
   List<HWPayloadEntry> payload,
-  Map<String, HWPayloadType> sent, {
+  Map<String, HWPayloadEntry> sent, {
   required String widget,
 }) {
   final (kind, remedy) = switch (target) {
@@ -112,19 +113,36 @@ void _validateSharedPayloadTypes(
     _ => ('Buttons', 'give the buttons different ids'),
   };
   final spelled = _spellTapTarget(target);
+  final sharing = '$kind sharing an id reach the app as one class with one '
+      'field per name';
   for (final entry in payload) {
     final type = entry.type!;
-    final other = sent.putIfAbsent(entry.name, () => type);
-    if (other == type) continue;
+    final other = sent.putIfAbsent(entry.name, () => entry);
+    final otherType = other.type!;
+    if (otherType != type) {
+      throw GeneratorError(
+        '$widget: $spelled sends "${entry.name}" as an ${_hwTypeName(type)}, '
+        'where another $spelled sends it as an ${_hwTypeName(otherType)}. '
+        '$sharing, so send "${entry.name}" as one type, send one of them under '
+        'another name, or $remedy.',
+      );
+    }
+    if (entry.choice == other.choice) continue;
     throw GeneratorError(
-      '$widget: $spelled sends "${entry.name}" as an ${_hwTypeName(type)}, '
-      'where another $spelled sends it as an ${_hwTypeName(other)}. $kind '
-      'sharing an id reach the app as one class with one field per name, so '
-      'send "${entry.name}" as one type, send one of them under another name, '
-      'or $remedy.',
+      '$widget: $spelled sends "${entry.name}" as ${_spellChoiceOf(entry)}, '
+      'where another $spelled sends it as ${_spellChoiceOf(other)}. $sharing, '
+      'and a choice option reaches it as its generated enum, so send '
+      '"${entry.name}" as the same option everywhere, send one of them under '
+      'another name, or $remedy.',
     );
   }
 }
+
+/// What [entry] sends, as an error comparing choice options spells it.
+String _spellChoiceOf(HWPayloadEntry entry) => switch (entry.choice) {
+      final choice? => choice.spelling,
+      null => 'a plain ${_hwTypeName(entry.type!)}',
+    };
 
 /// The data type a schema writes a value of [type] as.
 String _hwTypeName(HWPayloadType type) => switch (type) {

@@ -35,6 +35,12 @@ sealed class HWFlex extends HWMultiChildWidget {
   /// render, or null for an empty stack.
   final HWWidget? whenEmpty;
 
+  /// The entity option whose picked entity holds [list] as a field, or null
+  /// for a list the widget stores itself.
+  ///
+  /// With it, [whenEmpty] also renders while the app saved no entity.
+  final HWEntityOption? of;
+
   const HWFlex({
     required super.children,
     this.crossAxisAlignment,
@@ -43,10 +49,12 @@ sealed class HWFlex extends HWMultiChildWidget {
   })  : list = null,
         item = null,
         maxItems = null,
-        whenEmpty = null;
+        whenEmpty = null,
+        of = null;
 
   const HWFlex.builder(
     String this.list, {
+    this.of,
     required HWWidget this.item,
     this.maxItems,
     this.whenEmpty,
@@ -58,6 +66,39 @@ sealed class HWFlex extends HWMultiChildWidget {
   /// Whether this stack renders [item] once per entry of [list], rather than
   /// fixed [children].
   bool get isBuilder => list != null;
+
+  /// Whether this builder renders a list of the entity picked for [of].
+  bool get isEntityList => of != null;
+
+  /// The Kotlin list a builder renders, which may be null: [list] of the
+  /// widget's data [dataExpr], or with [of] of the entity resolved for it.
+  ///
+  /// Codegen-internal: consumed by `home_widget_cli`, not by app code.
+  String kotlinListAccess(String dataExpr) => switch (of) {
+        final of? => '${HWConfigurationScope.configuration}.${of.key}?.$list',
+        null => '$dataExpr.$list',
+      };
+
+  /// The Swift counterpart of [kotlinListAccess].
+  ///
+  /// Codegen-internal: consumed by `home_widget_cli`, not by app code.
+  String swiftListAccess(String dataExpr) => switch (of) {
+        final of? => '${HWConfigurationScope.configuration}.${of.key}?.$list',
+        null => '$dataExpr.$list',
+      };
+
+  /// The builder as a schema writes it, e.g. `HWRow.builder('days')` or
+  /// `HWColumn.builder('todos', of: list)`, or null for a stack of fixed
+  /// [children].
+  String? get builderSpelling {
+    final list = this.list;
+    if (list == null) return null;
+    final stack = this is HWColumn ? 'HWColumn' : 'HWRow';
+    final of = this.of;
+    return of == null
+        ? "$stack.builder('$list')"
+        : "$stack.builder('$list', of: ${of.key})";
+  }
 
   /// The whole main axis while [mainAxisAlignment] spreads the children or a
   /// child takes a weight, which only has room to take once the stack is
@@ -125,12 +166,14 @@ sealed class HWFlex extends HWMultiChildWidget {
       crossAxisAlignment ?? HWCrossAxisAlignment.center;
 
   /// A builder's own reads are what its [item] reads of the widget's data,
-  /// every item field left to [itemReads], plus what [whenEmpty] reads.
+  /// every item field left to [itemReads], plus what [whenEmpty] reads and
+  /// the entity option [of].
   @override
   Set<HWDataType<dynamic>> get dataDependencies {
     final item = this.item;
     if (item == null) return super.dataDependencies;
     return {
+      if (of case final of?) of,
       ...item.dataDependencies
           .where((dependency) => dependency.unwrapped is! HWItemData),
       ...?whenEmpty?.dataDependencies,
@@ -279,7 +322,7 @@ sealed class HWFlex extends HWMultiChildWidget {
   ) {
     const index = HWListLoop.index;
     final pad = '    ' * indent;
-    final entries = '($dataExpr.$list ?? [])';
+    final entries = '(${swiftListAccess(dataExpr)} ?? [])';
     final whenEmpty = this.whenEmpty;
     var loopIndent = indent;
     if (whenEmpty != null) {
@@ -385,7 +428,7 @@ $loopPad    }
     const index = HWListLoop.index;
     const items = HWListLoop.items;
     final pad = '    ' * indent;
-    final entries = '$dataExpr.$list';
+    final entries = kotlinListAccess(dataExpr);
     final whenEmpty = this.whenEmpty;
     var loopIndent = indent;
     if (whenEmpty != null) {
@@ -539,6 +582,7 @@ double _decodeSpacing(DartObject obj, String stack) {
 ({
   String list,
   String spelling,
+  HWEntityOption? of,
   HWWidget item,
   int? maxItems,
   HWWidget? whenEmpty,
@@ -550,7 +594,13 @@ double _decodeSpacing(DartObject obj, String stack) {
   final list = WidgetValueDecoder.getField(obj, 'list')?.toStringValue();
   if (list == null) return null;
 
-  final spelling = "$stack.builder('$list')";
+  final ofObject = WidgetValueDecoder.getField(obj, 'of');
+  final of = ofObject == null || ofObject.isNull
+      ? null
+      : WidgetValueDecoder.decodeDataType(ofObject) as HWEntityOption?;
+  final spelling = of == null
+      ? "$stack.builder('$list')"
+      : "$stack.builder('$list', of: ${of.key})";
   if (decoder.itemScope case final enclosing?) {
     throw GeneratorError(
       "Nested lists aren't supported yet: $spelling sits inside the item of "
@@ -567,6 +617,7 @@ double _decodeSpacing(DartObject obj, String stack) {
   return (
     list: list,
     spelling: spelling,
+    of: of,
     item: decoder.decodeItem(
       WidgetValueDecoder.getField(obj, 'item'),
       spelling,

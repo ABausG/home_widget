@@ -11,7 +11,7 @@ Renders an image — either one your app saves at runtime, or a Flutter asset th
 
 `const HWImage(HWDataType<dynamic> image, {double? width, double? height, HWImageFit fit = HWImageFit.contain, String? semanticLabel, HWAccentedRendering? iosAccentedRendering})`
 
-`image` is an `HWImageData`, optionally wrapped in `HWJson`, `HWItemData`, or `HWTimedData`, or an [`HWAppearanceData`](/generator/appearance) picking between images by system appearance. A stored `HWImageData('key')` shows a picture your app saves at runtime; `HWImageData.asset` shows a Flutter asset.
+`image` is an `HWImageData`, optionally wrapped in `HWJson`, `HWItemData`, `HWTimedData`, or `HWEntityData`, or an [`HWAppearanceData`](/generator/appearance) or [`HWChoiceData`](/generator/choice-data) picking between images by system appearance or choice option. A stored `HWImageData('key')` shows a picture your app saves at runtime; `HWImageData.asset` shows a Flutter asset.
 
 ### Runtime image
 
@@ -63,7 +63,7 @@ Asset paths are validated when you run `home_widget generate`: an app asset must
 
 | Name                   | Type                   | Default              | Description                                                                                                                                |
 | ---------------------- | ---------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `image`                | `HWDataType<dynamic>`  | **required**         | `HWImageData` or `HWImageData.asset`, optionally wrapped in `HWJson`, `HWItemData`, `HWTimedData`, or `HWAppearanceData`.                  |
+| `image`                | `HWDataType<dynamic>`  | **required**         | `HWImageData` or `HWImageData.asset`, optionally wrapped in `HWJson`, `HWItemData`, `HWTimedData`, `HWEntityData`, `HWAppearanceData`, or `HWChoiceData`. |
 | `width`                | `double?`              | `null`               | Fixed width in logical pixels, or size from the layout.                                                                                    |
 | `height`               | `double?`              | `null`               | Fixed height in logical pixels, or size from the layout.                                                                                   |
 | `fit`                  | `HWImageFit`           | `HWImageFit.contain` | How the image is inscribed into its bounds.                                                                                                |

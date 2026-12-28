@@ -224,14 +224,20 @@ class HWText extends HWWidget with HWFontWidget implements HWDataWidget {
       defaultLocale: decoder.defaultLocale,
       resourcePrefix: decoder.resourcePrefix,
     );
+    if (dataType is HWEntityOption) {
+      throw WidgetScopedGeneratorError(
+        'HWText cannot render ${dataType.spelling} directly. Read one of its '
+        'fields instead, such as HWEntityData.title(${dataType.key}).',
+      );
+    }
     if (dataType != null && dataType.leaf is HWColor) {
       throw GeneratorError(
         'HWText cannot render a color as text. Use it in a color slot, such '
         'as HWText(..., style: HWTextStyle(color: ...)).',
       );
     }
-    if (dataType != null && dataType.unwrapped is HWAppearanceData) {
-      final (kind, widget, values) = switch (dataType.leaf) {
+    if (dataType case final HWDataSelector<dynamic> selector) {
+      final (kind, widget, values) = switch (selector.leaf) {
         HWImageData() => ('HWImageData', 'HWImage', 'images'),
         HWIconData() => ('HWIconData', 'HWIcon', 'icons'),
         _ => (null, null, null),
@@ -239,7 +245,7 @@ class HWText extends HWWidget with HWFontWidget implements HWDataWidget {
       if (kind != null) {
         throw GeneratorError(
           '$kind cannot be rendered as text. Use $widget to display the '
-          '$values this HWAppearanceData picks between.',
+          '$values this ${selector.typeName} picks between.',
         );
       }
     }
@@ -281,11 +287,11 @@ class HWText extends HWWidget with HWFontWidget implements HWDataWidget {
   /// Whether the Swift `Text` is handed a fixed literal, which must not be
   /// read as a `LocalizedStringKey` (looked up and parsed as Markdown).
   ///
-  /// A string or a flag picked by the appearance always is: its sides may all
-  /// be literals, and a localized side is already resolved to a `String`.
+  /// A picked string or flag always is: its sides may all be literals, and a
+  /// localized side is already resolved to a `String`.
   bool get _swiftRendersVerbatim {
     final bound = dataType.unwrapped;
-    if (bound is HWAppearanceData) {
+    if (bound is HWDataSelector) {
       return bound.leaf is HWString || bound.leaf is HWBool;
     }
     if (!bound.isFixed || bound is HWLocalizedString) return false;
@@ -322,7 +328,7 @@ class HWText extends HWWidget with HWFontWidget implements HWDataWidget {
     final outerValue = bound.swiftAccess(dataExpr);
     // A picked value is unwrapped as a whole: forcing the optional chains of
     // its sides would trap on a side the pick only falls back from.
-    final innerValue = bound is HWAppearanceData
+    final innerValue = bound is HWDataSelector
         ? '($outerValue)!'
         : '${outerValue.replaceAll('?.', '!.')}!';
     return bound.iosToString(outerValue: outerValue, innerValue: innerValue);
@@ -359,11 +365,10 @@ class HWText extends HWWidget with HWFontWidget implements HWDataWidget {
     return bound.androidToString(outerValue: access, innerValue: access);
   }
 
-  /// The number [data] renders as: its leaf, or for an [HWAppearanceData]
-  /// the one the picked value renders as, whatever its sides are.
+  /// The number [data] renders as: its leaf, or for an [HWDataSelector] the
+  /// one the picked value renders as, whatever its sides are.
   static HWNumericDataType<num> _numberLeaf(HWDataType<dynamic> data) {
-    final leaf =
-        numberLeafOf(data is HWAppearanceData ? data.pickedLeaf : data);
+    final leaf = numberLeafOf(data is HWDataSelector ? data.pickedLeaf : data);
     if (leaf == null) {
       // coverage:ignore-start
       throw GeneratorError(

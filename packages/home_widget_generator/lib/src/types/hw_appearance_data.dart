@@ -33,9 +33,9 @@ part of '../types.dart';
 /// of that kind. A brand with one logo saves just the [light] one.
 ///
 /// An [HWAppearanceData] is always the outermost wrapper: it cannot sit inside
-/// an [HWJson], [HWItemData] or [HWTimedData], inside another one, or in a tap
-/// payload.
-class HWAppearanceData<T> extends HWDataType<T> {
+/// an [HWJson], [HWItemData] or [HWTimedData], inside another one or an
+/// [HWChoiceData], or in a tap payload.
+class HWAppearanceData<T> extends HWDataSelector<T> {
   /// The value shown in the light color scheme.
   final HWDataType<T> light;
 
@@ -55,10 +55,11 @@ class HWAppearanceData<T> extends HWDataType<T> {
     required this.dark,
     this.iosAccented,
     this.iosVibrant,
-  }) : super('');
+  });
 
   /// Every value given, [light] first, then [dark], [iosAccented] and
   /// [iosVibrant].
+  @override
   List<HWDataType<T>> get sides => [
         light,
         dark,
@@ -66,85 +67,20 @@ class HWAppearanceData<T> extends HWDataType<T> {
         if (iosVibrant case final vibrant?) vibrant,
       ];
 
-  /// The sides, each a field of its own where it is stored.
   @override
-  Iterable<HWDataType<dynamic>> get readValues => sides;
-
-  /// Never a field of its own.
-  @override
-  bool get isDataDependency => false;
+  String get typeName => 'HWAppearanceData';
 
   @override
-  T? get defaultValue => null;
+  String get sidesName => 'sides';
 
   @override
-  T? get previewValue => null;
+  Set<HWNativeHelper> get pickHelpers => HWAppearanceChoice.pickHelpers;
 
   @override
-  HWDataType<dynamic> get leaf => light.leaf;
-
-  /// A value of the kind every side holds, stored and without a default: what
-  /// a widget renders the picked value as, since the sides apply their own
-  /// defaults before one is picked.
-  ///
-  /// Codegen-internal: consumed by the widgets and by `home_widget_cli`.
-  HWDataType<dynamic> get pickedLeaf => switch (leaf) {
-        HWColor() => const HWColor(''),
-        HWString() => const HWString(''),
-        HWInt() => const HWInt(''),
-        HWDouble() => const HWDouble(''),
-        HWBool() => const HWBool(''),
-        HWDateTime() => const HWDateTime(''),
-        HWImageData() => const HWImageData(''),
-        final other => other,
-      };
-
-  @override
-  String get dartType => light.dartType;
-
-  @override
-  String get kotlinType => light.kotlinType;
-
-  @override
-  String get swiftType => light.swiftType;
-
-  @override
-  String androidReadValue({
-    required String store,
-    required String key,
-    bool preview = false,
+  String swiftPick(
+    String Function(HWDataType<T> side) value, {
+    required String dataExpr,
   }) =>
-      light.androidReadValue(store: store, key: key, preview: preview);
-
-  @override
-  String iosReadValue({
-    required String store,
-    required String key,
-    bool preview = false,
-  }) =>
-      light.iosReadValue(store: store, key: key, preview: preview);
-
-  /// The picked value, rendered the way [pickedLeaf] renders a missing one.
-  @override
-  String androidToString({
-    required String outerValue,
-    required String innerValue,
-  }) =>
-      pickedLeaf.androidToString(
-        outerValue: outerValue,
-        innerValue: innerValue,
-      );
-
-  @override
-  String iosToString({
-    required String outerValue,
-    required String innerValue,
-  }) =>
-      pickedLeaf.iosToString(outerValue: outerValue, innerValue: innerValue);
-
-  /// The Swift expression picking a side, an optional, with [value] writing
-  /// each side's own expression.
-  String swiftPick(String Function(HWDataType<T> side) value) =>
       HWAppearanceChoice.swiftValue(
         light: value(light),
         dark: value(dark),
@@ -152,23 +88,12 @@ class HWAppearanceData<T> extends HWDataType<T> {
         vibrant: iosVibrant == null ? null : value(iosVibrant!),
       );
 
-  /// The Kotlin counterpart of [swiftPick], nullable.
-  String kotlinPick(String Function(HWDataType<T> side) value) =>
+  @override
+  String kotlinPick(
+    String Function(HWDataType<T> side) value, {
+    required String dataExpr,
+  }) =>
       HWAppearanceChoice.kotlinValue(light: value(light), dark: value(dark));
-
-  @override
-  String swiftAccess(String dataExpr) =>
-      swiftPick((side) => side.swiftVariantValue(dataExpr));
-
-  @override
-  String kotlinAccess(String dataExpr) =>
-      kotlinPick((side) => side.kotlinVariantValue(dataExpr));
-
-  @override
-  String swiftReadExpr(String dataExpr) => swiftAccess(dataExpr);
-
-  @override
-  String kotlinReadExpr(String dataExpr) => kotlinAccess(dataExpr);
 
   @override
   Set<String> get swiftViewModifiers =>
@@ -199,15 +124,6 @@ class HWAppearanceData<T> extends HWDataType<T> {
         ..._kotlinHelpers,
         for (final side in sides) ...side.renderHelpers,
       };
-
-  /// Never: a selector declares no field to fold another declaration into.
-  @override
-  bool isCompatibleWith(HWDataType<dynamic> other) => false;
-
-  // coverage:ignore-start
-  @override
-  HWAppearanceData<T> _merged(HWDataType<dynamic> other) => this;
-  // coverage:ignore-end
 
   static const String _hashTag = 'HWAppearanceData';
 

@@ -1,0 +1,216 @@
+---
+title: Choice Data
+description: Pick a widget value based on the selected choice of an HWChoiceOption with HWChoiceData.
+---
+
+# Choice Data
+
+`HWChoiceData` picks one of several values based on the selected choice of an [`HWChoiceOption`](/generator/configuration#declaring-options).
+
+Use `HWChoiceData` when only a value changes (a field, color, image, icon, or label) and [`HWChoiceConditional`](/generator/widgets/hw-choice-conditional) when the widget layout itself differs.
+
+```dart
+import 'package:home_widget_generator/home_widget_generator.dart';
+import 'package:my_app/weather_configuration.dart';
+
+const city = HWEntityOption('city', title: 'City', previewTitle: 'Berlin');
+const unit = HWChoiceOption(
+  'unit',
+  title: 'Unit',
+  choices: [
+    HWChoice('celsius', title: '°C'),
+    HWChoice('fahrenheit', title: '°F'),
+  ],
+  defaultValue: 'celsius',
+);
+
+@HomeWidget(
+  name: 'Weather',
+  configuration: HomeWidgetConfiguration(
+    options: [city, unit],
+    androidBuilder: buildWeatherConfiguration,
+  ),
+  android: HomeWidgetAndroidConfiguration(),
+  iOS: HomeWidgetIOSConfiguration(groupId: 'group.com.example.app'),
+  widget: HWRow(
+    children: [
+      HWText.number(
+        HWChoiceData(
+          unit,
+          cases: {
+            'celsius': HWEntityData(
+              city,
+              HWDouble('temperature', previewValue: 21),
+            ),
+            'fahrenheit': HWEntityData(
+              city,
+              HWDouble('temperatureFahrenheit', previewValue: 70),
+            ),
+          },
+        ),
+        format: HWNumberFormat.decimal(maximumFractionDigits: 0),
+      ),
+      HWText(unit),
+    ],
+  ),
+)
+class Weather {}
+```
+
+`HWChoiceData` is a selector, not a stored field of its own, so it makes no change to the generated Dart helper API. Each stored case becomes an independent field on the generated helper (`saveData`, `getData`, `deleteData`), or on its entity, JSON group, timed entry, or list item class:
+
+```dart
+await WeatherHomeWidget.saveCityEntities([
+  const WeatherCityEntity(
+    id: 'berlin',
+    title: 'Berlin',
+    temperature: 21,
+    temperatureFahrenheit: 70,
+  ),
+]);
+await WeatherHomeWidget.updateWidget();
+```
+
+## Constructor
+
+`const HWChoiceData<T>(HWChoiceOption option, {required Map<String, HWDataType<T>> cases, HWDataType<T>? fallback})`
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `option` | `HWChoiceOption` | yes | The choice option whose selected choice id picks the value. Must be listed in `HomeWidgetConfiguration.options`. |
+| `cases` | `Map<String, HWDataType<T>>` | yes | Maps choice ids (not choice `title` or `value`) to the value shown for each choice. Must contain at least one entry, and every key must be a choice id of `option`. |
+| `fallback` | `HWDataType<T>?` | no | Value shown for any choice id not present in `cases`. Required unless `cases` covers every choice of `option`. |
+
+## Supported slots and values
+
+`HWChoiceData` is accepted in the same slots as [`HWAppearanceData`](/generator/appearance):
+
+- Color slots: `HWTextStyle.color`, `HWRoleTextStyle.color`, `HWIcon.color`, `HWColoredBox.color`, `HWBoxDecoration.color`, `HWBoxBorder.color`, `HomeWidgetAndroidConfiguration.backgroundColor`, and `HomeWidgetIOSConfiguration.backgroundColor`.
+- [`HWText`](/generator/widgets/hw-text) (default constructor, `HWText.number`, and `HWText.dateTime`).
+- [`HWImage`](/generator/widgets/hw-image).
+- [`HWIcon`](/generator/widgets/hw-icon).
+- [`HWDataExists`](/generator/widgets/hw-conditional#hwdataexists) and [`HWBoolConditional`](/generator/widgets/hw-conditional#hwboolconditional).
+
+Every case (and `fallback`) can be a stored value, a constant (`.fixed`, `HWString.localizedFixed`, `HWDefaultColor`, or `HWImageData.asset`), an `HWJson` leaf, an `HWItemData`, an `HWTimedData`, or an `HWEntityData` (including `HWTimedData(HWEntityData(...))`).
+
+All cases and `fallback` must hold the same kind of value (for example, all `HWColor` or all `HWDouble`; `HWInt` and `HWDouble` are distinct kinds). For `HWIconData`, every case must come from the same icon font family.
+
+You can mix stored values, constants, and wrappers across cases as long as they hold the same kind:
+
+```dart
+const accent = HWChoiceOption(
+  'accent',
+  title: 'Accent',
+  choices: [
+    HWChoice('blue', title: 'Blue'),
+    HWChoice('green', title: 'Green'),
+    HWChoice('system', title: 'System'),
+  ],
+  defaultValue: 'blue',
+);
+
+HWText(
+  HWString('headline', defaultValue: 'Welcome'),
+  style: HWTextStyle(
+    color: HWChoiceData(
+      accent,
+      cases: {
+        'blue': HWColor.fixed(0xFF1E88E5),
+        'green': HWColor('brandGreen', defaultValue: 0xFF43A047),
+      },
+      fallback: HWDefaultColor(HWColorRole.contentAccent),
+    ),
+  ),
+)
+```
+
+On iOS, fixed text picked by `HWChoiceData` renders exactly as written (not parsed as Markdown and not looked up in the string catalog), while `HWString.localized` and `HWString.localizedFixed` cases still localize.
+
+## Missing values
+
+When the picked case has no value (never saved, deleted, or an image file that cannot be read), the widget shows its normal missing-value rendering for that kind: empty text for text, numbers, or dates, nothing for an image or icon, the [slot default](/generator/styling/hw-color#missing-values) for a color, `false` for `HWBoolConditional`, or `whenAbsent` for `HWDataExists`.
+
+Unlike `HWAppearanceData`, `HWChoiceData` does not fall back to another case or to `fallback` when the picked case has no value. `fallback` only applies to choices that have no entry in `cases`.
+
+## Conditionals
+
+`HWChoiceData` works as the `data` of both [`HWConditional`](/generator/widgets/hw-conditional) widgets.
+
+In `HWDataExists`, the condition is `true` when the picked case has a value. A stored case counts as present the same way a standalone `HWDataExists` on it would (a top-level stored field with a `defaultValue` is always present, while a `defaultValue` on an unsaved `HWJson` leaf does not make it present), a runtime `HWImageData` is present while its saved file exists, an `HWImageData.asset` is present when the asset exists, and other constant cases are always present. Because `HWChoiceData` does not fall back across cases, mixing stored and constant cases is allowed:
+
+```dart
+HWDataExists(
+  data: HWChoiceData(
+    unit,
+    cases: {
+      'celsius': HWEntityData(city, HWString('note')),
+      'fahrenheit': HWString.fixed('always'),
+    },
+  ),
+  whenPresent: HWText(HWString.fixed('Has note')),
+  whenAbsent: HWSizedBox(),
+)
+```
+
+In `HWBoolConditional`, the condition reads the picked case from an `HWChoiceData` of `HWBool` values and treats a missing value as `false`. Unlike a standalone `HWBool`, cases do not require a `defaultValue` and may use `HWBool.fixed`:
+
+```dart
+HWBoolConditional(
+  data: HWChoiceData(
+    unit,
+    cases: {
+      'celsius': HWEntityData(city, HWBool('freezing')),
+      'fahrenheit': HWBool.fixed(false),
+    },
+  ),
+  whenTrue: HWText(HWString.fixed('Freezing')),
+  whenFalse: HWSizedBox(),
+)
+```
+
+## Previews
+
+`HWChoiceData` declares no preview value of its own. In the [widget gallery preview](/generator/previews), the option resolves to its `previewValue` when set, falling back to its `defaultValue`, and the widget shows that choice's case using that case's own `previewValue`, `previewAsset`, `previewTranslations`, or `previewValues`.
+
+## Rules and limitations
+
+`HWChoiceData` is always the outermost wrapper. It cannot sit inside `HWJson`, `HWTimedData`, `HWItemData`, or `HWEntityData`. Put the wrapper inside each case instead:
+
+```dart
+// Valid
+HWChoiceData(
+  unit,
+  cases: {
+    'celsius': HWTimedData(HWDouble('tempC')),
+    'fahrenheit': HWTimedData(HWDouble('tempF')),
+  },
+)
+
+// Generation error
+// HWTimedData(HWChoiceData(unit, cases: {'celsius': HWDouble('tempC'), 'fahrenheit': HWDouble('tempF')}))
+```
+
+`HWChoiceData` cannot be nested inside another `HWChoiceData` or inside [`HWAppearanceData`](/generator/appearance), and neither can appear as a case or `fallback`. To pick a different light and dark color (or image or icon) for each choice, use [`HWChoiceConditional`](/generator/widgets/hw-choice-conditional#color-choices) or [`HWAppearanceAdaptive`](/generator/widgets/hw-appearance-adaptive) with whole widgets instead.
+
+A configuration option cannot be a case or `fallback` of `HWChoiceData`. Read entity fields with `HWEntityData`, or pick between options with `HWChoiceConditional`.
+
+`HWChoiceData` is not allowed in [`HWDataOnly`](/generator/widgets/hw-data-only). List the stored fields of its cases in `HWDataOnly` instead.
+
+`HWChoiceData` is not allowed in tap payloads (`HWLink.data`, `HWButton.data`, `widgetUrlData`, or `HWPayload`). Send the `HWChoiceOption` itself, or a stored field of its own.
+
+`HWChoiceData` is not allowed in `HWCurrency.data` or `HWTimeZone.data`. Give each `HWChoice` a `value` and pass the `HWChoiceOption` directly instead.
+
+Binding an `HWChoiceData` of `HWColor`, `HWImageData`, or `HWIconData` values to `HWText` is a generation error.
+
+## `HWChoiceConditional` vs `HWChoiceData`
+
+Prefer `HWChoiceData` when the layout stays the same and only a value changes (a field, color, image, icon, or label). It avoids duplicating the widget tree and also works in annotation color slots such as `HomeWidgetAndroidConfiguration.backgroundColor` and `HomeWidgetIOSConfiguration.backgroundColor`.
+
+Use [`HWChoiceConditional`](/generator/widgets/hw-choice-conditional) when different choices need different widget trees, different text formatting, or a separate `HWAppearanceData` per choice.
+
+## Platform mapping
+
+Because `HWChoiceData` reads an `HWChoiceOption`, the widget follows the [Configurable Widgets requirements](/generator/configuration#requirements), including `home_widget` 0.11.1 or newer.
+
+- iOS lowers `HWChoiceData` to a Swift `switch` on the choice enum's raw value inside a helper closure.
+- Android lowers `HWChoiceData` to a Kotlin `when` expression on the choice id string.

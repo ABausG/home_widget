@@ -502,7 +502,7 @@ void main() {
         errorOf('IconlessData').message,
         allOf(
           contains('HWIcon requires an HWIconData'),
-          contains('or an HWAppearanceData of them'),
+          contains('or an HWAppearanceData or HWChoiceData of them'),
         ),
       );
     });

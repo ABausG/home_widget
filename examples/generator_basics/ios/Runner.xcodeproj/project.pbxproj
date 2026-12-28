@@ -102,6 +102,16 @@
 		2E5C2E2E3C6C98572E02A264 /* InteractiveCounterHomeWidgetIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00624AE604CB6BF7383AC894 /* InteractiveCounterHomeWidgetIntent.swift */; };
 		B8F8F2618B9DA8365205A6D7 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 9580C7F115C3866656818B8B /* FlutterGeneratedPluginSwiftPackage */; };
 		8B0AC1C3858B1962EF5E58B5 /* hw_font_icons_materialicons.otf in Resources */ = {isa = PBXBuildFile; fileRef = AB4342A635AD4BEB95191C24 /* hw_font_icons_materialicons.otf */; };
+		20B579AD244C0A6C62FF9E03 /* ConfigurableWeatherHomeWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 552447A2BB19915B8B9C0D94 /* ConfigurableWeatherHomeWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		41542650A671BF5D5926B236 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 952753291E8AC1881AE7C8BB /* WidgetKit.framework */; };
+		E5F3CBC94CCA8BA08DFDCE47 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9B54C20CE761E591D31F2596 /* SwiftUI.framework */; };
+		747E9A81B43E6C4EF6D464CF /* Widget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E533D3A8ADEDF8966BE1AB4 /* Widget.swift */; };
+		E6591A813939268E91508BC7 /* WidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D32C95207686AA9284E0AFC /* WidgetBundle.swift */; };
+		A2C2A6AB44F5CC5CE2364411 /* ConfigurableWeatherHomeWidgetConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 312E6A98DA98B973D7B0809A /* ConfigurableWeatherHomeWidgetConfiguration.swift */; };
+		14E1B040CA543753ABF3C8AA /* ConfigurableWeatherHomeWidgetConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 312E6A98DA98B973D7B0809A /* ConfigurableWeatherHomeWidgetConfiguration.swift */; };
+		9605AF51696802E485F7112F /* HomeWidgetConfigurations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 273F16B02B3D70D9AEB201C2 /* HomeWidgetConfigurations.swift */; };
+		190896B36B6A64DE7D6A4899 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = B3C400C298D8771BD4D649D4 /* Localizable.xcstrings */; };
+		E29B2A449545205D15B189D2 /* ConfigurableWeatherConfiguration.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 2157A7E1AB502A3C1844E72B /* ConfigurableWeatherConfiguration.xcstrings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -216,6 +226,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 4FE35A146927E3416F6CC6FE;
 			remoteInfo = InteractiveCounterHomeWidget;
+		};
+		8E3D8AE43D685AE977C86A02 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 111214E915B0B2CAE7C81E93;
+			remoteInfo = ConfigurableWeatherHomeWidget;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -395,6 +412,17 @@
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		18FD32EA6611B0496DD3E2C4 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				20B579AD244C0A6C62FF9E03 /* ConfigurableWeatherHomeWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -536,6 +564,17 @@
 		A77294F389ED1DFCF0E72075 /* hw_font_icons_materialicons.otf */ = {isa = PBXFileReference; lastKnownFileType = file; path = hw_font_icons_materialicons.otf; sourceTree = "<group>"; };
 		00624AE604CB6BF7383AC894 /* InteractiveCounterHomeWidgetIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InteractiveCounterHomeWidgetIntent.swift; sourceTree = "<group>"; };
 		AB4342A635AD4BEB95191C24 /* hw_font_icons_materialicons.otf */ = {isa = PBXFileReference; lastKnownFileType = file; path = hw_font_icons_materialicons.otf; sourceTree = "<group>"; };
+		552447A2BB19915B8B9C0D94 /* ConfigurableWeatherHomeWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ConfigurableWeatherHomeWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		952753291E8AC1881AE7C8BB /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
+		9B54C20CE761E591D31F2596 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
+		E83592271B31E9F8414EDE6D /* ConfigurableWeatherHomeWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = ConfigurableWeatherHomeWidget.entitlements; sourceTree = "<group>"; };
+		7E533D3A8ADEDF8966BE1AB4 /* Widget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Widget.swift; sourceTree = "<group>"; };
+		1D32C95207686AA9284E0AFC /* WidgetBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetBundle.swift; sourceTree = "<group>"; };
+		AC1BECED5CAB0B46657BAF0B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		312E6A98DA98B973D7B0809A /* ConfigurableWeatherHomeWidgetConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigurableWeatherHomeWidgetConfiguration.swift; sourceTree = "<group>"; };
+		273F16B02B3D70D9AEB201C2 /* HomeWidgetConfigurations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeWidgetConfigurations.swift; sourceTree = "<group>"; };
+		B3C400C298D8771BD4D649D4 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		2157A7E1AB502A3C1844E72B /* ConfigurableWeatherConfiguration.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = ConfigurableWeatherConfiguration.xcstrings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -692,6 +731,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4D8D1F361DCA062195E1C9FC /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E5F3CBC94CCA8BA08DFDCE47 /* SwiftUI.framework in Frameworks */,
+				41542650A671BF5D5926B236 /* WidgetKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -788,6 +836,8 @@
 				CFBDA02F737EA0D0462F3215 /* WeekForecastHomeWidget */,
 				168CD17AB37F909FFEB88920 /* InteractiveCounterHomeWidget.entitlements */,
 				41DDEE62B0CC171561D8339C /* InteractiveCounterHomeWidget */,
+				E83592271B31E9F8414EDE6D /* ConfigurableWeatherHomeWidget.entitlements */,
+				4BF3743F018C1B66753B7A61 /* ConfigurableWeatherHomeWidget */,
 			);
 			sourceTree = "<group>";
 		};
@@ -803,6 +853,7 @@
 				3509E8302CA918795A76B7E2 /* SizeAdaptiveDashboardHomeWidget.appex */,
 				59900B64CDDE11E3C5C1FD02 /* WeekForecastHomeWidget.appex */,
 				63C8EF49162CB976D96B8343 /* InteractiveCounterHomeWidget.appex */,
+				552447A2BB19915B8B9C0D94 /* ConfigurableWeatherHomeWidget.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -818,6 +869,8 @@
 				1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */,
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
+				273F16B02B3D70D9AEB201C2 /* HomeWidgetConfigurations.swift */,
+				2157A7E1AB502A3C1844E72B /* ConfigurableWeatherConfiguration.xcstrings */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -970,6 +1023,18 @@
 			path = InteractiveCounterHomeWidget;
 			sourceTree = "<group>";
 		};
+		4BF3743F018C1B66753B7A61 /* ConfigurableWeatherHomeWidget */ = {
+			isa = PBXGroup;
+			children = (
+				7E533D3A8ADEDF8966BE1AB4 /* Widget.swift */,
+				1D32C95207686AA9284E0AFC /* WidgetBundle.swift */,
+				AC1BECED5CAB0B46657BAF0B /* Info.plist */,
+				312E6A98DA98B973D7B0809A /* ConfigurableWeatherHomeWidgetConfiguration.swift */,
+				B3C400C298D8771BD4D649D4 /* Localizable.xcstrings */,
+			);
+			path = ConfigurableWeatherHomeWidget;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -1034,6 +1099,7 @@
 				A93764F82D6C64C774EDE512 /* Embed Foundation Extensions */,
 				BA9A0C8CA931AF3D0795F6B2 /* Embed Foundation Extensions */,
 				FCFC1661E57154F4EAAF88D3 /* Embed Foundation Extensions */,
+				18FD32EA6611B0496DD3E2C4 /* Embed Foundation Extensions */,
 				3B06AD1E1E4923F5004D2608 /* Thin Binary */,
 			);
 			buildRules = (
@@ -1054,6 +1120,7 @@
 				0C87629392D876027D7FBAF9 /* PBXTargetDependency */,
 				1E458529E7B5546263318563 /* PBXTargetDependency */,
 				35F946E0AC572A23324890F6 /* PBXTargetDependency */,
+				E1AE002D2F60EA747AEDCFDB /* PBXTargetDependency */,
 			);
 			name = Runner;
 			packageProductDependencies = (
@@ -1310,6 +1377,23 @@
 			productReference = 63C8EF49162CB976D96B8343 /* InteractiveCounterHomeWidget.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		111214E915B0B2CAE7C81E93 /* ConfigurableWeatherHomeWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 87AFFADA3A61234F6CD0A4B0 /* Build configuration list for PBXNativeTarget "ConfigurableWeatherHomeWidget" */;
+			buildPhases = (
+				EBAB31CFEAC7160A6C246821 /* Sources */,
+				4D8D1F361DCA062195E1C9FC /* Frameworks */,
+				08A43A648CE88E2D0DFF68E2 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ConfigurableWeatherHomeWidget;
+			productName = ConfigurableWeatherHomeWidget;
+			productReference = 552447A2BB19915B8B9C0D94 /* ConfigurableWeatherHomeWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -1365,6 +1449,7 @@
 				15BFE5275F1D3B1883CDA931 /* SizeAdaptiveDashboardHomeWidget */,
 				57F1CF5D65F5A06CF2DDA75B /* WeekForecastHomeWidget */,
 				4FE35A146927E3416F6CC6FE /* InteractiveCounterHomeWidget */,
+				111214E915B0B2CAE7C81E93 /* ConfigurableWeatherHomeWidget */,
 			);
 		};
 /* End PBXProject section */
@@ -1393,6 +1478,7 @@
 				3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */,
 				97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
+				E29B2A449545205D15B189D2 /* ConfigurableWeatherConfiguration.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1497,6 +1583,14 @@
 			buildActionMask = 2147483647;
 			files = (
 				623607548CEA470F9AC88A62 /* hw_font_icons_materialicons.otf in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		08A43A648CE88E2D0DFF68E2 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				190896B36B6A64DE7D6A4899 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1623,6 +1717,8 @@
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				2E5C2E2E3C6C98572E02A264 /* InteractiveCounterHomeWidgetIntent.swift in Sources */,
+				14E1B040CA543753ABF3C8AA /* ConfigurableWeatherHomeWidgetConfiguration.swift in Sources */,
+				9605AF51696802E485F7112F /* HomeWidgetConfigurations.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1735,6 +1831,16 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		EBAB31CFEAC7160A6C246821 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				747E9A81B43E6C4EF6D464CF /* Widget.swift in Sources */,
+				E6591A813939268E91508BC7 /* WidgetBundle.swift in Sources */,
+				A2C2A6AB44F5CC5CE2364411 /* ConfigurableWeatherHomeWidgetConfiguration.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -1817,6 +1923,11 @@
 			isa = PBXTargetDependency;
 			target = 4FE35A146927E3416F6CC6FE /* InteractiveCounterHomeWidget */;
 			targetProxy = 06DFB973BAB7BC145C42EBA9 /* PBXContainerItemProxy */;
+		};
+		E1AE002D2F60EA747AEDCFDB /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 111214E915B0B2CAE7C81E93 /* ConfigurableWeatherHomeWidget */;
+			targetProxy = 8E3D8AE43D685AE977C86A02 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -3350,6 +3461,87 @@
 			};
 			name = Profile;
 		};
+		BF1C22B36FF9B1A61EAFCA59 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 68EC8D0B1D2F26069F27AD05 /* HomeWidget.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ConfigurableWeatherHomeWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEVELOPMENT_TEAM = T3PND82A9W;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				INFOPLIST_FILE = ConfigurableWeatherHomeWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = ConfigurableWeatherHomeWidget;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = es.antonborri.generatorBasics.ConfigurableWeatherHomeWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		7D5ED05D328A5B98AB6CC47B /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 68EC8D0B1D2F26069F27AD05 /* HomeWidget.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ConfigurableWeatherHomeWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEVELOPMENT_TEAM = T3PND82A9W;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				INFOPLIST_FILE = ConfigurableWeatherHomeWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = ConfigurableWeatherHomeWidget;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = es.antonborri.generatorBasics.ConfigurableWeatherHomeWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		418A8EB10CEA45E844507A93 /* Profile */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 68EC8D0B1D2F26069F27AD05 /* HomeWidget.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ConfigurableWeatherHomeWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEVELOPMENT_TEAM = T3PND82A9W;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				INFOPLIST_FILE = ConfigurableWeatherHomeWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = ConfigurableWeatherHomeWidget;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = es.antonborri.generatorBasics.ConfigurableWeatherHomeWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Profile;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -3529,6 +3721,16 @@
 				94922E9E3B6F6D55BC26C024 /* Debug */,
 				0FE00EB0AB2D2F3F0F30EB16 /* Release */,
 				798D500CCD29392FBE6C7AFE /* Profile */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		87AFFADA3A61234F6CD0A4B0 /* Build configuration list for PBXNativeTarget "ConfigurableWeatherHomeWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BF1C22B36FF9B1A61EAFCA59 /* Debug */,
+				7D5ED05D328A5B98AB6CC47B /* Release */,
+				418A8EB10CEA45E844507A93 /* Profile */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

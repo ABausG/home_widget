@@ -69,7 +69,7 @@ void _validateButtonIds(
   String widget,
 ) {
   final ids = <String, String>{};
-  final types = <String, Map<String, HWPayloadType>>{};
+  final types = <String, Map<String, HWPayloadEntry>>{};
   for (final site in sites) {
     final button = site.target;
     final className = spec.buttonClassName(button);

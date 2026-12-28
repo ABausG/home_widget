@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:generator_basics/src/home_widget/adaptive_greeting.home_widget.dart';
+import 'package:generator_basics/src/configurable_weather_section.dart';
 import 'package:generator_basics/src/home_widget/basic_creation.home_widget.dart';
 import 'package:generator_basics/src/home_widget/conditional_status.home_widget.dart';
 import 'package:generator_basics/src/home_widget/font_and_icons.home_widget.dart';
@@ -971,6 +972,10 @@ class _HomePageState extends State<_HomePage> {
             ),
           ],
         ),
+        // -------------------------------------------------------------------
+        // Configurable Weather: per-widget configuration over saved entities.
+        // -------------------------------------------------------------------
+        const ConfigurableWeatherSection(),
       ],
     );
   }

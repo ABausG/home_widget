@@ -553,6 +553,39 @@ void main() {
       );
     });
 
+    test('matches a key against the capitalized keywords only as spelled', () {
+      WidgetSpec withKey(String key) => WidgetSpec(
+            data: HomeWidget(name: 'T'),
+            className: 'T',
+            dataFields: [HWString(key)],
+          );
+      for (final key in ['type', 'any']) {
+        expect(
+          () => validateWidgetData(withKey(key)),
+          returnsNormally,
+          reason: key,
+        );
+      }
+      for (final (key, platform) in [
+        ('Any', 'Swift'),
+        ('Type', 'Swift'),
+        ('function', 'Dart'),
+        ('Function', 'Dart'),
+      ]) {
+        expect(
+          () => validateWidgetData(withKey(key)),
+          throwsA(
+            isA<GeneratorError>().having(
+              (e) => e.message,
+              'message',
+              contains('reserved keyword in $platform'),
+            ),
+          ),
+          reason: key,
+        );
+      }
+    });
+
     test('throws on JSON path segments the generated class already declares',
         () {
       for (final key in [
@@ -1899,6 +1932,60 @@ void main() {
         ),
         _throwsMessage(contains('supportedLocales must not be empty')),
       );
+    });
+
+    group('with configuration titles as the only translations', () {
+      WidgetSpec titled(HomeWidgetLocalization localization) => WidgetSpec(
+            data: HomeWidget(
+              name: 'T',
+              iOS: const HomeWidgetIOSConfiguration(groupId: 'group.t'),
+              localization: localization,
+              configuration: HomeWidgetConfiguration(
+                options: [
+                  HWStringOption(
+                    'city',
+                    title: 'City',
+                    titleTranslations: {
+                      for (final locale in localization.supportedLocales)
+                        if (locale != localization.defaultLocale)
+                          locale: 'Stadt',
+                    },
+                    defaultValue: 'Berlin',
+                  ),
+                ],
+              ),
+            ),
+            className: 'T',
+            widgetTree: const HWText(HWString.fixed('Hi')),
+          );
+
+      test('rejects a defaultLocale outside supportedLocales', () {
+        expect(
+          () => validateWidgetData(
+            titled(
+              const HomeWidgetLocalization(
+                defaultLocale: 'fr',
+                supportedLocales: ['en', 'de'],
+              ),
+            ),
+          ),
+          _throwsMessage(contains('defaultLocale "fr" is not in')),
+        );
+      });
+
+      test('rejects a malformed locale tag', () {
+        expect(
+          () => validateWidgetData(
+            titled(
+              const HomeWidgetLocalization(
+                defaultLocale: 'en',
+                supportedLocales: ['en', 'de-x-private'],
+              ),
+            ),
+          ),
+          _throwsMessage(contains('"de-x-private" is not a supported locale')),
+        );
+      });
     });
 
     test('rejects two locales mapping to one Dart identifier', () {
@@ -3474,6 +3561,121 @@ void main() {
           ),
         ),
         _throwsMessage(contains('names the icon "sun" twice')),
+      );
+    });
+  });
+
+  group('entity data', () {
+    const city = HWEntityOption('city', title: 'City');
+
+    WidgetSpec entitySpec(HWWidget tree) => WidgetSpec(
+          data: const HomeWidget(
+            name: 'T',
+            iOS: HomeWidgetIOSConfiguration(groupId: 'group.t'),
+            configuration: HomeWidgetConfiguration(options: [city]),
+          ),
+          className: 'T',
+          widgetTree: tree,
+        );
+
+    test('rejects an entity field with a preview number that is not finite',
+        () {
+      expect(
+        () => validateWidgetData(
+          entitySpec(
+            const HWText.number(
+              HWEntityData(
+                city,
+                HWDouble('celsius', previewValue: double.infinity),
+              ),
+            ),
+          ),
+        ),
+        _throwsMessage(
+          contains(
+            'HWEntityData(city, HWDouble("celsius")) has previewValue '
+            'Infinity',
+          ),
+        ),
+      );
+    });
+
+    test('rejects a time-based entity date with a preview that is no date', () {
+      expect(
+        () => validateWidgetData(
+          entitySpec(
+            const HWText.dateTime(
+              HWTimedData(
+                HWEntityData(
+                  city,
+                  HWDateTime('sunrise', previewValue: 'tomorrow'),
+                ),
+              ),
+            ),
+          ),
+        ),
+        _throwsMessage(
+          'Widget "T": HWEntityData(city, HWDateTime("sunrise")) has '
+          'previewValue "tomorrow", which is not an ISO 8601 date. Write the '
+          'instant as e.g. "2024-03-08T09:41:00Z".',
+        ),
+      );
+    });
+
+    test('rejects an entity list item number that is not finite', () {
+      expect(
+        () => validateWidgetData(
+          entitySpec(
+            const HWColumn.builder(
+              'todos',
+              of: city,
+              maxItems: 3,
+              item: HWText.number(
+                HWItemData(
+                  HWDouble('progress'),
+                  previewValues: [0.5, double.nan],
+                ),
+              ),
+            ),
+          ),
+        ),
+        _throwsMessage(
+          contains(
+            'previewValues[1] of HWItemData "progress" in list "todos" of '
+            'entity "city" is NaN',
+          ),
+        ),
+      );
+    });
+
+    test('warns about uneven previewValues in an entity list', () {
+      final mock = useMockLogger();
+      validateWidgetData(
+        entitySpec(
+          const HWColumn.builder(
+            'todos',
+            of: city,
+            maxItems: 3,
+            item: HWRow(
+              children: [
+                HWText(
+                  HWItemData(HWString('label'), previewValues: ['A', 'B']),
+                ),
+                HWText(HWItemData(HWString('note'), previewValues: ['x'])),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      expect(
+        verify(() => mock.warn(captureAny())).captured,
+        contains(
+          startsWith(
+            'Warning: Widget "T": in list "todos" of entity "city", '
+            'previewValues of "label" has 2 entries, of "note" 1;',
+          ),
+        ),
       );
     });
   });

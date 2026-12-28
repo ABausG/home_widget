@@ -13,6 +13,7 @@ import 'package:home_widget_generator/home_widget_generator_cli.dart';
 import '../models/widget_spec.dart';
 import '../util/naming.dart';
 import '../validation/widget_data_validator.dart';
+import 'configuration_parser.dart';
 import 'interaction_handler_parser.dart';
 
 /// Parses a Dart source file to extract [WidgetSpec]s using Analyzer resolution.
@@ -236,9 +237,20 @@ WidgetSpec? _extractWidgetSpec(ClassElement element, String filePath) {
 
   final dartOutput = constantValue.getField('dartOutput')?.toStringValue();
 
+  T scoped<T>(T Function() decode) {
+    try {
+      return decode();
+    } on WidgetScopedGeneratorError catch (error) {
+      throw GeneratorError(
+        'Widget "${name ?? generatedClassName}": ${error.message}',
+      );
+    }
+  }
+
   final androidConfig =
-      _extractAndroidConfig(constantValue.getField('android'));
-  final iosConfig = _extractIosConfig(constantValue.getField('iOS'));
+      scoped(() => _extractAndroidConfig(constantValue.getField('android')));
+  final iosConfig =
+      scoped(() => _extractIosConfig(constantValue.getField('iOS')));
 
   final localization =
       _extractLocalization(constantValue.getField('localization'));
@@ -247,32 +259,50 @@ WidgetSpec? _extractWidgetSpec(ClassElement element, String filePath) {
   HWWidget? widgetTree;
   final widgetField = constantValue.getField('widget');
   if (widgetField != null && !widgetField.isNull) {
-    widgetTree = WidgetValueDecoder(
-      widgetField,
-      defaultLocale: localization?.defaultLocale,
-      resourcePrefix: widgetResourcePrefix(generatedClassName),
-      fontResourcePrefix: hwFontResourcePrefix(toSnakeCase(generatedClassName)),
-    ).decode();
+    widgetTree = scoped(
+      () => WidgetValueDecoder(
+        widgetField,
+        defaultLocale: localization?.defaultLocale,
+        resourcePrefix: widgetResourcePrefix(generatedClassName),
+        fontResourcePrefix:
+            hwFontResourcePrefix(toSnakeCase(generatedClassName)),
+      ).decode(),
+    );
   }
 
-  final widgetUrlData = WidgetValueDecoder.decodePayload(
-    constantValue.getField('widgetUrlData'),
-    owner: 'widgetUrlData',
-    defaultLocale: localization?.defaultLocale,
-    resourcePrefix: widgetResourcePrefix(generatedClassName),
+  final widgetUrlData = scoped(
+    () => WidgetValueDecoder.decodePayload(
+      constantValue.getField('widgetUrlData'),
+      owner: 'widgetUrlData',
+      defaultLocale: localization?.defaultLocale,
+      resourcePrefix: widgetResourcePrefix(generatedClassName),
+    ),
+  );
+
+  final configuration = scoped(
+    () => parseConfiguration(
+      annotationValue: constantValue,
+      widgetName: name ?? generatedClassName,
+      requestClassName: '${generatedClassName}ConfigurationRequest',
+      defaultLocale: localization?.defaultLocale,
+      resourcePrefix: widgetResourcePrefix(generatedClassName),
+    ),
   );
 
   // Data fields
+  bool isStored(HWDataType<dynamic> value) => !readsConfiguration(value);
   final dataFields = <HWDataType<dynamic>>[];
   if (widgetTree != null) {
     final dependencies = widgetTree.dataDependencies;
     for (final dep in dependencies) {
-      dataFields.add(dep);
+      if (isStored(dep)) dataFields.add(dep);
     }
   }
   // The widget reads what its URL sends along, shown or not.
   for (final entry in HWPayloadEntry.listOf(widgetUrlData)) {
-    if (entry.value.isDataDependency && !dataFields.contains(entry.value)) {
+    if (entry.value.isDataDependency &&
+        isStored(entry.value) &&
+        !dataFields.contains(entry.value)) {
       dataFields.add(entry.value);
     }
   }
@@ -282,7 +312,9 @@ WidgetSpec? _extractWidgetSpec(ClassElement element, String filePath) {
     iosConfig?.backgroundColor,
   ]) {
     for (final value in color?.readValues ?? const <HWDataType<dynamic>>[]) {
-      if (value.isDataDependency && !dataFields.contains(value)) {
+      if (value.isDataDependency &&
+          isStored(value) &&
+          !dataFields.contains(value)) {
         dataFields.add(value);
       }
     }
@@ -304,6 +336,7 @@ WidgetSpec? _extractWidgetSpec(ClassElement element, String filePath) {
       flavors: _extractFlavors(constantValue.getField('flavors')),
       useLiveDataInPreview:
           constantValue.getField('useLiveDataInPreview')?.toBoolValue() ?? true,
+      configuration: configuration?.configuration,
     ),
     className: generatedClassName,
     dataFields: dataFields,
@@ -313,6 +346,7 @@ WidgetSpec? _extractWidgetSpec(ClassElement element, String filePath) {
       widgetName: name,
       interactionClassName: '${generatedClassName}Interaction',
     ),
+    androidConfigurationBuilder: configuration?.androidBuilder,
   );
   validateWidgetData(spec);
   return spec;
