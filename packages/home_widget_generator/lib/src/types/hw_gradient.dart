@@ -3,7 +3,7 @@ part of '../types.dart';
 /// The color space an [HWGradient] blends its colors in, which decides the
 /// colors shown between two stops.
 ///
-/// Takes effect on Android and from iOS 16.
+/// Before iOS 16 the system decides how a [perceptual] gradient blends.
 enum HWGradientColorSpace {
   /// Plain sRGB, the way Flutter blends a gradient: the widget shows the
   /// colors the app does.

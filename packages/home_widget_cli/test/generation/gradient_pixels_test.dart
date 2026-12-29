@@ -161,6 +161,14 @@ const _pixels = <_Pixel>[
   ),
 ];
 
+/// White throughout in dark mode, where the content color is white too.
+const _contentToWhite = HWGradient.linear(
+  colors: [
+    HWDefaultColor(HWColorRole.contentPrimary),
+    HWColor.fixed(0xFFFFFFFF),
+  ],
+);
+
 /// The generated helpers, each one after the helpers it calls.
 String _helpers() {
   final helpers = resolveNativeHelpers([
@@ -174,7 +182,8 @@ String _helpers() {
 }
 
 /// Renders every gradient the way a decoration paints it and prints one pixel
-/// of each as `red,green,blue`, a line per entry of [_pixels].
+/// of each as `red,green,blue`, a line per entry of [_pixels] and one for
+/// [_contentToWhite] in dark mode.
 String _main() {
   final buffer = StringBuffer('''
 import SwiftUI
@@ -185,13 +194,16 @@ struct Stored {
 
 let data = Stored(brand: "${escapeSwiftStringLiteral(storedLinearGradientJson)}")
 
-@MainActor func printPixel(_ gradient: HwGradientValue?, _ x: Int, _ y: Int) {
+@MainActor func printPixel(
+  _ gradient: HwGradientValue?, _ x: Int, _ y: Int, _ scheme: ColorScheme = .light
+) {
   let width = 200
   let height = 100
   let renderer = ImageRenderer(
     content: HwGradientBackground(gradient: gradient, fallback: nil, cornerRadius: 0)
       .background(Color.white)
-      .frame(width: CGFloat(width), height: CGFloat(height)))
+      .frame(width: CGFloat(width), height: CGFloat(height))
+      .environment(\\.colorScheme, scheme))
   var pixels = [UInt8](repeating: 0, count: width * height * 4)
   let context = CGContext(
     data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
@@ -209,7 +221,12 @@ MainActor.assumeIsolated {
       ..writeln('  // $name')
       ..writeln('  printPixel(${hwSwiftGradient(gradient, 'data')}, $x, $y)');
   }
-  buffer.writeln('}');
+  buffer
+    ..writeln('  // the content color in dark mode')
+    ..writeln(
+      '  printPixel(${hwSwiftGradient(_contentToWhite, 'data')}, 100, 50, .dark)',
+    )
+    ..writeln('}');
   return buffer.toString();
 }
 
@@ -238,10 +255,26 @@ void main() {
           ..writeAsStringSync(_main());
         final executable = p.join(temp.path, 'pixels');
 
+        // Mac Catalyst: a macOS binary running the UIKit code iOS does.
+        final sdk = Process.runSync(
+          'xcrun',
+          ['--sdk', 'macosx', '--show-sdk-path'],
+        ).stdout.toString().trim();
+        final arch = Process.runSync('uname', ['-m']).stdout.toString().trim();
+        final iosSupport = p.join(sdk, 'System', 'iOSSupport');
+        final swiftLibraries = p.join(iosSupport, 'usr', 'lib', 'swift');
         final compiled = await Process.run('xcrun', [
           '-sdk',
           'macosx',
           'swiftc',
+          '-target',
+          '$arch-apple-ios17.0-macabi',
+          '-Fsystem',
+          p.join(iosSupport, 'System', 'Library', 'Frameworks'),
+          '-I',
+          swiftLibraries,
+          '-L',
+          swiftLibraries,
           '-o',
           executable,
           helpers.path,
@@ -260,7 +293,7 @@ void main() {
           reason: '${result.stdout}\n${result.stderr}',
         );
         printed = const LineSplitter().convert(result.stdout as String);
-        expect(printed, hasLength(_pixels.length));
+        expect(printed, hasLength(_pixels.length + 1));
       });
 
       for (final (index, (:name, gradient: _, at: _, :color))
@@ -274,6 +307,10 @@ void main() {
           ]);
         });
       }
+
+      test('the content color of the dark appearance', () {
+        expect(printed.last.split(',').map(int.parse), everyElement(255));
+      });
     },
     skip: _unavailable(),
     timeout: const Timeout(Duration(minutes: 5)),

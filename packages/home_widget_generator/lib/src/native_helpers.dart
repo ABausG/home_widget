@@ -1423,9 +1423,10 @@ private fun hwColor(argb: Long?) =
   ///
   /// SwiftUI draws it with `HwGradientView`, and `HwGradientBackground` fills
   /// a rounded box with it, or with a fallback color while it has no value.
-  /// SwiftUI blends a gradient perceptually by itself, so from iOS 16 the view
-  /// asks for the device color space, plain sRGB, unless the value came
-  /// through [hwPerceptual]; before that there is no choice of one.
+  /// SwiftUI blends a gradient perceptually by itself, and WidgetKit drops the
+  /// color space asked for with `Gradient.colorSpace`. So the view splits each
+  /// pair of colors into 16 steps mixed in sRGB with premultiplied alpha,
+  /// unless the value came through [hwPerceptual].
   /// Glance has no gradient: `hwGradientBackground` sets a bitmap of it as the
   /// background, drawn at the pixel size of the box given, at most 256 px on
   /// its long side, or 256 px square without one, and kept weakly per
@@ -1477,26 +1478,66 @@ func hwGradient(
 struct HwGradientView: View {
   let value: HwGradientValue
 
+  @Environment(\\.colorScheme) private var colorScheme
+
   private func point(_ index: Int) -> UnitPoint {
     UnitPoint(x: value.points[index], y: value.points[index + 1])
   }
 
-  private var locations: [Double] {
+  private var stops: [(color: Color, location: Double)] {
     let count = value.colors.count
-    return value.stops
-      ?? (0..<count).map { count > 1 ? Double(\$0) / Double(count - 1) : 0 }
+    let locations =
+      value.stops ?? (0..<count).map { count > 1 ? Double(\$0) / Double(count - 1) : 0 }
+    let stops = zip(value.colors, locations).map { (color: \$0, location: \$1) }
+    if value.perceptual { return stops }
+    return stops.prefix(1)
+      + zip(stops, stops.dropFirst()).flatMap { steps(from: \$0, to: \$1) + [\$1] }
+  }
+
+  private func steps(
+    from start: (color: Color, location: Double), to end: (color: Color, location: Double)
+  ) -> [(color: Color, location: Double)] {
+    let span = end.location - start.location
+    guard span > 0 else { return [] }
+    let from = premultiplied(start.color)
+    let to = premultiplied(end.color)
+    return (1..<16).map { step in
+      let fraction = Double(step) / 16
+      let mixed = zip(from, to).map { \$0 + (\$1 - \$0) * fraction }
+      let alpha = mixed[3]
+      let color =
+        alpha > 0
+        ? Color(
+          .sRGB, red: mixed[0] / alpha, green: mixed[1] / alpha, blue: mixed[2] / alpha,
+          opacity: alpha)
+        : Color.clear
+      return (color: color, location: start.location + span * fraction)
+    }
+  }
+
+  private func premultiplied(_ color: Color) -> [Double] {
+    var red: CGFloat = 0
+    var green: CGFloat = 0
+    var blue: CGFloat = 0
+    var alpha: CGFloat = 0
+    UIColor(color)
+      .resolvedColor(
+        with: UITraitCollection(userInterfaceStyle: colorScheme == .dark ? .dark : .light)
+      )
+      .getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+    return [Double(red * alpha), Double(green * alpha), Double(blue * alpha), Double(alpha)]
   }
 
   private var gradient: Gradient {
-    Gradient(
-      stops: zip(value.colors, locations).map { Gradient.Stop(color: \$0, location: CGFloat(\$1)) })
+    Gradient(stops: stops.map { Gradient.Stop(color: \$0.color, location: CGFloat(\$0.location)) })
   }
 
   private var sweepGradient: Gradient {
     let turn = 2 * Double.pi
     let span = value.endAngle - value.startAngle
-    var stops = zip(value.colors, locations).map {
-      Gradient.Stop(color: \$0, location: CGFloat((value.startAngle + \$1 * span) / turn))
+    var stops = self.stops.map {
+      Gradient.Stop(
+        color: \$0.color, location: CGFloat((value.startAngle + \$0.location * span) / turn))
     }
     if value.startAngle > 0, let first = value.colors.first {
       stops.insert(Gradient.Stop(color: first, location: 0), at: 0)
@@ -1512,40 +1553,6 @@ struct HwGradientView: View {
   }
 
   @ViewBuilder private var gradientView: some View {
-    if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
-      blendedView(value.perceptual ? .perceptual : .device)
-    } else {
-      systemView
-    }
-  }
-
-  @available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
-  @ViewBuilder private func blendedView(_ space: Gradient.ColorSpace) -> some View {
-    switch value.kind {
-    case .linear:
-      Rectangle().fill(
-        .linearGradient(gradient.colorSpace(space), startPoint: point(0), endPoint: point(2)))
-    case .radial:
-      GeometryReader { proxy in
-        Rectangle().fill(
-          .radialGradient(
-            gradient.colorSpace(space), center: point(0), startRadius: 0,
-            endRadius: CGFloat(value.radius) * min(proxy.size.width, proxy.size.height)))
-      }
-    case .elliptical:
-      Rectangle().fill(
-        .ellipticalGradient(
-          gradient.colorSpace(space), center: point(0), startRadiusFraction: 0,
-          endRadiusFraction: CGFloat(value.radius)))
-    case .sweep:
-      Rectangle().fill(
-        .angularGradient(
-          sweepGradient.colorSpace(space), center: point(0), startAngle: .zero,
-          endAngle: .radians(2 * Double.pi)))
-    }
-  }
-
-  @ViewBuilder private var systemView: some View {
     switch value.kind {
     case .linear:
       LinearGradient(gradient: gradient, startPoint: point(0), endPoint: point(2))

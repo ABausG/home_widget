@@ -381,7 +381,7 @@ HWColumn.builder(
 
 | Value | Between two stops |
 | --- | --- |
-| `HWGradientColorSpace.srgb` (default) | Blends in sRGB, like Flutter does. The widget shows the same colors as the gradient in your app, except on iOS 14 and 15 and when [fading to a transparent color](#fading-to-a-transparent-color). |
+| `HWGradientColorSpace.srgb` (default) | Blends in sRGB, like Flutter does. The widget shows the same colors as the gradient in your app, except when [fading to a transparent color](#fading-to-a-transparent-color). |
 | `HWGradientColorSpace.perceptual` | Blends in evenly perceived steps, SwiftUI's own look. Some pairs, such as blue and yellow, blend without a grey middle. |
 
 ```dart
@@ -392,7 +392,7 @@ const morningSky = HWGradient.linear(
 ```
 
 - The option works for every kind of gradient, including a stored `HWGradient('key', colorSpace: ...)`.
-- It has no effect on iOS 14 and 15, where the system decides how colors blend.
+- `perceptual` needs iOS 16. Before that, the system decides how colors blend.
 - It only changes how the widget draws the gradient. The saved format, `saveData`, and `getData` stay the same, so two slots can show the same key in different color spaces.
 - Each side of an `HWAppearanceData` keeps its own `colorSpace`.
 
@@ -617,7 +617,7 @@ Glance has no native gradient modifier, so the generated Android widget draws ea
 
 ### iOS
 
-- On iOS 16+, gradients are blended in their [`colorSpace`](#color-space). iOS 14 and 15 offer no choice of one.
+- SwiftUI blends perceptually by itself. For the default [`colorSpace`](#color-space), `srgb`, the generated widget adds 15 in-between colors to each pair of colors, mixed in sRGB.
 - Rendered natively with SwiftUI `LinearGradient`, `RadialGradient` (sized against `min(width, height)` via `GeometryReader`), `EllipticalGradient` (iOS 15+; scaled `RadialGradient` below iOS 15), and `AngularGradient`, flipped in right-to-left layouts unless stored with `Alignment`, and clipped with `RoundedRectangle(cornerRadius:)`.
 - `HomeWidgetIOSConfiguration.backgroundGradient` uses `containerBackground(for: .widget)` on iOS 17+ and falls back to `.background(...)` on earlier versions.
 - Appearance changes switch live between light, dark, Tinted, Clear, and Lock Screen modes.

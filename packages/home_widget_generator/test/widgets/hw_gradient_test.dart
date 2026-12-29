@@ -491,18 +491,13 @@ void main() {
       );
     });
 
-    test('is asked of SwiftUI from iOS 16', () {
+    test('splits each pair of sRGB colors into steps on iOS', () {
       final swift = HWNativeHelper.hwGradient.swift!;
-      expect(
-        swift,
-        contains('if #available(iOS 16.0, macOS 13.0, tvOS 16.0, '
-            'watchOS 9.0, *) {\n'
-            '      blendedView(value.perceptual ? .perceptual : .device)'),
-      );
-      for (final style in ['linear', 'radial', 'elliptical', 'angular']) {
-        expect(swift, contains('.${style}Gradient('));
-      }
-      expect('radient.colorSpace(space)'.allMatches(swift), hasLength(4));
+      expect(swift, contains('if value.perceptual { return stops }'));
+      expect(swift, contains('return (1..<16).map { step in'));
+      expect(swift, contains('guard span > 0 else { return [] }'));
+      // WidgetKit drops it: a widget renders perceptually regardless.
+      expect(swift, isNot(contains('.colorSpace(')));
     });
 
     test('splits each pair of colors into steps on Android', () {
