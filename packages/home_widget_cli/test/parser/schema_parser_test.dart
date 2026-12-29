@@ -1137,7 +1137,7 @@ VStack(alignment: .center, spacing: 0) {
         .foregroundColor(Color.primary)
         .accessibilityHidden(true)
         .scaleEffect(x: layoutDirection == .rightToLeft ? -1 : 1, y: 1)
-    if let uiImage = hwDecodeImage("assets/logo.png", nil, nil) {
+    if let uiImage = hwDecodeImage("assets/logo.png", nil, nil, widgetFamily) {
         Image(uiImage: uiImage)
             .resizable()
             .aspectRatio(contentMode: .fit)
@@ -1186,7 +1186,10 @@ VStack(alignment: .center, spacing: 0) {
         expect(spec.mirroredIconCodePoints, isEmpty);
         expect(
           spec.effectiveWidgetTree.swiftViewModifiers,
-          {r'@Environment(\.layoutDirection) var layoutDirection'},
+          {
+            r'@Environment(\.layoutDirection) var layoutDirection',
+            r'@Environment(\.widgetFamily) var widgetFamily',
+          },
         );
 
         final helper = DartHelperGenerator(spec).generate();

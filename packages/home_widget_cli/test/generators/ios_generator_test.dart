@@ -213,14 +213,16 @@ void main() {
     expect(
       content,
       contains(
-        'if let path = entry.data.avatar, let uiImage = hwDecodeImage(path, 100.0, 100.0) {',
+        'if let path = entry.data.avatar, let uiImage = hwDecodeImage(path, 100.0, 100.0, widgetFamily) {',
       ),
     );
     expect(content, contains('Image(uiImage: uiImage)'));
     expect(content, contains('.frame(width: 100.0, height: 100.0)'));
     expect(
       content,
-      contains('if let uiImage = hwDecodeImage("assets/logo.png", nil, nil) {'),
+      contains(
+        'if let uiImage = hwDecodeImage("assets/logo.png", nil, nil, widgetFamily) {',
+      ),
     );
     expect(content, contains('.aspectRatio(contentMode: .fill)'));
 
@@ -228,6 +230,11 @@ void main() {
     // along with it.
     expect(content, contains('import ImageIO'));
     expect('func hwDecodeImage('.allMatches(content).length, 1);
+    expect('func hwBoundedImageSide('.allMatches(content).length, 1);
+    expect(
+      content,
+      contains(r'@Environment(\.widgetFamily) var widgetFamily'),
+    );
     expect(
       content,
       contains('kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,'),
@@ -261,6 +268,8 @@ void main() {
     expect(content, contains('let avatar: String?'));
     expect(content, isNot(contains('hwDecodeImage')));
     expect(content, isNot(contains('import ImageIO')));
+    expect(content, isNot(contains('hwBoundedImageSide')));
+    expect(content, isNot(contains(r'\.widgetFamily')));
   });
 
   test('reads a timed image path out of the active entry', () async {
@@ -288,7 +297,7 @@ void main() {
       content,
       contains(
         'if let path = entry.data.slide, '
-        'let uiImage = hwDecodeImage(path, nil, nil) {',
+        'let uiImage = hwDecodeImage(path, nil, nil, widgetFamily) {',
       ),
     );
     // The image's timestamps drive the WidgetKit timeline like any timed field.
@@ -324,7 +333,7 @@ void main() {
       content,
       contains(
         'if let path = entry.data.contact?.avatar, '
-        'let uiImage = hwDecodeImage(path, nil, nil) {',
+        'let uiImage = hwDecodeImage(path, nil, nil, widgetFamily) {',
       ),
     );
   });
@@ -352,7 +361,9 @@ void main() {
 
     expect(
       content,
-      contains('hwDecodeImage("packages/my_icons/assets/logo.png", nil, nil)'),
+      contains(
+        'hwDecodeImage("packages/my_icons/assets/logo.png", nil, nil, widgetFamily)',
+      ),
     );
   });
 
@@ -3908,14 +3919,14 @@ struct WeatherData {
         content,
         contains(
           'if let path = hwItem.avatar, '
-          'let uiImage = hwDecodeImage(path, 24.0, nil) {',
+          'let uiImage = hwDecodeImage(path, 24.0, nil, widgetFamily) {',
         ),
       );
       expect(
         content,
         contains('func hwImageExists(_ path: String?) -> Bool {'),
       );
-      expect(content, contains('func hwDecodeImage(_ path: String,'));
+      expect(content, contains('func hwDecodeImage('));
     });
   });
 }

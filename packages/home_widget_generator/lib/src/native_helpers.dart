@@ -901,6 +901,47 @@ private fun hwReadTimedLocalized(
     ],
   ),
 
+  /// The longest side, in pixels, an image of [source] pixels is scaled down
+  /// to before WidgetKit gets it.
+  ///
+  /// That is the size covering its declared box, bounded by the pixels one
+  /// image may have in this widget family. WidgetKit rejects the whole widget,
+  /// not just the image, once a single image has more than 4.4 times the pixels
+  /// of the widget itself (measured on iOS 26.2). The view only knows the
+  /// family of its widget, not the size, so each family gets a fixed area in
+  /// square points: at least 15 % below what its smallest known canvas allows
+  /// (133 pt square for the small family), and at least 1.6 times the area of
+  /// its largest one, so a photo filling the widget stays sharp.
+  ///
+  /// Android has no counterpart: [hwDecodeImage] bounds a bitmap by the screen
+  /// there.
+  hwBoundedImageSide(
+    swift: r'''
+func hwBoundedImageSide(
+  _ source: CGSize, _ widthPt: Double?, _ heightPt: Double?, _ family: WidgetFamily,
+  _ scale: CGFloat
+) -> CGFloat {
+  var maxArea: CGFloat
+  switch family {
+  case .systemSmall: maxArea = 60_000
+  case .systemMedium: maxArea = 150_000
+  default: maxArea = 240_000
+  }
+  if #available(iOS 15.0, *), family == .systemExtraLarge { maxArea = 480_000 }
+  if #available(iOS 16.0, *) {
+    if family == .accessoryRectangular { maxArea = 30_000 }
+    if family == .accessoryCircular || family == .accessoryInline { maxArea = 12_000 }
+  }
+  let aspect = source.width > 0 && source.height > 0 ? source.width / source.height : 1
+  let maxSide = scale * (maxArea * max(aspect, 1 / aspect)).squareRoot()
+  let widths = [widthPt.map { CGFloat($0) }, heightPt.map { CGFloat($0) * aspect }]
+  guard let width = widths.compactMap({ $0 }).max() else { return maxSide }
+  return min((max(width, width / aspect) * scale).rounded(), maxSide)
+}''',
+    swiftImports: {'import WidgetKit'},
+    localeDependent: false,
+  ),
+
   /// Decodes an image for display, from a saved file or from a Flutter asset.
   ///
   /// An absolute path is a file the app saved; anything else is a Flutter asset
@@ -915,10 +956,9 @@ private fun hwReadTimedLocalized(
   /// full-resolution photo is downsampled rather than decoded whole. The target
   /// is the image's declared size in pixels. An axis the widget declares no
   /// size for follows the source's aspect ratio. With neither axis declared,
-  /// Android falls back to the screen's shorter side, which no widget exceeds;
-  /// WidgetKit has no equivalent reading available inside an extension, so a
-  /// flat cap of the same order stands in for it. ImageIO scales to the exact
-  /// bound, `BitmapFactory` to a power-of-two step.
+  /// Android falls back to the screen's shorter side, which no widget exceeds.
+  /// On iOS [hwBoundedImageSide] sets the bound, declared size or not. ImageIO
+  /// scales to the exact bound, `BitmapFactory` to a power-of-two step.
   ///
   /// A missing file, an unreadable one or a key naming no asset is null, never
   /// a throw at render time.
@@ -931,7 +971,9 @@ private fun hwReadTimedLocalized(
   /// it is shown.
   hwDecodeImage(
     swift: r'''
-func hwDecodeImage(_ path: String, _ widthPt: Double?, _ heightPt: Double?) -> UIImage? {
+func hwDecodeImage(
+  _ path: String, _ widthPt: Double?, _ heightPt: Double?, _ family: WidgetFamily
+) -> UIImage? {
   func assetFile(_ asset: String) -> String? {
     let appBundleURL = Bundle.main.bundleURL
       .deletingLastPathComponent()
@@ -947,20 +989,14 @@ func hwDecodeImage(_ path: String, _ widthPt: Double?, _ heightPt: Double?) -> U
   else { return nil }
   let displayScale = UITraitCollection.current.displayScale
   let scale = displayScale > 0 ? displayScale : 3
-  let fallback = CGFloat(1536)
   let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
   let pixelWidth = (properties?[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue ?? 0
   let pixelHeight = (properties?[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue ?? 0
   let orientation = (properties?[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
   let rotated = (5...8).contains(orientation)
-  let sourceWidth = CGFloat(rotated ? pixelHeight : pixelWidth)
-  let sourceHeight = CGFloat(rotated ? pixelWidth : pixelHeight)
-  let aspect = sourceWidth > 0 && sourceHeight > 0 ? sourceWidth / sourceHeight : 1
-  let widthPx = widthPt.map { CGFloat($0) * scale }
-  let heightPx = heightPt.map { CGFloat($0) * scale }
-  let targetWidth = widthPx ?? heightPx.map { $0 * aspect } ?? fallback
-  let targetHeight = heightPx ?? widthPx.map { $0 / aspect } ?? fallback
-  let maxPixelSize = Int(max(targetWidth, targetHeight).rounded())
+  let sourceSize = CGSize(
+    width: rotated ? pixelHeight : pixelWidth, height: rotated ? pixelWidth : pixelHeight)
+  let maxPixelSize = Int(hwBoundedImageSide(sourceSize, widthPt, heightPt, family, scale))
   guard maxPixelSize > 0 else { return nil }
   let options: [CFString: Any] = [
     kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -1056,7 +1092,8 @@ private fun hwDecodeImage(
       'import java.io.File',
       'import java.lang.ref.WeakReference',
     },
-    swiftImports: {'import ImageIO'},
+    swiftImports: {'import ImageIO', 'import WidgetKit'},
+    dependencies: [HWNativeHelper.hwBoundedImageSide],
     localeDependent: false,
   ),
 
@@ -1110,21 +1147,57 @@ private fun hwImageExists(context: Context, path: String?): Boolean {
   /// would scale a vector image set as a bitmap. It is decorative because a
   /// named `Image` is otherwise announced by its asset name.
   ///
+  /// An image with more pixels than [hwBoundedImageSide] allows for the widget
+  /// family is redrawn at its declared size instead, in the variant of the
+  /// current color scheme.
+  ///
   /// Android has no counterpart: a native asset is a compile-time `R`
   /// reference there, so the helper declares no Kotlin body.
   hwNativeImage(
-    swift: '''
-func hwNativeImage(_ name: String) -> Image? {
-  if UIImage(named: name) != nil { return Image(decorative: name) }
-  let bundleURL = Bundle.main.bundleURL
-  guard bundleURL.pathExtension == "appex",
-    let appBundle = Bundle(
-      url: bundleURL.deletingLastPathComponent().deletingLastPathComponent()),
-    UIImage(named: name, in: appBundle, compatibleWith: nil) != nil
-  else { return nil }
-  return Image(decorative: name, bundle: appBundle)
+    swift: r'''
+func hwNativeImage(
+  _ name: String, _ widthPt: Double?, _ heightPt: Double?, _ environment: EnvironmentValues
+) -> Image? {
+  let extensionURL = Bundle.main.bundleURL
+  let appBundle = extensionURL.pathExtension == "appex"
+    ? Bundle(url: extensionURL.deletingLastPathComponent().deletingLastPathComponent()) : nil
+  let style: UIUserInterfaceStyle = environment.colorScheme == .dark ? .dark : .light
+  let traits: UITraitCollection
+  if #available(iOS 17.0, *) {
+    traits = UITraitCollection.current.modifyingTraits { $0.userInterfaceStyle = style }
+  } else {
+    traits = UITraitCollection(traitsFrom: [
+      .current, UITraitCollection(userInterfaceStyle: style),
+    ])
+  }
+  for case let bundle? in [Bundle.main, appBundle] {
+    guard let image = UIImage(named: name, in: bundle, compatibleWith: traits) else { continue }
+    let family = environment.widgetFamily
+    let scale = environment.displayScale
+    let source = CGSize(
+      width: image.size.width * image.scale, height: image.size.height * image.scale)
+    let side = max(source.width, source.height)
+    if side <= hwBoundedImageSide(source, nil, nil, family, scale) {
+      return Image(decorative: name, bundle: bundle)
+    }
+    let factor = hwBoundedImageSide(source, widthPt, heightPt, family, scale) / side
+    let size = CGSize(
+      width: max(1, (source.width * factor).rounded()),
+      height: max(1, (source.height * factor).rounded()))
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    format.preferredRange = .standard
+    let scaled = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+      image.draw(in: CGRect(origin: .zero, size: size))
+    }
+    guard let cgImage = scaled.cgImage else { return nil }
+    return Image(decorative: cgImage, scale: scale)
+      .renderingMode(image.renderingMode == .alwaysTemplate ? .template : nil)
+  }
+  return nil
 }''',
-    swiftImports: {'import SwiftUI'},
+    swiftImports: {'import SwiftUI', 'import WidgetKit'},
+    dependencies: [HWNativeHelper.hwBoundedImageSide],
     localeDependent: false,
   ),
 

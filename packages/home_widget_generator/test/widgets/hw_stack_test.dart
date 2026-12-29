@@ -642,7 +642,7 @@ Box(modifier = GlanceModifier.fillMaxSize(), contentAlignment = Alignment.TopSta
             '''
 ZStack(alignment: .topLeading) {
     Group {
-        if let path = data.mascot, let uiImage = hwDecodeImage(path, nil, nil) {
+        if let path = data.mascot, let uiImage = hwDecodeImage(path, nil, nil, widgetFamily) {
             Image(uiImage: uiImage)
                 .resizable()
                 .aspectRatio(contentMode: .fill)

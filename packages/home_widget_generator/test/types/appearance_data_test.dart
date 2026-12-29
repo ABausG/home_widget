@@ -366,9 +366,9 @@ void main() {
         swift,
         startsWith(
           'if let uiImage = hwAppearance(hwEnvironment, '
-          'light: e.logoLight.flatMap { hwDecodeImage(\$0, nil, 32.0) }, '
-          'dark: e.logoDark.flatMap { hwDecodeImage(\$0, nil, 32.0) }, '
-          'accented: hwDecodeImage("assets/mono.png", nil, 32.0)) {',
+          'light: e.logoLight.flatMap { hwDecodeImage(\$0, nil, 32.0, widgetFamily) }, '
+          'dark: e.logoDark.flatMap { hwDecodeImage(\$0, nil, 32.0, widgetFamily) }, '
+          'accented: hwDecodeImage("assets/mono.png", nil, 32.0, widgetFamily)) {',
         ),
       );
       final kotlin = image.toKotlin(0, dataExpr: 'w');
@@ -417,7 +417,10 @@ void main() {
       );
       expect(
         image.swiftViewModifiers,
-        {HWAppearanceChoice.swiftEnvironmentDeclaration},
+        {
+          r'@Environment(\.widgetFamily) var widgetFamily',
+          HWAppearanceChoice.swiftEnvironmentDeclaration,
+        },
       );
 
       const assetLight = HWImage(

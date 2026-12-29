@@ -36,7 +36,7 @@ void main() {
           image.toSwift(0, dataExpr: 'entry.data'),
           startsWith(
             'if let path = hwItem.avatar, '
-            'let uiImage = hwDecodeImage(path, nil, nil) {',
+            'let uiImage = hwDecodeImage(path, nil, nil, widgetFamily) {',
           ),
         );
         expect(
@@ -166,7 +166,7 @@ void main() {
         const node = HWImage(HWImageData('avatar'));
         expect(
           node.toSwift(0, dataExpr: 'data'),
-          'if let path = data.avatar, let uiImage = hwDecodeImage(path, nil, nil) {\n'
+          'if let path = data.avatar, let uiImage = hwDecodeImage(path, nil, nil, widgetFamily) {\n'
           '    Image(uiImage: uiImage)\n'
           '        .resizable()\n'
           '        .aspectRatio(contentMode: .fit)\n'
@@ -179,7 +179,7 @@ void main() {
         expect(
           node.toSwift(0, dataExpr: 'entry.widgetData'),
           contains(
-            'if let uiImage = hwDecodeImage("assets/logo.png", nil, nil) {',
+            'if let uiImage = hwDecodeImage("assets/logo.png", nil, nil, widgetFamily) {',
           ),
         );
       });
@@ -265,7 +265,7 @@ void main() {
         const node = HWImage(HWImageData('a'), width: 64, height: 32);
         expect(
           node.toSwift(0, dataExpr: 'data'),
-          contains('hwDecodeImage(path, 64.0, 32.0)'),
+          contains('hwDecodeImage(path, 64.0, 32.0, widgetFamily)'),
         );
       });
 
@@ -273,7 +273,7 @@ void main() {
         const node = HWImage(HWImageData('avatar'));
         expect(
           node.toSwift(2, dataExpr: 'data'),
-          '        if let path = data.avatar, let uiImage = hwDecodeImage(path, nil, nil) {\n'
+          '        if let path = data.avatar, let uiImage = hwDecodeImage(path, nil, nil, widgetFamily) {\n'
           '            Image(uiImage: uiImage)\n'
           '                .resizable()\n'
           '                .aspectRatio(contentMode: .fit)\n'
@@ -295,13 +295,16 @@ void main() {
           node.toSwift(0, dataExpr: 'data'),
           contains(
             'if let path = data.contact?.avatar, '
-            'let uiImage = hwDecodeImage(path, nil, nil) {',
+            'let uiImage = hwDecodeImage(path, nil, nil, widgetFamily) {',
           ),
         );
       });
 
-      test('swiftViewModifiers is empty', () {
-        expect(const HWImage(HWImageData('a')).swiftViewModifiers, isEmpty);
+      test('declares the widget family its size is bounded by', () {
+        expect(
+          const HWImage(HWImageData('a')).swiftViewModifiers,
+          {r'@Environment(\.widgetFamily) var widgetFamily'},
+        );
       });
 
       test('applySwiftModifier wraps the conditional in a Group', () {
@@ -761,7 +764,7 @@ Box(modifier = GlanceModifier.fillMaxSize()) {
           const HWSizedBox.expand(child: cover).toSwift(0, dataExpr: 'data'),
           '''
 Group {
-    if let path = data.mascot, let uiImage = hwDecodeImage(path, nil, nil) {
+    if let path = data.mascot, let uiImage = hwDecodeImage(path, nil, nil, widgetFamily) {
         Image(uiImage: uiImage)
             .resizable()
             .aspectRatio(contentMode: .fill)
@@ -785,11 +788,15 @@ Group {
         expect(sun.imageData.isAsset, isFalse);
         expect(sun.dataDependencies, isEmpty);
         expect(sun.renderHelpers, {HWNativeHelper.hwNativeImage});
+        expect(
+          sun.swiftViewModifiers,
+          {r'@Environment(\.self) var hwEnvironment'},
+        );
       });
 
       test('loads the image set by name on iOS', () {
         expect(sun.toSwift(0, dataExpr: 'entry.data'), '''
-if let image = hwNativeImage("ic_sun") {
+if let image = hwNativeImage("ic_sun", 24.0, 24.0, hwEnvironment) {
     image
         .resizable()
         .aspectRatio(contentMode: .fit)
@@ -804,7 +811,7 @@ if let image = hwNativeImage("ic_sun") {
             iosAccentedRendering: HWAccentedRendering.fullColor,
           ).toSwift(0, dataExpr: 'entry.data'),
           '''
-if let image = hwNativeImage("ic_sun") {
+if let image = hwNativeImage("ic_sun", nil, nil, hwEnvironment) {
     hwAccentedRendering(image.resizable(), "fullColor")
         .aspectRatio(contentMode: .fit)
 }''',
@@ -815,7 +822,7 @@ if let image = hwNativeImage("ic_sun") {
         expect(
           const HWImage(HWImageData.nativeAsset('a"b'))
               .toSwift(0, dataExpr: 'entry.data'),
-          startsWith(r'if let image = hwNativeImage("a\"b") {'),
+          startsWith(r'if let image = hwNativeImage("a\"b", '),
         );
       });
 
@@ -881,7 +888,7 @@ Image(
 )''',
         );
         expect(cover.toSwift(0, dataExpr: 'data'), '''
-if let image = hwNativeImage("hero") {
+if let image = hwNativeImage("hero", nil, nil, hwEnvironment) {
     image
         .resizable()
         .aspectRatio(contentMode: .fill)
@@ -933,7 +940,7 @@ Row(verticalAlignment = Alignment.CenterVertically) {
         );
         expect(
           adaptive.toSwift(0, dataExpr: 'data'),
-          contains('hwNativeImage("SunIcon")'),
+          contains('hwNativeImage("SunIcon", '),
         );
         expect(
           adaptive.toKotlin(0, dataExpr: 'data'),

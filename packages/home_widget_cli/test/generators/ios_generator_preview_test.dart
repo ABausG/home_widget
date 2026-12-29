@@ -957,7 +957,7 @@ void main() {
         content,
         contains(
           'if let path = hwItem.avatar, '
-          'let uiImage = hwDecodeImage(path, nil, nil) {',
+          'let uiImage = hwDecodeImage(path, nil, nil, widgetFamily) {',
         ),
       );
       expect(

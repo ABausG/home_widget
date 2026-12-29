@@ -50,15 +50,14 @@ func hwHelperSmokeDriver() {
   print(hwReadLocalized(nil, "greeting", ["en": "Hi"], baseLocale: "en"))
   print(hwReadTimedLocalized(["greeting": ["en": "Hi"]], "greeting", ["en": "Hi"], baseLocale: "en"))
 
-  print(hwDecodeImage("/tmp/hw-does-not-exist.png", 100, 50) as Any)
-  print(hwDecodeImage("assets/logo.png", nil, nil) as Any)
-  print(hwDecodeImage("assets/logo.png", nil, 32) as Any)
-  print(hwDecodeImage("assets/logo.png", 48, nil) as Any)
+  print(hwDecodeImage("/tmp/hw-does-not-exist.png", 100, 50, .systemSmall) as Any)
+  print(hwDecodeImage("assets/logo.png", nil, nil, .systemMedium) as Any)
+  print(hwDecodeImage("assets/logo.png", nil, 32, .systemLarge) as Any)
+  print(hwDecodeImage("assets/logo.png", 48, nil, .systemSmall) as Any)
   print(hwImageExists(nil))
   print(hwImageExists(""))
   print(hwImageExists("/tmp/hw-does-not-exist.png"))
   print(hwImageExists("assets/logo.png"))
-  print(hwNativeImage("ic_sun") as Any)
 
   let city: String? = "New York"
   let count: Int = 3
@@ -80,6 +79,7 @@ func hwHelperSmokeDriver() {
   print(hwColor(stored) as Any)
   print(hwColor(nil) as Any)
   print(hwIsAccented(environment), hwIsVibrant(environment))
+  print(hwNativeImage("ic_sun", 24, nil, environment) as Any)
   let picked: Color? = hwAppearance(
     environment, light: hwColor(stored), dark: Color.primary,
     accented: Color(red: 1.0, green: 1.0, blue: 1.0, opacity: 1.0), vibrant: nil)
