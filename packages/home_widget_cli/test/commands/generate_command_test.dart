@@ -598,6 +598,54 @@ class BothPlatforms {}
     );
 
     test(
+      'warns about widgets sharing a class name and generates one of them',
+      () async {
+        final project = await TestFlutterProject.create();
+        final widgetDir = Directory(p.join(project.root.path, 'home_widget'))
+          ..createSync();
+        for (final name in ['Hello', 'Yo']) {
+          File(p.join(widgetDir.path, '${name.toLowerCase()}.dart'))
+              .writeAsStringSync('''
+import 'package:home_widget_generator/home_widget_generator.dart';
+
+@HomeWidget(
+  name: '$name',
+  android: HomeWidgetAndroidConfiguration(packageName: 'com.example'),
+  iOS: HomeWidgetIOSConfiguration(groupId: 'group.example'),
+)
+class Greeting {}
+''');
+        }
+
+        final code = await runCliWithProjectRoot(project.root, ['generate']);
+
+        expect(code, ExitCodes.success);
+        final warning = verify(
+          () => mockLogger.warn(
+            captureAny(that: contains('"Greeting" is used by')),
+          ),
+        ).captured.single as String;
+        final generated = verify(
+          () => mockLogger.progress(
+            captureAny(that: startsWith('Generating ')),
+          ),
+        ).captured.single as String;
+
+        // The order files are listed in decides which one is generated.
+        final (kept, skipped) =
+            generated.contains('Yo') ? ('Yo', 'Hello') : ('Hello', 'Yo');
+        expect(warning, contains('Skipping "$skipped"'));
+        final helpers = p.join(project.root.path, 'lib', 'src', 'home_widget');
+        File helper(String name) => File(
+              p.join(helpers, '${name.toLowerCase()}.home_widget.dart'),
+            );
+        expect(helper(kept).existsSync(), isTrue);
+        expect(helper(skipped).existsSync(), isFalse);
+      },
+      timeout: const Timeout(Duration(minutes: 2)),
+    );
+
+    test(
       'uses dartOutput from annotation when --dart-out omitted',
       () async {
         final project = await TestFlutterProject.create();

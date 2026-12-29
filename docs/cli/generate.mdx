@@ -19,6 +19,7 @@ dart run home_widget_cli generate [options]
   - A Dart helper is written to `lib/src/home_widget/<schema-file>.home_widget.dart` by default, where `<schema-file>` is the schema's file name without extension.
   - iOS code is written under `ios/` if the schema declares an `iOS` config.
   - Android code is written under `android/` if the schema declares an `android` config.
+- Native files are named after the annotated class, so every widget needs a class name of its own. `generate` warns about widgets sharing one, and skips a widget that another one would overwrite on every platform. Android widgets of different packages are never skipped.
 - The Dart helper output location can be overridden:
   - `--dart-out` on the CLI takes priority.
   - Otherwise the schema's `dartOutput` is used.

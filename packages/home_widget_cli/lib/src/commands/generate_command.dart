@@ -9,13 +9,14 @@ import '../generators/android_generator.dart';
 import '../generators/dart_helper_generator.dart';
 import '../generators/ios_generator.dart';
 import '../generator_error.dart';
-import '../models/widget_spec.dart';
 import '../parser/schema_parser.dart';
+import '../util/android_package.dart';
 import '../util/cli_thanks.dart';
 import '../util/dependencies.dart';
 import '../util/exit_codes.dart';
 import '../util/logger.dart';
 import '../validation/asset_validator.dart';
+import '../validation/class_name_validator.dart';
 import '../validation/font_validator.dart';
 import '../validation/home_widget_version.dart';
 import '../validation/native_asset_validator.dart';
@@ -75,7 +76,7 @@ class GenerateCommand extends Command<int> {
       resourceProvider: PhysicalResourceProvider.INSTANCE,
     );
 
-    final specs = <({String path, WidgetSpec spec})>[];
+    final parsed = <ParsedWidget>[];
 
     Future<void> processFile(File file) async {
       if (!file.path.endsWith('.dart')) return;
@@ -86,7 +87,7 @@ class GenerateCommand extends Command<int> {
           logger.warn('No @HomeWidget annotation found in ${file.path}');
         }
         for (final spec in fileSpecs) {
-          specs.add((path: file.path, spec: spec));
+          parsed.add((path: file.path, spec: spec));
           logger.detail('Parsed ${spec.data.name} from ${file.path}');
         }
       } on GeneratorError catch (e) {
@@ -114,11 +115,16 @@ class GenerateCommand extends Command<int> {
       return ExitCodes.software;
     }
 
-    if (specs.isEmpty) {
+    if (parsed.isEmpty) {
       logger.info('No @HomeWidget annotated classes found.');
       return ExitCodes.success;
     }
 
+    final specs = dropOverwrittenWidgets(
+      parsed,
+      androidPackage:
+          tryDetectAndroidPackage(Directory.current) ?? 'com.example',
+    );
     warnAboutSharedLaunchUrls([for (final item in specs) item.spec]);
 
     // Asset images are resolved against the project on disk, so this can only
