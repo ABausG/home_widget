@@ -411,9 +411,10 @@ void main() {
         swift,
         contains(
           'if let uiImage = hwChoice({ switch hwConfiguration.accent.rawValue '
-          '{ case "blue": return hwDecodeImage("assets/blue.png", nil, nil); '
+          '{ case "blue": return '
+          'hwDecodeImage("assets/blue.png", nil, nil, widgetFamily); '
           'default: return hwConfiguration.city?.photo.flatMap { '
-          r'hwDecodeImage($0, nil, nil) } } }) {',
+          r'hwDecodeImage($0, nil, nil, widgetFamily) } } }) {',
         ),
       );
       expect(
