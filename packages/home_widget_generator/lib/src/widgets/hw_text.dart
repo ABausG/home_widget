@@ -236,6 +236,9 @@ class HWText extends HWWidget with HWFontWidget implements HWDataWidget {
         'as HWText(..., style: HWTextStyle(color: ...)).',
       );
     }
+    if (dataType?.leaf case final HWGradient gradient) {
+      throw gradient.notTextError;
+    }
     if (dataType case final HWDataSelector<dynamic> selector) {
       final (kind, widget, values) = switch (selector.leaf) {
         HWImageData() => ('HWImageData', 'HWImage', 'images'),

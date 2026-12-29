@@ -92,8 +92,13 @@ class HWAppearanceData<T> extends HWDataSelector<T> {
   String kotlinPick(
     String Function(HWDataType<T> side) value, {
     required String dataExpr,
+    String context = 'context',
   }) =>
-      HWAppearanceChoice.kotlinValue(light: value(light), dark: value(dark));
+      HWAppearanceChoice.kotlinValue(
+        light: value(light),
+        dark: value(dark),
+        context: context,
+      );
 
   @override
   Set<String> get swiftViewModifiers =>
@@ -118,11 +123,18 @@ class HWAppearanceData<T> extends HWDataSelector<T> {
         _ => HWAppearanceChoice.kotlinValueHelpers,
       };
 
+  /// The helpers of every side iOS renders, and of the [light] and [dark]
+  /// ones alone for Android, which never shows [iosAccented] or [iosVibrant].
   @override
   Set<HWNativeHelper> get renderHelpers => {
         ...HWAppearanceChoice.swiftValueHelpers,
         ..._kotlinHelpers,
-        for (final side in sides) ...side.renderHelpers,
+        ...light.renderHelpers,
+        ...dark.renderHelpers,
+        for (final side in [iosAccented, iosVibrant])
+          if (side != null)
+            for (final helper in side.renderHelpers)
+              if (helper.swift != null) helper,
       };
 
   static const String _hashTag = 'HWAppearanceData';

@@ -400,6 +400,58 @@ class HWSizeAdaptive extends HWWidget {
   }
 
   @override
+  HWWidget _kotlinGradientSized(
+          _HWKotlinLength width, _HWKotlinLength height) =>
+      _kotlinWithEachSlot((slot) => slot._kotlinGradientSized(width, height));
+
+  /// Each slot Android renders laid out in the box on its own.
+  @override
+  HWWidget _kotlinGradientFilled(
+    _HWKotlinLength width,
+    _HWKotlinLength height, [
+    HWEmitContext? context,
+  ]) {
+    final rendered = _kotlinRenderedSlots(context);
+    return _kotlinWithEachSlot(
+      (slot) => rendered.any((widget) => identical(widget, slot))
+          ? slot._kotlinGradientFilled(width, height, context)
+          : slot,
+    );
+  }
+
+  /// This adaptive with [rebuild] applied to every slot and size range, the
+  /// ones sharing a widget still sharing one, which is how the layouts are
+  /// grouped.
+  HWSizeAdaptive _kotlinWithEachSlot(HWWidget Function(HWWidget) rebuild) {
+    final rebuilt = Map<HWWidget, HWWidget>.identity();
+    HWWidget? sized(HWWidget? slot) =>
+        slot == null ? null : rebuilt.putIfAbsent(slot, () => rebuild(slot));
+    return HWSizeAdaptive(
+      small: sized(small),
+      medium: sized(medium),
+      large: sized(large),
+      extraLarge: sized(extraLarge),
+      extraLargePortrait: sized(extraLargePortrait),
+      accessoryCircular: sized(accessoryCircular),
+      accessoryRectangular: sized(accessoryRectangular),
+      accessoryInline: sized(accessoryInline),
+      androidSizes: androidSizes,
+      androidSizeRanges: androidSizeRanges == null
+          ? null
+          : [
+              for (final range in androidSizeRangesOrEmpty)
+                HWAndroidSizeRange(
+                  child: sized(range.child)!,
+                  minWidth: range.minWidth,
+                  maxWidth: range.maxWidth,
+                  minHeight: range.minHeight,
+                  maxHeight: range.maxHeight,
+                ),
+            ],
+    );
+  }
+
+  @override
   Set<String> get kotlinImports => kotlinImportsIn(null);
 
   /// Whichever slot renders is emitted where the adaptive sits, so every one of

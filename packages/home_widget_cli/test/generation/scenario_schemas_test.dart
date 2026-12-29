@@ -10,8 +10,15 @@ import 'package:test/test.dart';
 import '../helpers/test_flutter_project.dart';
 import 'scenarios/android_scenarios.dart';
 import 'scenarios/appearance_scenarios.dart';
+import 'scenarios/gradient_scenarios.dart';
 import 'scenarios/platform_split_scenarios.dart';
 import 'scenarios/shared_scenarios.dart';
+
+/// The widgets of the scenarios declaring more than the one they are named
+/// after, in declaration order.
+const _classesOf = {
+  'GradientTwin': ['GradientTwin', 'GradientTwinOther'],
+};
 
 /// Parses the schema of every build scenario, so one that no longer compiles
 /// fails here rather than only in the slow integration builds.
@@ -27,6 +34,7 @@ void main() {
     ...sharedBuildScenarios,
     ...appearanceBuildScenarios,
     ...platformSplitBuildScenarios,
+    ...gradientBuildScenarios,
   ]) {
     test('the schema of "${scenario.description}" parses', () async {
       for (final MapEntry(key: path, value: content)
@@ -48,7 +56,10 @@ void main() {
 
       final specs = await parseSchemaFile(file.path, collection: collection);
 
-      expect(specs.map((spec) => spec.className), [scenario.className]);
+      expect(
+        specs.map((spec) => spec.className),
+        _classesOf[scenario.className] ?? [scenario.className],
+      );
       final unit = await collection
           .contextFor(file.path)
           .currentSession

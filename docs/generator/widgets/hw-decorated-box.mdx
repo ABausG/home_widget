@@ -1,11 +1,11 @@
 ---
 title: HWDecoratedBox
-description: Decorate a child with a background color, border and rounded corners.
+description: Decorate a child with a background color or gradient, border and rounded corners.
 ---
 
 # HWDecoratedBox
 
-Wraps a child with an `HWBoxDecoration` — an optional [`HWColor`](/generator/styling/hw-color) background, an optional `HWBoxBorder` and an optional `HWBorderRadius`. For a plain solid fill, prefer [`HWColoredBox`](/generator/widgets/hw-colored-box).
+Wraps a child with an `HWBoxDecoration` — an optional [`HWColor`](/generator/styling/hw-color) or [`HWGradient`](/generator/styling/hw-gradient) background, an optional `HWBoxBorder` and an optional `HWBorderRadius`. For a plain solid fill, prefer [`HWColoredBox`](/generator/widgets/hw-colored-box).
 
 ```dart
 HWDecoratedBox(
@@ -21,7 +21,7 @@ HWDecoratedBox(
 )
 ```
 
-`HWBoxBorder` requires `thickness` and `color`. The border is drawn inside the box, like Flutter's default `BorderSide.strokeAlignInside`: SwiftUI strokes it with `strokeBorder`, and Glance, which has no stroke, gets an inside-border approximation. On Android, that means a decoration with a border draws the border color across the whole box whenever nothing opaque covers the center — with no `color`, a transparent fill, or a stored fill that is missing. Give a stored fill an opaque `defaultValue` when the box also has a border.
+`HWBoxBorder` requires `thickness` and `color`. The border is drawn inside the box, like Flutter's default `BorderSide.strokeAlignInside`: SwiftUI strokes it with `strokeBorder`, and Glance, which has no stroke, gets an inside-border approximation. On Android, that means a decoration with a border draws the border color across the whole box whenever nothing opaque covers the center — with no `color` or `gradient`, a transparent fill, or a stored fill that is missing. Give a stored fill an opaque `defaultValue` when the box also has a border.
 
 `borderRadius` rounds the background and the border alike, with or without either of the two. Like Flutter's `DecoratedBox`, it does not clip the child.
 
@@ -34,13 +34,14 @@ The decoration covers all the room the box gets, like Flutter's `DecoratedBox`: 
 | Name         | Type               | Default      | Description                              |
 | ------------ | ------------------ | ------------ | ---------------------------------------- |
 | `child`      | `HWWidget`         | **required** | Widget being decorated.                  |
-| `decoration` | `HWBoxDecoration`  | **required** | Background color, border and corners.    |
+| `decoration` | `HWBoxDecoration`  | **required** | Background color or gradient, border and corners. |
 
 ### HWBoxDecoration
 
 | Name           | Type              | Default | Description                                   |
 | -------------- | ----------------- | ------- | --------------------------------------------- |
 | `color`        | `HWDataType<int>?` | `null`  | Background color — any color value. While a stored color has no value, the fill draws transparent — except on Android when a border is also set, where the border color fills the box unless an opaque color covers the center (give the stored fill a `defaultValue`). See [`HWColor`](/generator/styling/hw-color). |
+| `gradient`     | `HWDataType<HWGradient>?` | `null` | Background gradient — a stored or schema-written [`HWGradient`](/generator/styling/hw-gradient), or an [`HWAppearanceData`](/generator/appearance) picking one. Paints instead of `color` when it has a value. Falls back to `color` while the gradient [has no value](/generator/styling/hw-gradient#when-a-gradient-has-no-value). |
 | `border`       | `HWBoxBorder?`    | `null`  | Border specification.                         |
 | `borderRadius` | `HWBorderRadius?` | `null`  | Corner radius of the background and border.   |
 
@@ -59,5 +60,5 @@ The decoration covers all the room the box gets, like Flutter's `DecoratedBox`: 
 
 ## Platform mapping
 
-- **iOS:** SwiftUI [`.background(_:)`](https://developer.apple.com/documentation/swiftui/view/background(_:ignoressafeareaedges:)) and [`.overlay(_:)`](https://developer.apple.com/documentation/swiftui/view/overlay(alignment:content:)) with `strokeBorder` for the border, both a `RoundedRectangle(cornerRadius:)` once a radius is set.
-- **Android:** `background(...)` and `cornerRadius(...)` on the child's own composable, or a Glance [`Box`](https://developer.android.com/reference/kotlin/androidx/glance/layout/package-summary#Box(androidx.glance.GlanceModifier,androidx.glance.layout.Alignment,kotlin.Function1)) of its own with a nested-`Box` border approximation, whose fill is rounded by the radius less the border thickness.
+- **iOS:** SwiftUI [`.background(_:)`](https://developer.apple.com/documentation/swiftui/view/background(_:ignoressafeareaedges:)) (with `LinearGradient`, `RadialGradient`, `EllipticalGradient`, or `AngularGradient` when `gradient` is set) and [`.overlay(_:)`](https://developer.apple.com/documentation/swiftui/view/overlay(alignment:content:)) with `strokeBorder` for the border, both shaped by `RoundedRectangle(cornerRadius:)` once a radius is set.
+- **Android:** `background(...)` and `cornerRadius(...)` on the child's own composable for a solid color, or a Glance [`Box`](https://developer.android.com/reference/kotlin/androidx/glance/layout/package-summary#Box(androidx.glance.GlanceModifier,androidx.glance.layout.Alignment,kotlin.Function1)) of its own when `gradient` (rendered as a bitmap) or `border` (nested-`Box` approximation, with the fill rounded by the radius less the border thickness) is set. Wrapping the child in a `Box` means text inside a gradient or bordered box loses baseline alignment in a baseline-aligned `HWRow`.

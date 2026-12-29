@@ -375,7 +375,7 @@ Future<void> _generate(
   final widgetFile = File(p.join(widgetDir.path, 'widget.dart'));
   await widgetFile.writeAsString(scenario.widgetSource);
 
-  final dartOut = p.join(project.root.path, 'lib', 'src', 'home_widget');
+  final dartOut = p.join('lib', 'src', 'home_widget');
   final cliResult = await runCliWithProjectRoot(
     project.root,
     ['generate', '--input', widgetFile.path, '--dart-out', dartOut],

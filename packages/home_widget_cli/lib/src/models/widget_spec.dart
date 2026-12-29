@@ -477,8 +477,9 @@ class WidgetSpec {
 
   /// Every value the widget reads off its configuration — options,
   /// [HWEntityData] and time-based [HWEntityData] — in the order the tree,
-  /// `widgetUrlData` and then the background colors read them, one entry per
-  /// distinct declaration. The `of:` of a builder is a read of its option.
+  /// `widgetUrlData` and then the background colors and gradients read them,
+  /// one entry per distinct declaration. The `of:` of a builder is a read of
+  /// its option.
   ///
   /// None of them is one of [dataFields]: they are read from the
   /// configuration of the widget being rendered, not from its stored data.
@@ -496,11 +497,13 @@ class WidgetSpec {
     for (final entry in HWPayloadEntry.listOf(data.widgetUrlData)) {
       add(entry.value);
     }
-    for (final color in [
+    for (final background in [
       data.android?.backgroundColor,
+      data.android?.backgroundGradient,
       data.iOS?.backgroundColor,
+      data.iOS?.backgroundGradient,
     ]) {
-      color?.readValues.forEach(add);
+      background?.readValues.forEach(add);
     }
     return reads;
   }
@@ -555,7 +558,7 @@ class WidgetSpec {
       children: [
         HWText(HWString.fixed(galleryName)),
         for (final field in [...primitiveDataFields, ...timedDataFields])
-          if (field.leaf is HWColor)
+          if (field.leaf is HWColor || field.leaf is HWGradient)
             const HWDataOnly([])
           else if (imageLeafOf(field) != null)
             HWImage(field)
@@ -569,6 +572,21 @@ class WidgetSpec {
               ],
             ),
       ],
+    );
+  }
+
+  /// [effectiveWidgetTree] as the generated Glance code lays it out: content
+  /// filling the widget passes the widget's size, less the root padding, on
+  /// to the gradients that take it.
+  HWWidget get androidWidgetTree {
+    final android = data.android;
+    if (android != null && !android.fillWidgetContent) {
+      return effectiveWidgetTree;
+    }
+    final padded = android?.applyContentPadding ?? true;
+    return effectiveWidgetTree.kotlinFillingWidget(
+      inset: padded ? androidRootContentPadding : 0,
+      context: androidEmitContext,
     );
   }
 
@@ -1473,9 +1491,23 @@ class WidgetSpec {
       // Only a widget that declares a `sizeMode` carries them at all, and every
       // other one keeps the digest it had before they joined the hash.
       if (androidBranchesOnSize) 'sizes=${androidDeclaredSizes.join(',')}',
+      // The root background is painted around the body the hash digests,
+      // the color behind a gradient included, as is how it is laid out.
+      if (data.android case final android?
+          when android.backgroundGradient != null)
+        'backgroundGradient=${hwKotlinGradient(android.backgroundGradient!, 'data')},'
+            'backgroundColor=${switch (android.backgroundColor) {
+          final color? => hwKotlinColor(
+              color,
+              dataExpr: 'data',
+              fallback: HWColorSlotDefault.background,
+            ),
+          null => '-',
+        }},fill=${android.fillWidgetContent},'
+            'padding=${android.applyContentPadding}',
       // The emitted Glance source is the one serialization of the tree that
       // covers layout, styling and the values inlined into it.
-      effectiveWidgetTree.toKotlin(
+      androidWidgetTree.toKotlin(
         0,
         dataExpr: 'data',
         context: androidEmitContext,
@@ -1546,6 +1578,9 @@ class WidgetSpec {
         ];
         return 'icon(${field.key},${field.iconFont},${entries.join(',')},'
             '${field.defaultValue},${field.previewValue})';
+      case HWGradient():
+        return 'gradient(${field.key},${field.codegenKotlinDefaultLiteral()},'
+            '${field.codegenKotlinPreviewLiteral()})';
       default:
         return '${field.runtimeType}(${field.key},${field.defaultValue},'
             '${field.previewValue})';
@@ -1922,13 +1957,43 @@ class WidgetSpec {
   List<HWNativeHelper> get androidNativeHelpers => resolveNativeHelpers([
         ..._withFieldHelpers(effectiveWidgetTree.androidNativeHelpers),
         ...?data.android?.backgroundColor?.renderHelpers,
+        ...?data.android?.backgroundGradient?.renderHelpers,
+        if (androidSwitchesBackgroundGradientLive) ...[
+          HWNativeHelper.hwGradientImages,
+          HWNativeHelper.hwAppearanceImage,
+        ],
+        // A gradient following the appearance is drawn for the night mode it
+        // renders in, which the preview fingerprint then reads.
+        if (_androidGradientsFollowAppearance) HWNativeHelper.hwIsNight,
       ]);
 
+  /// Whether a gradient Android draws, the background's included, changes
+  /// with the system appearance.
+  bool get _androidGradientsFollowAppearance => [
+        if (data.android?.backgroundGradient case final gradient?) gradient,
+        for (final widget in effectiveWidgetTree.androidDescendants)
+          for (final value in widget.ownValues)
+            if (value.leaf is HWGradient) value,
+      ].any(hwGradientFollowsAppearance);
+
+  /// Whether Android shows the `backgroundGradient` as a light and a dark
+  /// bitmap the launcher switches between itself: where what it paints
+  /// changes with the appearance, behind content that fills the widget.
+  bool get androidSwitchesBackgroundGradientLive {
+    final android = data.android;
+    final gradient = android?.backgroundGradient;
+    return gradient != null &&
+        android!.fillWidgetContent &&
+        hwGradientFollowsAppearance(gradient);
+  }
+
   /// The helpers the generated Swift declares, as [androidNativeHelpers] for
-  /// the widgets iOS renders and its `backgroundColor`.
+  /// the widgets iOS renders and its `backgroundColor` and
+  /// `backgroundGradient`.
   List<HWNativeHelper> get iosNativeHelpers => resolveNativeHelpers([
         ..._withFieldHelpers(effectiveWidgetTree.iosNativeHelpers),
         ...?data.iOS?.backgroundColor?.renderHelpers,
+        ...?data.iOS?.backgroundGradient?.renderHelpers,
       ]);
 
   /// Whether the generated Kotlin calls the plugin's `HomeWidgetAppearance`,
@@ -1981,6 +2046,10 @@ class WidgetSpec {
           for (final list in entity.lists) ...list.fields,
         ].any((field) => field.leaf is HWColor),
       );
+
+  /// Whether any whole gradient reaches the widget through the generated
+  /// `saveData`, which only a top-level field can.
+  bool get hasGradientFields => dataFields.any((field) => field is HWGradient);
 
   /// Whether any image reaches the widget through the generated `saveData`,
   /// wherever it is declared.

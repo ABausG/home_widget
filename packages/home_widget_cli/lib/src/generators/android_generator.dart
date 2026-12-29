@@ -33,6 +33,10 @@ class AndroidGenerator {
   /// entry point declared in it, so it has to be a library under `lib/`.
   final String dartHelperPath;
 
+  /// The Kotlin name of the light and dark bitmaps of a background gradient
+  /// the launcher switches between itself.
+  static const String _liveBackground = 'hwBackground';
+
   /// Creates a new [AndroidGenerator].
   ///
   /// [dartHelperPath] defaults to where `generate` writes the helper of a
@@ -245,7 +249,8 @@ class AndroidGenerator {
       if (spec.iconFields.isNotEmpty)
         'private val hwMirroredIcons: Set<Int> = '
             'setOf(${_hexList(spec.mirroredIconCodePoints)})',
-      for (final helper in fileNativeHelpers) helper.kotlin!.trim(),
+      for (final helper in fileNativeHelpers)
+        helper.kotlinIn(spec.className)!.trim(),
       for (final option in translatedChoiceOptions)
         option.kotlinTitleFunction(
           resourcePrefix: spec.resourcePrefix,
@@ -303,10 +308,12 @@ class AndroidGenerator {
     final activityClassName = launcherActivity?.split('.').last;
     final widgetDataExpr = hasDataFields ? 'widgetData' : 'null';
 
+    // Inside WidgetContent, one level deeper inside GlanceTheme.
+    final treeIndent = useTheme ? 3 : 2;
     var widgetTreeBody = emitKotlinWidgetBody(
-      spec.effectiveWidgetTree,
+      spec.androidWidgetTree,
       dataExpr: widgetDataExpr,
-      indent: useTheme ? 3 : 2, // inside WidgetContent, +1 if in GlanceTheme
+      indent: treeIndent,
       context: spec.androidEmitContext
           .launching(activityClassName)
           .withAndroidMipmaps(
@@ -317,9 +324,13 @@ class AndroidGenerator {
           ),
     );
 
-    final sizeModeDeclaration = spec.androidBranchesOnSize
-        ? HWSizeAdaptive.kotlinSizeMode(spec.androidDeclaredSizes)
-        : null;
+    // A background gradient filling the widget is drawn at the aspect ratio
+    // of LocalSize; an elliptical one is drawn square and stretched, which is
+    // exact without it.
+    final bgGradient = spec.data.android?.backgroundGradient;
+    final backgroundAtWidgetSize = bgGradient != null &&
+        fillContent &&
+        !hwGradientStretchesExactly(bgGradient);
 
     // A widget without a URL still opens the app, matching what iOS does for a
     // widget that declares no `widgetURL`. The plain Glance action carries no
@@ -334,32 +345,104 @@ class AndroidGenerator {
                 '${rootUrl.toKotlin(widgetDataExpr)})';
     final opensLinks = activityClassName != null && spec.links.isNotEmpty;
 
-    final rootModifiers = <String>[];
-    if (bgColor != null) {
-      final background = hwKotlinColor(
-        bgColor,
-        dataExpr: widgetDataExpr,
-        fallback: HWColorSlotDefault.background,
-      );
-      rootModifiers.add('background($background)');
-    }
-    if (applyPadding) {
-      rootModifiers.add('padding(${androidRootContentPadding.toInt()}.dp)');
-    }
-    if (fillContent) {
-      rootModifiers.add('fillMaxSize()');
-    }
-    if (clickAction != null) {
-      rootModifiers.add('clickable(onClick = $clickAction)');
-    }
-    if (fillContent) {
-      widgetTreeBody = wrapGlanceRootContent(
+    final liveGradient = spec.androidSwitchesBackgroundGradientLive;
+    final background = bgColor == null
+        ? null
+        : hwKotlinColor(
+            bgColor,
+            dataExpr: widgetDataExpr,
+            fallback: HWColorSlotDefault.background,
+          );
+    final paddingModifier = applyPadding
+        ? 'padding(${androidRootContentPadding.toInt()}.dp)'
+        : null;
+    final clickModifier =
+        clickAction == null ? null : 'clickable(onClick = $clickAction)';
+    // A background injected into a composable that paints one already would
+    // replace it, so content that does not fill gets a `Box` of its own.
+    final rootBoxesContent = !fillContent &&
+        (bgGradient != null || background != null) &&
+        spec.effectiveWidgetTree.kotlinPaintsBackground;
+    // That `Box` asks for the room the content asked for itself.
+    final contentRoom = rootBoxesContent
+        ? spec.effectiveWidgetTree.kotlinLandingRoom
+        : const HWKotlinRoom();
+
+    if (liveGradient) {
+      // The day and night bitmaps are an image pair behind the content,
+      // which the launcher switches between without an update.
+      final pad = '    ' * treeIndent;
+      final content = wrapGlanceRootContent(
         widgetTreeBody,
-        modifier: rootModifiers.join('.'),
+        modifier: [
+          if (paddingModifier != null) paddingModifier,
+          'fillMaxSize()',
+        ].join('.'),
       );
+      final outerModifier = [
+        if (background != null)
+          'let { if ($_liveBackground == null) it.background($background) '
+              'else it }',
+        'fillMaxSize()',
+        if (clickModifier != null) clickModifier,
+      ].join('.');
+      final (liveWidth, liveHeight) = backgroundAtWidgetSize
+          ? ('LocalSize.current.width.value', 'LocalSize.current.height.value')
+          : ('null', 'null');
+      final gradient = hwKotlinGradient(
+        bgGradient!,
+        widgetDataExpr,
+        context: 'hwContext',
+      );
+      widgetTreeBody = '''
+${pad}val $_liveBackground =
+$pad    ${HWNativeHelper.hwGradientImages.name}(context, $liveWidth, $liveHeight) { hwContext ->
+$pad        $gradient
+$pad    }
+${pad}Box(modifier = GlanceModifier.$outerModifier, contentAlignment = Alignment.Center) {
+$pad    if ($_liveBackground != null) {
+$pad        ${HWNativeHelper.hwAppearanceImage.kotlinName}(
+$pad            modifier = GlanceModifier.fillMaxSize(),
+$pad            size = GlanceModifier.fillMaxSize(),
+$pad            context = context,
+$pad            images = $_liveBackground,
+$pad            contentDescription = null,
+$pad            contentScale = ContentScale.FillBounds,
+$pad        )
+$pad    }
+${content.split('\n').map((line) => line.isEmpty ? line : '    $line').join('\n')}
+$pad}''';
     } else {
-      for (final modifier in rootModifiers) {
-        widgetTreeBody = injectGlanceModifier(widgetTreeBody, modifier);
+      final rootModifiers = <String>[
+        ...contentRoom.modifiers,
+        if (bgGradient != null)
+          // Content that does not fill the widget has a size of its own,
+          // which nothing knows here.
+          hwKotlinGradientBackground(
+            bgGradient,
+            dataExpr: widgetDataExpr,
+            fallback: background,
+            width:
+                backgroundAtWidgetSize ? 'LocalSize.current.width.value' : null,
+            height: backgroundAtWidgetSize
+                ? 'LocalSize.current.height.value'
+                : null,
+          )
+        else if (background != null)
+          'background($background)',
+        if (paddingModifier != null) paddingModifier,
+        if (fillContent) 'fillMaxSize()',
+        if (clickModifier != null) clickModifier,
+      ];
+      if (fillContent || rootBoxesContent) {
+        widgetTreeBody = wrapGlanceRootContent(
+          widgetTreeBody,
+          modifier: rootModifiers.join('.'),
+        );
+      } else {
+        for (final modifier in rootModifiers) {
+          widgetTreeBody = injectGlanceModifier(widgetTreeBody, modifier);
+        }
       }
     }
 
@@ -371,6 +454,18 @@ class AndroidGenerator {
       bodyBuffer.writeln(widgetTreeBody);
     }
     contentBody = bodyBuffer.toString();
+
+    // Whatever the body draws at the widget's own size reads it from
+    // LocalSize, which only SizeMode.Exact reports as the size the widget
+    // really has.
+    final drawsAtWidgetSize =
+        contentBody.contains('LocalSize.current.width.value') ||
+            contentBody.contains('LocalSize.current.height.value');
+    final sizeModeDeclaration = spec.androidBranchesOnSize
+        ? HWSizeAdaptive.kotlinSizeMode(spec.androidDeclaredSizes)
+        : drawsAtWidgetSize && !rendersBitmapText
+            ? '  override val sizeMode: SizeMode = SizeMode.Exact'
+            : null;
 
     final layoutImports = (spec.effectiveWidgetTree.kotlinImports).toSet();
     // The helpers spell their types short; the aliased
@@ -406,6 +501,18 @@ class AndroidGenerator {
       );
       layoutImports.add('import androidx.glance.layout.Box');
     }
+    if (bgGradient != null) {
+      layoutImports.addAll(hwKotlinGradientImports(bgGradient));
+      layoutImports.add('import androidx.glance.layout.Box');
+      if (liveGradient) {
+        layoutImports.addAll([
+          'import androidx.glance.background',
+          'import androidx.glance.layout.Alignment',
+          'import androidx.glance.layout.ContentScale',
+          'import androidx.glance.layout.fillMaxSize',
+        ]);
+      }
+    }
     if (applyPadding) {
       layoutImports.add('import androidx.compose.ui.unit.dp');
       layoutImports.add('import androidx.glance.layout.padding');
@@ -414,8 +521,14 @@ class AndroidGenerator {
 
     if (fillContent) {
       layoutImports.add('import androidx.glance.layout.fillMaxSize');
+    }
+    if (fillContent || rootBoxesContent) {
       layoutImports.add('import androidx.glance.layout.Alignment');
       layoutImports.add('import androidx.glance.layout.Box');
+    }
+    layoutImports.addAll(contentRoom.kotlinImports);
+    if (contentBody.contains('LocalSize.current')) {
+      layoutImports.add('import androidx.glance.LocalSize');
     }
 
     if (sizeModeDeclaration != null) {

@@ -78,10 +78,15 @@ abstract final class HWAppearanceChoice {
   /// Kotlin expression for the variant shown, nullable, each variant an
   /// expression evaluated only when it is reached.
   ///
-  /// It reads the night mode of `context` when the widget renders. Android has
-  /// no rendering modes: the iOS variants never reach it.
-  static String kotlinValue({required String light, required String dark}) =>
-      '${HWNativeHelper.hwDayNight.name}(context, { $light }, { $dark })';
+  /// It reads the night mode of [context], the name of the `Context` in
+  /// scope, when the widget renders. Android has no rendering modes: the iOS
+  /// variants never reach it.
+  static String kotlinValue({
+    required String light,
+    required String dark,
+    String context = 'context',
+  }) =>
+      '${HWNativeHelper.hwDayNight.name}($context, { $light }, { $dark })';
 
   /// Kotlin `HomeWidgetAppearance.DayNight` of the values shown in either
   /// appearance, nullable, [light] and [dark] each a nullable expression.

@@ -178,6 +178,29 @@ class HWAppearanceAdaptive extends HWWidget {
     );
   }
 
+  @override
+  HWWidget _kotlinGradientSized(
+          _HWKotlinLength width, _HWKotlinLength height) =>
+      HWAppearanceAdaptive(
+        light: light._kotlinGradientSized(width, height),
+        dark: dark._kotlinGradientSized(width, height),
+        iosAccented: iosAccented,
+        iosVibrant: iosVibrant,
+      );
+
+  @override
+  HWWidget _kotlinGradientFilled(
+    _HWKotlinLength width,
+    _HWKotlinLength height, [
+    HWEmitContext? context,
+  ]) =>
+      HWAppearanceAdaptive(
+        light: light._kotlinGradientFilled(width, height, context),
+        dark: dark._kotlinGradientFilled(width, height, context),
+        iosAccented: iosAccented,
+        iosVibrant: iosVibrant,
+      );
+
   /// The slot taken is only known at render time, so a stack lays out each
   /// of them by what it needs itself.
   @override

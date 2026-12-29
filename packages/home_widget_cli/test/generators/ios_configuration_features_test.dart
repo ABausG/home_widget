@@ -370,6 +370,30 @@ void main() {
     expect(widget, contains('      unit: .celsius,\n'));
   });
 
+  test('picks the background gradient by the chosen id', () async {
+    final spec = choiceGradientWidgetSpec();
+    expect(
+      spec.configurationReads,
+      contains(const HWEntityData(featuresCity, HWColor('tint'))),
+    );
+    await generate(spec);
+    final widget = readIos('WeatherHomeWidget/Widget.swift');
+
+    expect(
+      widget,
+      contains(
+        '.applyContainerBackground(gradient: '
+        'hwChoice({ switch hwConfiguration.accent.rawValue { '
+        'case "blue": return hwGradient(.linear, ',
+      ),
+    );
+    expect(widget, contains('hwColor(hwConfiguration.city?.tint)'));
+    expect(
+      widget,
+      contains('default: return hwDecodeGradient(entry.data.brand) } })'),
+    );
+  });
+
   test('neither prompts nor reads widget data it does not have', () async {
     await generate(
       featuresWidgetSpec(configureOnPlacement: false, widgetTimedData: false),

@@ -285,6 +285,74 @@ WidgetSpec choiceDataWidgetSpec() => WidgetSpec(
       ),
     );
 
+/// Gradients picked by a choice, one of them painting a color of the picked
+/// entity that nothing else in the widget reads.
+const choiceGradient = HWChoiceData<HWGradient>(
+  choiceAccent,
+  cases: {
+    'blue': HWGradient.linear(
+      colors: [
+        HWColor.fixed(0xFF1E88E5),
+        HWEntityData(featuresCity, HWColor('tint')),
+      ],
+    ),
+    'green': HWGradient.radial(
+      colors: [choiceGreen, HWDefaultColor(HWColorRole.contentAccent)],
+    ),
+  },
+  fallback: choiceBrand,
+);
+
+const choiceBrand = HWGradient('brand');
+
+/// A configurable widget whose background and decoration paint a gradient
+/// picked by a choice, and whose gradient picks a color by one.
+WidgetSpec choiceGradientWidgetSpec() => WidgetSpec(
+      data: const HomeWidget(
+        name: 'Weather',
+        android: HomeWidgetAndroidConfiguration(
+          packageName: 'com.example',
+          backgroundGradient: choiceGradient,
+        ),
+        iOS: HomeWidgetIOSConfiguration(
+          groupId: 'group.weather',
+          backgroundGradient: choiceGradient,
+        ),
+        localization: HomeWidgetLocalization(
+          defaultLocale: 'en',
+          supportedLocales: ['en', 'de'],
+        ),
+        configuration: HomeWidgetConfiguration(
+          options: [featuresCity, choiceUnit, choiceAccent],
+        ),
+      ),
+      className: 'Weather',
+      dataFields: const [choiceGreen, choiceBrand],
+      androidConfigurationBuilder: const ConfigurationBuilder(
+        libraryUri: 'package:app/weather_configuration.dart',
+        name: 'buildWeatherConfiguration',
+      ),
+      widgetTree: const HWDecoratedBox(
+        decoration: HWBoxDecoration(
+          gradient: HWGradient.linear(
+            colors: [
+              HWColor.fixed(0xFF000000),
+              HWChoiceData(
+                choiceUnit,
+                cases: {'celsius': choiceGreen},
+                fallback: HWDefaultColor(HWColorRole.contentAccent),
+              ),
+            ],
+          ),
+        ),
+        child: HWDataExists(
+          data: HWChoiceData(choiceAccent, cases: {}, fallback: choiceBrand),
+          whenPresent: HWText(HWString.fixed('brand')),
+          whenAbsent: HWText(HWString.fixed('-')),
+        ),
+      ),
+    );
+
 /// A configurable widget using every configuration feature of §15:
 /// translated titles, int options with bounds, choice values, a per-entity
 /// list with images and icons, and time-based entity fields including an

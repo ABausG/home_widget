@@ -1,6 +1,6 @@
 ---
 title: HWBoxDecoration
-description: Background color, border and corner radius for HWDecoratedBox.
+description: Background color, gradient, border and corner radius for HWDecoratedBox.
 ---
 
 # HWBoxDecoration
@@ -12,8 +12,9 @@ description: Background color, border and corner radius for HWDecoratedBox.
 | Name | Type | Default | Description |
 | --- | --- | --- | --- |
 | `color` | `HWDataType<int>?` | `null` | Background fill — any color value. While a stored color has no value, the fill draws transparent (except on Android when a border is also set — see below). See [`HWColor`](/generator/styling/hw-color). |
+| `gradient` | `HWDataType<HWGradient>?` | `null` | Background gradient — a stored or schema-written [`HWGradient`](/generator/styling/hw-gradient), or an [`HWAppearanceData`](/generator/appearance) picking one. Paints instead of `color` when it has a value. Falls back to `color` while the gradient [has no value](/generator/styling/hw-gradient#when-a-gradient-has-no-value). |
 | `border` | `HWBoxBorder?` | `null` | Border drawn around the child. |
-| `borderRadius` | `HWBorderRadius?` | `null` | Rounds the corners of the background and the border. |
+| `borderRadius` | `HWBorderRadius?` | `null` | Rounds the corners of the background (color or gradient) and the border. |
 
 ```dart
 HWDecoratedBox(
@@ -24,6 +25,30 @@ HWDecoratedBox(
 )
 ```
 
+## Gradient
+
+Set `gradient` to fill the box with a stored Flutter gradient (`HWGradient('key')`) or a schema-written linear, radial, elliptical, or sweep gradient instead of `color`. When the gradient has no value, `color` paints as a fallback.
+
+```dart
+HWDecoratedBox(
+  decoration: HWBoxDecoration(
+    gradient: HWGradient.linear(
+      colors: [
+        HWColor('start', defaultValue: 0xFF2196F3),
+        HWColor('end', defaultValue: 0xFF9C27B0),
+      ],
+      begin: HWAlignment.topStart,
+      end: HWAlignment.bottomEnd,
+    ),
+    color: HWColor.fixed(0xFF2196F3),
+    borderRadius: HWBorderRadius.circular(12),
+  ),
+  child: HWText(HWString.fixed('Gradient')),
+)
+```
+
+See [`HWGradient`](/generator/styling/hw-gradient) for gradient types, runtime colors, appearance switching, and Android bitmap proportions.
+
 ## HWBorderRadius
 
 The corner radius of the background and the border, the same on every corner: Glance rounds a view with a single `cornerRadius`.
@@ -32,7 +57,7 @@ The corner radius of the background and the border, the same on every corner: Gl
 | --- | --- |
 | `HWBorderRadius.circular(double radius)` | Rounds every corner with a circle of `radius` logical pixels. |
 
-Like Flutter's `DecoratedBox`, the radius shapes what the decoration paints and does not clip the child. Without a color or a border there is nothing to round.
+Like Flutter's `DecoratedBox`, the radius shapes what the decoration paints and does not clip the child. Without a color, a gradient, or a border there is nothing to round.
 
 The radius has to be finite: `double.infinity` fails generation. For a pill shape, use a radius larger than half the box's height, such as `HWBorderRadius.circular(999)`.
 
@@ -61,9 +86,9 @@ HWDecoratedBox(
 
 The border is drawn inside the box, like Flutter's default `BorderSide.strokeAlignInside`. iOS strokes it with `strokeBorder`; Glance has no stroke, so on Android the border is approximated as an inside border (an outer `Box` providing the stroke, with the child inset by `thickness`). The fill inside it is rounded by the radius less the thickness.
 
-Because of this approximation, on Android a decoration with a border draws the border color across the whole box whenever nothing opaque covers the center — with no `color`, a transparent fill, or a stored fill that is missing. Give a stored fill an opaque `defaultValue` when combining it with a border.
+Because of this approximation, on Android a decoration with a border draws the border color across the whole box whenever nothing opaque covers the center — with no `color` or `gradient`, a transparent fill, or a stored fill that is missing. Give a stored fill an opaque `defaultValue` when combining it with a border.
 
 ## Platform mapping
 
-- iOS — emitted as SwiftUI [`.background(...)`](https://developer.apple.com/documentation/swiftui/view/background(_:alignment:)) and [`.overlay(...)`](https://developer.apple.com/documentation/swiftui/view/overlay(_:alignment:)) with a `RoundedRectangle`.
-- Android — emitted as [`background`](https://developer.android.com/reference/kotlin/androidx/glance/package-summary#background) and [`cornerRadius`](https://developer.android.com/reference/kotlin/androidx/glance/appwidget/package-summary#cornerRadius) on the child's own composable, or on a Glance [`Box`](https://developer.android.com/reference/kotlin/androidx/glance/layout/package-summary#Box) of its own with a border.
+- iOS — emitted as SwiftUI [`.background(...)`](https://developer.apple.com/documentation/swiftui/view/background(_:alignment:)) (using `LinearGradient`, `RadialGradient`, `EllipticalGradient`, or `AngularGradient` clipped to `RoundedRectangle` when `gradient` is set) and [`.overlay(...)`](https://developer.apple.com/documentation/swiftui/view/overlay(_:alignment:)) with a `RoundedRectangle`.
+- Android — emitted as [`background`](https://developer.android.com/reference/kotlin/androidx/glance/package-summary#background) and [`cornerRadius`](https://developer.android.com/reference/kotlin/androidx/glance/appwidget/package-summary#cornerRadius) on the child's own composable for a solid color (on a `Box` of its own when the child paints a background itself), or on a Glance [`Box`](https://developer.android.com/reference/kotlin/androidx/glance/layout/package-summary#Box) of its own with a gradient bitmap or a border.

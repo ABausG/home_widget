@@ -69,6 +69,7 @@ final _specs = <String, WidgetSpec Function()>{
       configurableHiddenFieldsSpec(android: false),
   'every configuration feature, prompting on placement': featuresWidgetSpec,
   'values picked by a choice with HWChoiceData': choiceDataWidgetSpec,
+  'gradients picked by a choice with HWChoiceData': choiceGradientWidgetSpec,
   'every configuration feature with live preview data, not prompting': () =>
       featuresWidgetSpec(
         configureOnPlacement: false,

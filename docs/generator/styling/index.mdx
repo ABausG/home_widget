@@ -1,6 +1,6 @@
 ---
 title: Styling
-description: Colors, text styles, alignment and insets used by HWWidget.
+description: Colors, gradients, text styles, alignment and insets used by HWWidget.
 ---
 
 # Styling
@@ -12,6 +12,7 @@ Styling primitives describe how widgets look and lay out. They are passed into t
 | Type                                                         | Description                                                            |
 | ------------------------------------------------------------ | ---------------------------------------------------------------------- |
 | [`HWColor`](/generator/styling/hw-color)                     | Runtime stored colors, fixed ARGB values, and semantic system color roles. |
+| [`HWGradient`](/generator/styling/hw-gradient)               | Stored Flutter gradients and schema-written linear, radial, elliptical, and sweep gradients for widget backgrounds and [`HWBoxDecoration`](/generator/styling/hw-box-decoration). |
 
 ## Text
 
@@ -25,4 +26,4 @@ Styling primitives describe how widgets look and lay out. They are passed into t
 | ------------------------------------------------------------ | ---------------------------------------------------------------------- |
 | [`HWAlignment`](/generator/styling/hw-alignment)             | `HWAlignment` for [`HWStack`](/generator/widgets/hw-stack) and [`HWAlign`](/generator/widgets/hw-align), and `HWCrossAxisAlignment` / `HWMainAxisAlignment` for [`HWColumn`](/generator/widgets/hw-column) and [`HWRow`](/generator/widgets/hw-row). |
 | [`HWEdgeInsets`](/generator/styling/hw-edge-insets)          | Padding values consumed by [`HWPadding`](/generator/widgets/hw-padding). |
-| [`HWBoxDecoration`](/generator/styling/hw-box-decoration)    | Background color, border and corner radius for [`HWDecoratedBox`](/generator/widgets/hw-decorated-box). |
+| [`HWBoxDecoration`](/generator/styling/hw-box-decoration)    | Background color or gradient, border and corner radius for [`HWDecoratedBox`](/generator/widgets/hw-decorated-box). |

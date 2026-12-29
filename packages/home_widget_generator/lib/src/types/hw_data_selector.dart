@@ -24,9 +24,11 @@ sealed class HWDataSelector<T> extends HWDataType<T> {
   /// value it is.
   Set<HWNativeHelper> get pickHelpers;
 
-  /// The sides, each a field of its own where it is stored.
+  /// The values of the [sides], each a field of its own where it is stored: a
+  /// side holding values of its own, such as a gradient, answers with those.
   @override
-  Iterable<HWDataType<dynamic>> get readValues => sides;
+  Iterable<HWDataType<dynamic>> get readValues =>
+      sides.expand((side) => side.readValues);
 
   /// Never a field of its own.
   @override
@@ -105,10 +107,13 @@ sealed class HWDataSelector<T> extends HWDataType<T> {
     required String dataExpr,
   });
 
-  /// The Kotlin counterpart of [swiftPick], nullable.
+  /// The Kotlin counterpart of [swiftPick], nullable. A pick by the
+  /// appearance reads the night mode of [context], the name of the `Context`
+  /// in scope.
   String kotlinPick(
     String Function(HWDataType<T> side) value, {
     required String dataExpr,
+    String context = 'context',
   });
 
   @override

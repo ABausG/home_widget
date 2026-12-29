@@ -23,6 +23,11 @@ String spellFixedValue(HWDataType<dynamic> value) => switch (value) {
       HWChoiceData() ||
       HWEntityData() =>
         '${value.runtimeType}',
+      HWLinearGradient() => 'HWGradient.linear',
+      HWRadialGradient() => 'HWGradient.radial',
+      HWEllipticalGradient() => 'HWGradient.elliptical',
+      HWSweepGradient() => 'HWGradient.sweep',
+      HWGradient(:final key) => 'HWGradient("$key")',
       HWStringOption(:final spelling) ||
       HWBoolOption(:final spelling) ||
       HWIntOption(:final spelling) ||

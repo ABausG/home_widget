@@ -128,6 +128,7 @@ String? _fixedFormOf(HWDataType<dynamic> type) => switch (type) {
       HWItemData() ||
       HWPayload() ||
       HWAppearanceData() ||
+      HWGradient() ||
       HWChoiceData() ||
       HWEntityData() ||
       HWStringOption() ||
@@ -157,6 +158,7 @@ bool? _fixedFormIsDataDependency(HWDataType<dynamic> type) => switch (type) {
       HWItemData() ||
       HWPayload() ||
       HWAppearanceData() ||
+      HWGradient() ||
       HWChoiceData() ||
       HWEntityData() ||
       HWStringOption() ||
@@ -191,6 +193,8 @@ const _everyDataType = <HWDataType<dynamic>>[
   HWItemData(HWString('label')),
   HWPayload('name', HWString('label')),
   HWAppearanceData(light: HWString('light'), dark: HWString('dark')),
+  HWGradient.linear(colors: [HWColor('from'), HWColor('to')]),
+  HWGradient.radial(colors: [HWColor('from'), HWColor('to')]),
   HWChoiceData(
     _unit,
     cases: {'a': HWString('a'), 'b': HWString('b')},
@@ -264,10 +268,11 @@ void main() {
       final covered = <Type>{};
       for (final type in _everyDataType) {
         covered.add(type.runtimeType);
-        // A selector is no field of its own: its sides are.
+        // A selector is no field of its own: its sides are. Nor is a
+        // gradient: its colors are.
         expect(
           type.isDataDependency,
-          type is! HWDataSelector,
+          type is! HWDataSelector && type is! HWGradient,
           reason: 'a stored ${type.runtimeType} is no data dependency',
         );
         final name = _fixedFormOf(type);
@@ -275,15 +280,16 @@ void main() {
           expect(_fixedFormIsDataDependency(type), isNull);
           expect(
             type,
-            anyOf(
+            anyOf([
               isA<HWJson<dynamic>>(),
               isA<HWTimedData<dynamic>>(),
               isA<HWItemData<dynamic>>(),
               isA<HWPayload<dynamic>>(),
+              isA<HWGradient>(),
               isA<HWDataSelector<dynamic>>(),
               isA<HWEntityData<dynamic>>(),
               isA<HWConfigurationOption>(),
-            ),
+            ]),
           );
           continue;
         }

@@ -14,6 +14,7 @@ class BuildScenario {
     this.expectedIosWidgetUrl,
     this.hasLinks = false,
     this.hasButtons = false,
+    this.buildsIosApp = true,
     this.files = const {},
     this.assetPaths = const [],
     this.fontFamilies = const {},
@@ -52,6 +53,10 @@ class BuildScenario {
   /// background receiver on Android and the interaction intent, linked into
   /// the app and the extension, on iOS.
   final bool hasButtons;
+
+  /// Whether the iOS integration suite builds the app, which takes about a
+  /// minute. Set to false only for a scenario whose Swift is type-checked.
+  final bool buildsIosApp;
 
   /// Dart files written into the test project ahead of generating, by their
   /// project-relative path: the library of an `onInteraction` function, and a

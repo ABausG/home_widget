@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 
 import 'helpers/build_scenario_runner.dart';
 import 'scenarios/appearance_scenarios.dart';
+import 'scenarios/gradient_scenarios.dart';
 import 'scenarios/platform_split_scenarios.dart';
 
 String? _unavailable() {
@@ -25,6 +26,7 @@ void main() {
   for (final scenario in [
     ...appearanceBuildScenarios,
     ...platformSplitBuildScenarios,
+    ...gradientBuildScenarios,
   ]) {
     test(
       'type-checks the generated Swift: ${scenario.description}',

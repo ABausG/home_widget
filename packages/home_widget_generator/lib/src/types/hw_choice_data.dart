@@ -22,10 +22,10 @@ part of '../types.dart';
 ///
 /// Every case is an ordinary value of the same kind — stored, constant, an
 /// [HWJson] leaf, an [HWItemData], an [HWTimedData] or an [HWEntityData] —
-/// and accepted wherever that kind is: a color slot, an `HWImage`, an
-/// `HWIcon`, an `HWText`, an `HWDataExists` or an `HWBoolConditional`. It is a
-/// selector, not a stored field: each stored case is a field of its own, saved
-/// the way it is saved anywhere else.
+/// and accepted wherever that kind is: a color slot, a gradient slot, an
+/// `HWImage`, an `HWIcon`, an `HWText`, an `HWDataExists` or an
+/// `HWBoolConditional`. It is a selector, not a stored field: each stored case
+/// is a field of its own, saved the way it is saved anywhere else.
 ///
 /// When the case picked has no value, the widget shows what it shows for a
 /// missing value of that kind; it does not fall back to another case.
@@ -53,9 +53,9 @@ class HWChoiceData<T> extends HWDataSelector<T> {
         if (fallback case final fallback?) fallback,
       ];
 
-  /// [option], then the [sides].
+  /// [option], then the values of the [sides].
   @override
-  Iterable<HWDataType<dynamic>> get readValues => [option, ...sides];
+  Iterable<HWDataType<dynamic>> get readValues => [option, ...super.readValues];
 
   @override
   String get typeName => 'HWChoiceData';
@@ -85,6 +85,7 @@ class HWChoiceData<T> extends HWDataSelector<T> {
   String kotlinPick(
     String Function(HWDataType<T> side) value, {
     required String dataExpr,
+    String context = 'context',
   }) {
     final fallback = this.fallback;
     final branches = [

@@ -43,6 +43,20 @@ extension HWAlignmentPlacement on HWAlignment {
         HWAlignment.bottomCenter => 'Alignment.BottomCenter',
         HWAlignment.bottomEnd => 'Alignment.BottomEnd',
       };
+
+  /// The point in directional unit coordinates, `[x, y]`: x from the start
+  /// edge (0) to the end edge (1), y from the top (0) to the bottom (1).
+  List<double> get unitPoint => switch (this) {
+        HWAlignment.topStart => const [0, 0],
+        HWAlignment.topCenter => const [0.5, 0],
+        HWAlignment.topEnd => const [1, 0],
+        HWAlignment.centerStart => const [0, 0.5],
+        HWAlignment.center => const [0.5, 0.5],
+        HWAlignment.centerEnd => const [1, 0.5],
+        HWAlignment.bottomStart => const [0, 1],
+        HWAlignment.bottomCenter => const [0.5, 1],
+        HWAlignment.bottomEnd => const [1, 1],
+      };
 }
 
 /// How an [HWStack] sizes itself and its children, Flutter's `StackFit`

@@ -142,6 +142,26 @@ android {
       expect(kotlin, contains('fahrenheit = 70.0'));
       expect(kotlin, contains('unit = "celsius"'));
     });
+
+    test('picks the background gradient by the chosen id', () async {
+      await generate(choiceGradientWidgetSpec());
+      final kotlin = read(
+        'android/app/src/main/kotlin/com/example/WeatherHomeWidget.kt',
+      );
+
+      expect(
+        kotlin,
+        contains(
+          '(when (hwConfiguration.accent) { '
+          '"blue" -> hwGradient(hwContext, "linear", ',
+        ),
+      );
+      expect(kotlin, contains('hwColor(hwConfiguration.city?.tint)'));
+      expect(
+        kotlin,
+        contains('else -> hwDecodeGradient(widgetData.brand) })'),
+      );
+    });
   });
 
   group('translated choice titles', () {
