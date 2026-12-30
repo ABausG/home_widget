@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:home_widget_cli/src/util/xcode_pbxproj_patcher.dart';
@@ -17,7 +18,8 @@ import 'sync_directory.dart';
 /// [create]. Do not add a global [tearDownAll] that deletes paths from other
 /// suites—parallel runs need each suite to only remove its own [tempDir].
 ///
-/// A test that builds the app takes the project of [reuse] instead.
+/// A test that builds the app takes the project of [reuse] instead, one that
+/// only needs its Dart code the one of [createDartOnly].
 final class TestFlutterProject {
   TestFlutterProject._(this.root);
 
@@ -58,15 +60,7 @@ final class TestFlutterProject {
     bool includeAndroid = true,
     bool includeIos = true,
   }) async {
-    final tempDir = await Directory.systemTemp.createTemp('hw_cli_');
-
-    addTearDown(() async {
-      if (tempDir.existsSync()) {
-        await tempDir.delete(recursive: true);
-      }
-    });
-
-    final root = Directory(p.join(tempDir.path, _projectDirName));
+    final root = await _temporaryRoot();
     syncDirectory(
       from: await _template(
         includeAndroid: includeAndroid,
@@ -75,6 +69,64 @@ final class TestFlutterProject {
       to: root,
     );
     return TestFlutterProject._(root);
+  }
+
+  /// A project for the Dart code of an app alone, without a platform and with
+  /// the packages of this workspace, so that neither Flutter nor pub runs.
+  static Future<TestFlutterProject> createDartOnly() async {
+    final root = await _temporaryRoot();
+    Directory(p.join(root.path, 'lib')).createSync(recursive: true);
+    Directory(p.join(root.path, '.dart_tool')).createSync();
+    File(p.join(root.path, 'pubspec.yaml'))
+        .writeAsStringSync('name: $_projectDirName\n');
+
+    final workspace =
+        Uri.directory((await cliPackageRoot()).path).resolve('../../');
+    Map<String, dynamic> resolved(String file) =>
+        jsonDecode(File.fromUri(workspace.resolve(file)).readAsStringSync())
+            as Map<String, dynamic>;
+
+    const configPath = '.dart_tool/package_config.json';
+    final config = resolved(configPath);
+    final packages = config['packages'] as List<dynamic>;
+    for (final package in packages.cast<Map<String, dynamic>>()) {
+      package['rootUri'] = workspace
+          .resolve(configPath)
+          .resolve(package['rootUri'] as String)
+          .toString();
+    }
+    packages.add({
+      'name': _projectDirName,
+      'rootUri': '../',
+      'packageUri': 'lib/',
+      'languageVersion': Platform.version.split('.').take(2).join('.'),
+    });
+    File(p.join(root.path, configPath)).writeAsStringSync(jsonEncode(config));
+
+    const graphPath = '.dart_tool/package_graph.json';
+    final graph = resolved(graphPath);
+    // Without home_widget, whose dependencies come with native code that
+    // `flutter test` would build first.
+    (graph['packages'] as List<dynamic>).add({
+      'name': _projectDirName,
+      'dependencies': ['flutter'],
+      'devDependencies': ['flutter_test'],
+    });
+    graph['roots'] = [_projectDirName];
+    File(p.join(root.path, graphPath)).writeAsStringSync(jsonEncode(graph));
+    return TestFlutterProject._(root);
+  }
+
+  static Future<Directory> _temporaryRoot() async {
+    final tempDir = await Directory.systemTemp.createTemp('hw_cli_');
+
+    addTearDown(() async {
+      if (tempDir.existsSync()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    return Directory(p.join(tempDir.path, _projectDirName));
   }
 
   /// The one project directory that the tests building an app take turns in.
@@ -91,7 +143,7 @@ final class TestFlutterProject {
       includeIos: includeIos,
     );
     final root =
-        Directory(p.join((await _runDirectory()).path, _projectDirName));
+        Directory(p.join((await runDirectory()).path, _projectDirName));
     syncDirectory(
       from: template,
       to: root,
@@ -130,7 +182,7 @@ final class TestFlutterProject {
 
   /// The directory of what the suites of a test run share, deleted once the
   /// test process is gone: no suite knows whether it is the last one.
-  static Future<Directory> _runDirectory() async {
+  static Future<Directory> runDirectory() async {
     final directory =
         Directory(p.join(Directory.systemTemp.path, 'hw_cli_run_$pid'));
     if (directory.existsSync()) return directory;
@@ -163,13 +215,13 @@ final class TestFlutterProject {
       // project to ensure the CLI sees "no android/ios folders" reliably.
       if (!includeAndroid && !includeIos) 'web',
     ];
-    final runDirectory = await _runDirectory();
+    final directory = await runDirectory();
     final template = Directory(
-      p.join(runDirectory.path, 'template_${platforms.join('_')}'),
+      p.join(directory.path, 'template_${platforms.join('_')}'),
     );
     if (template.existsSync()) return template;
 
-    final tempDir = runDirectory.createTempSync('new_');
+    final tempDir = directory.createTempSync('new_');
     try {
       final project = await _createProject(tempDir, platforms);
       // Renamed into place, so another suite never sees half a template.
@@ -318,17 +370,6 @@ Future<void> _ensureHomeWidgetDependencyPresent(Directory projectRoot) async {
   final homeWidgetPath = p.join(packagesDir.path, 'home_widget');
   final generatorPath = p.join(packagesDir.path, 'home_widget_generator');
 
-  // Prefer `dart pub add`: lighter than `flutter pub add` (no Flutter tool boot).
-  var result = await Process.run(
-    'dart',
-    ['pub', 'add', 'home_widget', '--path', homeWidgetPath],
-    workingDirectory: projectRoot.path,
-    runInShell: true,
-  );
-  if (result.exitCode != 0) {
-    throw StateError('dart pub add home_widget failed:\n${result.stderr}');
-  }
-
   // home_widget_generator declares a hosted home_widget constraint; in this
   // monorepo test harness both packages come from path (temp dirs need an
   // absolute override path).
@@ -338,22 +379,19 @@ Future<void> _ensureHomeWidgetDependencyPresent(Directory projectRoot) async {
     '    path: $homeWidgetPath\n',
   );
 
-  result = await Process.run(
+  // Prefer `dart pub add`: lighter than `flutter pub add` (no Flutter tool boot).
+  final result = await Process.run(
     'dart',
     [
       'pub',
       'add',
-      'home_widget_generator',
-      '--dev',
-      '--path',
-      generatorPath,
+      'home_widget:${jsonEncode({'path': homeWidgetPath})}',
+      'dev:home_widget_generator:${jsonEncode({'path': generatorPath})}',
     ],
     workingDirectory: projectRoot.path,
     runInShell: true,
   );
   if (result.exitCode != 0) {
-    throw StateError(
-      'dart pub add home_widget_generator failed:\n${result.stderr}',
-    );
+    throw StateError('dart pub add failed:\n${result.stderr}');
   }
 }

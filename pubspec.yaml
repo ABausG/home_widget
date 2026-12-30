@@ -26,7 +26,8 @@ melos:
   scripts:
     analyze:
       description: Analyze all packages with dart analyze
-      run: melos exec -- dart analyze
+      # Once for the workspace, so that all packages share the analysis of Flutter.
+      run: dart analyze
     format:all:
       description: Format Dart, Kotlin, and Swift Files
       steps:
@@ -81,14 +82,7 @@ melos:
         dirExists: test
     test:coverage:dart:
       description: Run Dart-only unit tests with coverage (needs hottest 0.4.0 or newer)
-      # hottest runs a failed first test of a file again and passes when that
-      # one does. Only a test it stopped for taking too long may pass that way.
-      exec: |
-        hottest --coverage --file-reporter=json:build/hottest/report.json &&
-        if grep '"message":"flaky: ' build/hottest/report.json | grep -v 'hung: still running'; then
-          echo 'A test failed and only passed when it ran again.'
-          exit 1
-        fi
+      exec: $MELOS_ROOT_PATH/.github/scripts/test-with-hottest.sh
       packageFilters:
         flutter: false
         dirExists: test
@@ -105,13 +99,11 @@ melos:
     test:cli:integration:android:
       description: Run CLI Android integration tests
       # Everything but iOS, so that a test missing its tag runs here.
-      # TEST_ARGS: extra arguments, CI passes the shard.
-      exec: dart test test_integration -x integration_ios $TEST_ARGS
+      exec: dart test test_integration -x integration_ios
       packageFilters:
         scope: home_widget_cli
     test:cli:integration:ios:
       description: Run CLI iOS integration tests
-      # TEST_ARGS: extra arguments, CI passes the half of the tests to run.
-      exec: dart test test_integration -t integration_ios $TEST_ARGS
+      exec: dart test test_integration -t integration_ios
       packageFilters:
         scope: home_widget_cli

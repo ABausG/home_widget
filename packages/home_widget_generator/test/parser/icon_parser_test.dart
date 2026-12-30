@@ -1,13 +1,9 @@
-import 'dart:io';
-
-import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
-import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:home_widget_generator/home_widget_generator.dart';
 import 'package:home_widget_generator/src/parser/widget_value_decoder.dart';
-import 'package:analyzer/file_system/physical_file_system.dart';
-import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+
+import '../helpers/resolve_source.dart';
 
 /// Every schema this file decodes, in one source file.
 ///
@@ -225,40 +221,12 @@ class FamilyText {}
 class InheritedFamilyText {}
 ''';
 
-void main() {
+Future<void> main() async {
+  await linkLibraries();
   late Map<String, ElementAnnotation> annotations;
-  late File file;
 
   setUpAll(() async {
-    file = File(
-      p.join(
-        Directory.current.path,
-        'test',
-        'temp_icons_${DateTime.now().microsecondsSinceEpoch}.dart',
-      ),
-    );
-    await file.writeAsString(_schemas);
-
-    final collection = AnalysisContextCollection(
-      includedPaths: [file.path],
-      resourceProvider: PhysicalResourceProvider.INSTANCE,
-    );
-    final context = collection.contextFor(file.path);
-    final result = await context.currentSession.getResolvedUnit(file.path);
-    if (result is! ResolvedUnitResult) {
-      throw StateError('Failed to resolve');
-    }
-
-    annotations = {
-      for (final element in result.unit.declaredFragment!.element.classes)
-        element.name!: element.metadata.annotations.firstWhere(
-          (m) => m.element?.enclosingElement?.name == 'HomeWidget',
-        ),
-    };
-  });
-
-  tearDownAll(() async {
-    if (await file.exists()) await file.delete();
+    annotations = (await resolveSchemas(_schemas)).annotations;
   });
 
   /// The decoded widget of the schema class [name], as a widget of the widget

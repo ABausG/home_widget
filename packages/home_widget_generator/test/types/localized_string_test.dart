@@ -7,7 +7,9 @@ import '../helpers/resolve_source.dart';
 Future<HWWidget> parseCode(String code) async =>
     WidgetTreeParser(await resolveHomeWidgetAnnotation(code)).parse();
 
-void main() {
+Future<void> main() async {
+  await linkLibraries();
+
   group('HWLocalizedString', () {
     const values = {'en': 'Hello', 'de': 'Hallo', 'pt-BR': 'Ola'};
 

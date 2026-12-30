@@ -2,11 +2,11 @@ import 'dart:io';
 
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
-import 'package:analyzer/file_system/physical_file_system.dart';
 import 'package:home_widget_cli/src/parser/schema_parser.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../helpers/reuse_analysis_results.dart';
 import '../helpers/test_flutter_project.dart';
 import 'scenarios/android_scenarios.dart';
 import 'scenarios/appearance_scenarios.dart';
@@ -22,22 +22,18 @@ const _classesOf = {
 
 /// Parses the schema of every build scenario, so one that no longer compiles
 /// fails here rather than only in the slow integration builds.
-void main() {
+Future<void> main() async {
+  await linkLibraries();
+
   late TestFlutterProject project;
   late File schema;
-
-  /// Shared by the scenarios: linking Flutter and the SDK takes far longer than
-  /// resolving a schema.
   late AnalysisContextCollection collection;
 
   setUpAll(() async {
-    project = await TestFlutterProject.create();
+    project = await TestFlutterProject.createDartOnly();
     schema = File(p.join(project.root.path, 'lib', 'schema.dart'))
       ..writeAsStringSync('');
-    collection = AnalysisContextCollection(
-      includedPaths: [schema.path],
-      resourceProvider: PhysicalResourceProvider.INSTANCE,
-    );
+    collection = analysisContextsOf(schema.path);
   });
 
   tearDownAll(() => collection.dispose());

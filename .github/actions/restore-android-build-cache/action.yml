@@ -3,7 +3,7 @@ description: >-
   Restores what the first Android build on a runner otherwise downloads and
   prepares for minutes: Gradle, its packages and the NDK of the Flutter version.
   The Tests workflow saves it, on main only: a copy per pull request would fill
-  the cache quota. Needs Flutter set up and the packages bootstrapped.
+  the cache quota. Needs Flutter set up and the packages resolved with it.
 
 outputs:
   key:
@@ -16,6 +16,13 @@ outputs:
 runs:
   using: composite
   steps:
+    # Maven Central answers runners with "429 Too Many Requests" at times. Gradle
+    # tries again after 1 and 2 seconds by default, this makes it 63 in total.
+    - name: Let Gradle wait out rate limits
+      shell: bash
+      run: |
+        mkdir -p ~/.gradle
+        echo 'systemProp.org.gradle.internal.repository.max.tentatives=7' >> ~/.gradle/gradle.properties
     - name: Locate the Android build cache
       id: locate
       shell: bash

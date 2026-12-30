@@ -47,7 +47,7 @@ jobs:
           KTFMT_SHA256: 5b3d5286fd2defcc7dc8e28c21ddf156cc6b2d8682bdcd929ce4333e7a6201f2
         run: |
           mkdir -p "$RUNNER_TEMP/bin"
-          curl -fsSL -o "$RUNNER_TEMP/ktfmt.jar" \
+          curl -fsSL --retry 6 -o "$RUNNER_TEMP/ktfmt.jar" \
             "https://repo1.maven.org/maven2/com/facebook/ktfmt/$KTFMT_VERSION/ktfmt-$KTFMT_VERSION-with-dependencies.jar"
           echo "$KTFMT_SHA256  $RUNNER_TEMP/ktfmt.jar" | shasum -a 256 -c -
           printf '#!/bin/sh\nexec java -jar "%s" "$@"\n' "$RUNNER_TEMP/ktfmt.jar" > "$RUNNER_TEMP/bin/ktfmt"

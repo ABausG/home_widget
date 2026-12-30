@@ -12,6 +12,7 @@ on:
       - 'examples/**'
       - 'packages/home_widget/example/**'
       - '.github/workflows/build-ios-examples.yml'
+      - '.github/scripts/list-examples.sh'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -29,18 +30,13 @@ jobs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-      - uses: bluefireteam/melos-action@v3
       # Two groups, as an account runs only five macOS jobs at once and the other
-      # workflows of a pull request need three.
+      # workflows of a pull request need four.
       - name: Discover iOS examples
         id: set-matrix
         run: |
-          matrix=$(melos list --dir-exists="ios" --ignore="home_widget" --json |
-            jq -ce '[.[].name] as $all | {examples: [range(2) as $group | [range($group; $all | length; 2) | $all[.]] | join(",") | select(. != "")]}')
+          matrix=$(.github/scripts/list-examples.sh ios |
+            jq -ce '. as $all | {examples: [range(2) as $group | [range($group; $all | length; 2) | $all[.]] | join(",") | select(. != "")]}')
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   build-examples:

@@ -12,7 +12,9 @@ Future<List<String>> _errorsOf(String source) async {
   ];
 }
 
-void main() {
+Future<void> main() async {
+  await linkLibraries();
+
   test('the schema API names a payload but not how it is generated', () async {
     final errors = await _errorsOf('''
 import 'package:home_widget_generator/home_widget_generator.dart';

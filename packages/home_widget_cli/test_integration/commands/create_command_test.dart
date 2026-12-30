@@ -4,19 +4,20 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../../test/helpers/expect_ios_scaffold.dart';
-import '../../test/helpers/run_cli_in_project.dart';
+import '../../test/helpers/reuse_analysis_results.dart';
 import '../../test/helpers/test_flutter_project.dart';
+import '../generation/helpers/combined_ios_build.dart';
+import '../generation/helpers/scenarios.dart';
 
-void main() {
+Future<void> main() async {
+  await linkLibraries();
+  reuseAnalysisResults();
+
   test(
     'create --ios produces a buildable iOS app (includes Widget Extension target)',
     () async {
-      final project = await TestFlutterProject.reuse(includeAndroid: false);
-      final code = await runCliWithProjectRoot(
-        project.root,
-        ['create', '--ios', 'Example'],
-      );
-      expect(code, 0);
+      final project = await TestFlutterProject.create(includeAndroid: false);
+      await scaffoldScenario(project);
 
       final widgetClassName = 'ExampleHomeWidget';
       expectIosScaffold(
@@ -37,6 +38,7 @@ void main() {
       expect(pbxText, contains('name = $widgetClassName;'));
       expect(pbxText, contains('$widgetClassName.appex'));
 
+      if (await combinedIosBuild.isMadeOf(scaffoldedScenario, project)) return;
       final build = await Process.run(
         'flutter',
         ['build', 'ios', '--no-codesign'],

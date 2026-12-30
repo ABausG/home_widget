@@ -1,30 +1,30 @@
 import 'package:test/test.dart';
 
-import '../../test/generation/scenarios/android_scenarios.dart';
-import '../../test/generation/scenarios/appearance_scenarios.dart';
-import '../../test/generation/scenarios/gradient_scenarios.dart';
-import '../../test/generation/scenarios/platform_split_scenarios.dart';
-import '../../test/generation/scenarios/shared_scenarios.dart';
 import '../../test/helpers/reuse_analysis_results.dart';
-import 'helpers/build_scenario_runner.dart';
+import 'helpers/combined_android_build.dart';
+import 'helpers/scenarios.dart';
 
-void main() {
+Future<void> main() async {
+  await linkLibraries();
   reuseAnalysisResults();
-  final scenarios = [
-    ...androidBuildScenarios,
-    ...sharedBuildScenarios,
-    ...appearanceBuildScenarios,
-    ...platformSplitBuildScenarios,
-    ...gradientBuildScenarios,
-  ];
 
-  for (final scenario in scenarios) {
+  // The first build of a CI job downloads Gradle, the NDK and all packages.
+  const timeout = Timeout(Duration(minutes: 15));
+  const tags = ['integration', 'integration_android'];
+
+  test(
+    'builds the widgets of all scenarios in one android app',
+    () async => expect(await combinedAndroidBuild.failure, isNull),
+    timeout: timeout,
+    tags: tags,
+  );
+
+  for (final scenario in androidBuildScenarios) {
     test(
       'generates and builds android app: ${scenario.description}',
-      () => runAndroidBuildScenario(scenario),
-      // The first build of a CI job downloads Gradle, the NDK and all packages.
-      timeout: const Timeout(Duration(minutes: 15)),
-      tags: ['integration', 'integration_android'],
+      () => combinedAndroidBuild.verify(scenario),
+      timeout: timeout,
+      tags: tags,
     );
   }
 }

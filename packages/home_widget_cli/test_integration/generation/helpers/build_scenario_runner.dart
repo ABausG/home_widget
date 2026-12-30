@@ -9,6 +9,7 @@ import '../../../test/generation/scenarios/build_scenario.dart';
 import '../../../test/helpers/font_fixture.dart';
 import '../../../test/helpers/run_cli_in_project.dart';
 import '../../../test/helpers/test_flutter_project.dart';
+import 'check_in_parallel.dart';
 
 /// Generates the widget code for [scenario] inside an Android-only Flutter
 /// project, then runs `flutter build apk` to ensure the generated Kotlin
@@ -16,36 +17,63 @@ import '../../../test/helpers/test_flutter_project.dart';
 Future<void> runAndroidBuildScenario(BuildScenario scenario) async {
   final project = await TestFlutterProject.reuse(includeIos: false);
   await generateScenario(project, scenario);
+  final files = androidFilesOf(project);
+  expectAndroidArtifacts(files, scenario);
 
-  final kotlinFilePath = p.join(
-    project.root.path,
-    'android',
-    'app',
-    'src',
-    'main',
-    'kotlin',
-    'com',
-    'example',
-    'cli_test',
-    '${scenario.className}HomeWidget.kt',
-  );
-  expect(
-    File(kotlinFilePath).existsSync(),
-    isTrue,
-    reason: 'CLI should have generated the HomeWidget Kotlin classes',
+  final buildResult = await Process.run(
+    'flutter',
+    ['build', 'apk'],
+    workingDirectory: project.root.path,
   );
 
-  final appManifest = File(
-    p.join(
-      project.root.path,
-      'android',
+  if (buildResult.exitCode != 0) {
+    fail(
+      'Flutter build failed:\n${buildResult.stdout}\n${buildResult.stderr}\n'
+      'Kotlin generated:\n${files[_kotlinFilePath(scenario)]}',
+    );
+  }
+
+  if (scenario.expectsScheduledUpdateWiring) {
+    expectReceiverInMergedManifest(project.root, variant: 'release');
+  }
+}
+
+/// The files of the Android project in [project] by their path, but for the one
+/// with the paths of this machine.
+Map<String, String> androidFilesOf(TestFlutterProject project) {
+  final android = Directory(p.join(project.root.path, 'android'));
+  return {
+    for (final entity in android.listSync(recursive: true))
+      if (entity is File && p.basename(entity.path) != 'local.properties')
+        p.relative(entity.path, from: android.path):
+            latin1.decode(entity.readAsBytesSync()),
+  };
+}
+
+final androidManifestPath = p.join('app', 'src', 'main', 'AndroidManifest.xml');
+
+String _kotlinFilePath(BuildScenario scenario) => p.join(
       'app',
       'src',
       'main',
-      'AndroidManifest.xml',
-    ),
+      'kotlin',
+      'com',
+      'example',
+      'cli_test',
+      '${scenario.className}HomeWidget.kt',
+    );
+
+/// Checks the Kotlin the CLI generated for [scenario] and how it wired it into
+/// the manifest of the app, given the [androidFilesOf] its project.
+void expectAndroidArtifacts(Map<String, String> files, BuildScenario scenario) {
+  final generatedKotlin = files[_kotlinFilePath(scenario)];
+  expect(
+    generatedKotlin,
+    isNotNull,
+    reason: 'CLI should have generated the HomeWidget Kotlin classes',
   );
-  final appManifestSource = appManifest.readAsStringSync();
+  final kotlinSource = generatedKotlin!;
+  final appManifestSource = files[androidManifestPath]!;
 
   if (scenario.expectsScheduledUpdateWiring) {
     expect(
@@ -72,7 +100,6 @@ Future<void> runAndroidBuildScenario(BuildScenario scenario) async {
   }
 
   const launchAction = 'es.antonborri.home_widget.action.LAUNCH';
-  final kotlinSource = File(kotlinFilePath).readAsStringSync();
   final expectedUrl = scenario.expectedAndroidWidgetUrl;
   if (expectedUrl != null) {
     expect(
@@ -140,31 +167,17 @@ Future<void> runAndroidBuildScenario(BuildScenario scenario) async {
       reason: 'Specs without a button must not gain the background receiver',
     );
   }
-
-  final buildResult = await Process.run(
-    'flutter',
-    ['build', 'apk'],
-    workingDirectory: project.root.path,
-  );
-
-  if (buildResult.exitCode != 0) {
-    fail(
-      'Flutter build failed:\n${buildResult.stdout}\n${buildResult.stderr}\n'
-      'Kotlin generated:\n${File(kotlinFilePath).readAsStringSync()}',
-    );
-  }
-
-  if (scenario.expectsScheduledUpdateWiring) {
-    _expectReceiverInMergedManifest(project.root);
-  }
 }
 
-/// Asserts the scheduling receiver survived AGP's manifest merge.
+/// Asserts the scheduling receiver survived AGP's manifest merge of [variant].
 ///
 /// Flutter redirects the Gradle build directory to `<project>/build/app`, and
 /// the exact intermediates layout below it depends on the Android Gradle Plugin
 /// version, so the merged manifests are discovered rather than hard-coded.
-void _expectReceiverInMergedManifest(Directory projectRoot) {
+void expectReceiverInMergedManifest(
+  Directory projectRoot, {
+  required String variant,
+}) {
   final searchRoots = [
     Directory(p.join(projectRoot.path, 'build', 'app', 'intermediates')),
     Directory(
@@ -178,7 +191,8 @@ void _expectReceiverInMergedManifest(Directory projectRoot) {
           .listSync(recursive: true, followLinks: false)
           .whereType<File>()
           .where((f) => p.basename(f.path) == 'AndroidManifest.xml')
-          .where((f) => f.path.contains('merged_manifest')),
+          .where((f) => f.path.contains('merged_manifest'))
+          .where((f) => p.split(f.path).contains(variant)),
   ];
 
   expect(
@@ -299,8 +313,11 @@ void expectIosArtifacts(TestFlutterProject project, BuildScenario scenario) {
 /// Xcode build compiles of it, in seconds rather than the minutes of
 /// [runIosBuildScenario].
 Future<void> typecheckIosScenario(BuildScenario scenario) async {
-  final project = await TestFlutterProject.create(includeAndroid: false);
-  await generateScenario(project, scenario);
+  final project = await oneAtATime(() async {
+    final project = await TestFlutterProject.create(includeAndroid: false);
+    await generateScenario(project, scenario);
+    return project;
+  });
 
   final extensionDir = Directory(
     p.join(project.root.path, 'ios', '${scenario.className}HomeWidget'),

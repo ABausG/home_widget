@@ -6,7 +6,11 @@ import 'package:home_widget_generator/home_widget_generator.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
-void main() {
+import '../helpers/reuse_analysis_results.dart';
+
+Future<void> main() async {
+  await linkLibraries();
+
   group('Schema Parser Layout Tests', () {
     late Directory tempDir;
 
@@ -35,10 +39,20 @@ void main() {
       // a relative path if needed, but the parser likely just reads the string content
       // and resolves based on that.
 
-      final specs = await parseSchemaFile(file.path);
+      final specs = await parseSchemaFile(
+        file.path,
+        collection: analysisContextsOf(file.path),
+      );
       if (specs.isEmpty) return null;
       return specs.first;
     }
+
+    test('creates the analysis contexts it is not given', () async {
+      final file = File(p.join(tempDir.path, 'test.dart'));
+      await file.writeAsString('class Plain {}');
+
+      expect(await parseSchemaFile(file.path), isEmpty);
+    });
 
     test('parses nested HWColumn and HWRow with children', () async {
       const source = '''

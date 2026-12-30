@@ -13,7 +13,10 @@ import '../helpers/reuse_analysis_results.dart';
 import '../helpers/run_cli_in_project.dart';
 import '../helpers/test_flutter_project.dart';
 
-void main() {
+Future<void> main() async {
+  await linkLibraries();
+  reuseAnalysisResults();
+
   late MockLogger mockLogger;
 
   setUp(() {
@@ -36,8 +39,6 @@ void main() {
   });
 
   group('GenerateCommand', () {
-    reuseAnalysisResults();
-
     test('fails if input path does not exist', () async {
       final code = await runCli(['generate', '--input', 'non_existent_path']);
       expect(code, isNot(0));

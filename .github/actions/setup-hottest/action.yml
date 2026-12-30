@@ -1,8 +1,9 @@
 name: Set up hottest
 description: >-
   Installs the hottest test runner on a Linux runner and restores its compiled
-  code and test timings. hottest gives a test that took long before more time
-  before stopping it, so save the cache on main after running the tests.
+  code and test timings, and the libraries the tests of the package link. hottest
+  gives a test that took long before more time before stopping it, so save the
+  cache on main after running the tests.
 
 inputs:
   package:
@@ -12,6 +13,10 @@ inputs:
 outputs:
   cache-key:
     value: ${{ steps.restore.outputs.cache-primary-key }}
+  cache-path:
+    value: |
+      ~/.cache/hottest
+      packages/${{ inputs.package }}/.dart_tool/linked_libraries
 
 runs:
   using: composite
@@ -32,7 +37,10 @@ runs:
       id: restore
       uses: actions/cache/restore@v5
       with:
-        path: ~/.cache/hottest
+        # The same as the output cache-path.
+        path: |
+          ~/.cache/hottest
+          packages/${{ inputs.package }}/.dart_tool/linked_libraries
         # A cache can't be overwritten, so every run saves its own.
         key: hottest-${{ runner.os }}-${{ inputs.package }}-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: hottest-${{ runner.os }}-${{ inputs.package }}-

@@ -3,44 +3,42 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../../test/helpers/reuse_analysis_results.dart';
 import '../../test/helpers/run_cli_in_project.dart';
 import '../../test/helpers/test_flutter_project.dart';
+import '../generation/helpers/combined_android_build.dart';
+import '../generation/helpers/combined_build.dart';
+import '../generation/helpers/combined_ios_build.dart';
+import '../generation/helpers/scenarios.dart';
 
-void main() {
+Future<void> main() async {
+  await linkLibraries();
+  reuseAnalysisResults();
+
   group('GenerateCommand', () {
-    for (final platform in [
+    for (final (:name, :combined, :build, :tag) in [
       (
         name: 'Android',
+        combined: () => combinedAndroidBuild as CombinedBuild,
         build: ['build', 'apk'],
         tag: 'integration_android',
       ),
       (
         name: 'iOS',
+        combined: () => combinedIosBuild,
         build: ['build', 'ios', '--no-codesign'],
         tag: 'integration_ios',
       ),
     ]) {
       test(
-        'generate produces a buildable ${platform.name} app',
+        'generate produces a buildable $name app',
         () async {
-          final project = await TestFlutterProject.reuse();
+          final project = await TestFlutterProject.create();
           // Write the SimpleData schema file into the default input directory.
           final widgetDir = Directory(p.join(project.root.path, 'home_widget'));
           widgetDir.createSync(recursive: true);
           final schemaFile = File(p.join(widgetDir.path, 'simple_data.dart'));
-          schemaFile.writeAsStringSync('''
-import 'package:home_widget_generator/home_widget_generator.dart';
-
-@HomeWidget(
-  name: 'Simple Data',
-  android: HomeWidgetAndroidConfiguration(),
-  iOS: HomeWidgetIOSConfiguration(
-    groupId: 'group.example',
-  ),
-  widget: HWDataOnly([HWString('label'), HWInt('value')]),
-)
-class SimpleData {}
-''');
+          schemaFile.writeAsStringSync(simpleDataScenario.widgetSource);
 
           final dartOut =
               p.join(project.root.path, 'lib', 'src', 'home_widget');
@@ -50,21 +48,22 @@ class SimpleData {}
           );
           expect(code, 0);
 
-          final build = await Process.run(
+          if (await combined().isMadeOf(simpleDataScenario, project)) return;
+          final result = await Process.run(
             'flutter',
-            platform.build,
+            build,
             workingDirectory: project.root.path,
             runInShell: true,
           );
           expect(
-            build.exitCode,
+            result.exitCode,
             0,
             reason:
-                'flutter ${platform.build.join(' ')} failed.\nSTDOUT:\n${build.stdout}\n\nSTDERR:\n${build.stderr}',
+                'flutter ${build.join(' ')} failed.\nSTDOUT:\n${result.stdout}\n\nSTDERR:\n${result.stderr}',
           );
         },
         timeout: const Timeout(Duration(minutes: 25)),
-        tags: ['integration', platform.tag],
+        tags: ['integration', tag],
       );
     }
   });

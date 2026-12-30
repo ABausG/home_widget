@@ -6,7 +6,9 @@ import 'package:test/test.dart';
 
 import '../helpers/resolve_source.dart';
 
-void main() {
+Future<void> main() async {
+  await linkLibraries();
+
   group('WidgetTreeParser', () {
     setUp(() async {
       // Setup

@@ -1,4 +1,5 @@
 @Tags(['integration', 'integration_ios', 'swift'])
+@Timeout(Duration(minutes: 10))
 library;
 
 import 'dart:io';
@@ -15,6 +16,7 @@ import '../../test/helpers/configurable_features_fixture.dart';
 import '../../test/helpers/configurable_widget_fixture.dart';
 import '../../test/helpers/mock_logger.dart';
 import '../../test/helpers/xcode_project.dart';
+import 'helpers/check_in_parallel.dart';
 
 /// What the generated interaction intent uses of the `home_widget` plugin,
 /// which the type-check has no module of.
@@ -117,111 +119,112 @@ String? _unavailable() {
   }
 }
 
+typedef _Check = ({String name, String target});
+
+/// Type-checks the Swift of a spec for one deployment target.
+Future<void> _typecheck(_Check check) async {
+  final temp = Directory.systemTemp.createTempSync('hw_swift_config');
+  addTearDown(() => temp.deleteSync(recursive: true));
+  await oneAtATime(() async {
+    useMockLogger();
+    resetFontResolverCaches();
+    writeRunnerXcodeProject(temp);
+    writeConfigurableIconFont(temp);
+
+    final spec = _specs[check.name]!();
+    validateWidgetData(spec);
+    await IosGenerator(spec: spec, projectRoot: temp).generate();
+  });
+
+  final extensionDir = Directory(p.join(temp.path, 'ios', 'WeatherHomeWidget'));
+  final intent = File(
+    p.join(extensionDir.path, 'WeatherHomeWidgetIntent.swift'),
+  );
+  if (intent.existsSync()) {
+    intent.writeAsStringSync(
+      intent
+          .readAsStringSync()
+          .replaceFirst('import home_widget\n', _pluginStub),
+    );
+  }
+  final result = await Process.run('xcrun', [
+    '-sdk',
+    'iphonesimulator',
+    'swiftc',
+    '-typecheck',
+    '-parse-as-library',
+    '-application-extension',
+    '-target',
+    'arm64-apple-ios${check.target}-simulator',
+    p.join(extensionDir.path, 'Widget.swift'),
+    p.join(extensionDir.path, 'WidgetBundle.swift'),
+    p.join(extensionDir.path, 'WeatherHomeWidgetConfiguration.swift'),
+    if (intent.existsSync()) intent.path,
+  ]);
+
+  expect(
+    result.exitCode,
+    0,
+    reason: 'swiftc failed:\n${result.stdout}\n${result.stderr}',
+  );
+  expect(
+    _warnings('${result.stderr}'),
+    isEmpty,
+    reason: 'swiftc warned:\n${result.stderr}',
+  );
+
+  final registrations = File(
+    p.join(temp.path, 'ios/Runner/HomeWidgetConfigurations.swift'),
+  );
+  final runnerStub = File(p.join(temp.path, 'RunnerStub.swift'))
+    ..writeAsStringSync(_runnerPluginStub);
+  final runner = File(p.join(temp.path, 'Registrations.swift'))
+    ..writeAsStringSync(
+      registrations.readAsStringSync().replaceFirst('import home_widget\n', ''),
+    );
+  final runnerResult = await Process.run('xcrun', [
+    '-sdk',
+    'iphonesimulator',
+    'swiftc',
+    '-typecheck',
+    '-target',
+    'arm64-apple-ios${check.target}-simulator',
+    runnerStub.path,
+    runner.path,
+    p.join(extensionDir.path, 'WeatherHomeWidgetConfiguration.swift'),
+  ]);
+  expect(
+    runnerResult.exitCode,
+    0,
+    reason: 'swiftc failed on the Runner files:\n'
+        '${runnerResult.stdout}\n${runnerResult.stderr}',
+  );
+  expect(
+    _warnings('${runnerResult.stderr}'),
+    isEmpty,
+    reason: 'swiftc warned on the Runner files:\n'
+        '${runnerResult.stderr}',
+  );
+}
+
 void main() {
   final skip = _unavailable();
 
   group(
     'configurable widget Swift',
     () {
-      for (final MapEntry(key: name, value: specOf) in _specs.entries) {
-        for (final target in _deploymentTargets) {
-          test(
-            'type-checks $name without warnings on iOS $target',
-            () async {
-              useMockLogger();
-              addTearDown(resetFontResolverCaches);
-              final temp =
-                  Directory.systemTemp.createTempSync('hw_swift_config');
-              addTearDown(() => temp.deleteSync(recursive: true));
-              writeRunnerXcodeProject(temp);
-              writeConfigurableIconFont(temp);
+      tearDownAll(resetFontResolverCaches);
 
-              final spec = specOf();
-              validateWidgetData(spec);
-              await IosGenerator(spec: spec, projectRoot: temp).generate();
-
-              final extensionDir =
-                  Directory(p.join(temp.path, 'ios', 'WeatherHomeWidget'));
-              final intent = File(
-                p.join(extensionDir.path, 'WeatherHomeWidgetIntent.swift'),
-              );
-              if (intent.existsSync()) {
-                intent.writeAsStringSync(
-                  intent
-                      .readAsStringSync()
-                      .replaceFirst('import home_widget\n', _pluginStub),
-                );
-              }
-              final result = Process.runSync('xcrun', [
-                '-sdk',
-                'iphonesimulator',
-                'swiftc',
-                '-typecheck',
-                '-parse-as-library',
-                '-application-extension',
-                '-target',
-                'arm64-apple-ios$target-simulator',
-                p.join(extensionDir.path, 'Widget.swift'),
-                p.join(extensionDir.path, 'WidgetBundle.swift'),
-                p.join(
-                  extensionDir.path,
-                  'WeatherHomeWidgetConfiguration.swift',
-                ),
-                if (intent.existsSync()) intent.path,
-              ]);
-
-              expect(
-                result.exitCode,
-                0,
-                reason: 'swiftc failed:\n${result.stdout}\n${result.stderr}',
-              );
-              expect(
-                _warnings('${result.stderr}'),
-                isEmpty,
-                reason: 'swiftc warned:\n${result.stderr}',
-              );
-
-              final registrations = File(
-                p.join(temp.path, 'ios/Runner/HomeWidgetConfigurations.swift'),
-              );
-              final runnerStub = File(p.join(temp.path, 'RunnerStub.swift'))
-                ..writeAsStringSync(_runnerPluginStub);
-              final runner = File(p.join(temp.path, 'Registrations.swift'))
-                ..writeAsStringSync(
-                  registrations
-                      .readAsStringSync()
-                      .replaceFirst('import home_widget\n', ''),
-                );
-              final runnerResult = Process.runSync('xcrun', [
-                '-sdk',
-                'iphonesimulator',
-                'swiftc',
-                '-typecheck',
-                '-target',
-                'arm64-apple-ios$target-simulator',
-                runnerStub.path,
-                runner.path,
-                p.join(
-                  extensionDir.path,
-                  'WeatherHomeWidgetConfiguration.swift',
-                ),
-              ]);
-              expect(
-                runnerResult.exitCode,
-                0,
-                reason: 'swiftc failed on the Runner files:\n'
-                    '${runnerResult.stdout}\n${runnerResult.stderr}',
-              );
-              expect(
-                _warnings('${runnerResult.stderr}'),
-                isEmpty,
-                reason: 'swiftc warned on the Runner files:\n'
-                    '${runnerResult.stderr}',
-              );
-            },
-            timeout: const Timeout(Duration(minutes: 3)),
-          );
-        }
+      final checks = <_Check>[
+        for (final name in _specs.keys)
+          for (final target in _deploymentTargets) (name: name, target: target),
+      ];
+      final typecheck = checkInParallel(checks, _typecheck);
+      for (final check in checks) {
+        test(
+          'type-checks ${check.name} without warnings on iOS ${check.target}',
+          () => typecheck(check),
+        );
       }
     },
     skip: skip,

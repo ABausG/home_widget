@@ -36,7 +36,9 @@ Future<HWWidget> parseWidget(String annotation) async => WidgetTreeParser(
       await resolveHomeWidgetAnnotation('$annotation\nclass Fixture {}'),
     ).parse();
 
-void main() {
+Future<void> main() async {
+  await linkLibraries();
+
   group('HWSizeAdaptive', () {
     group('model', () {
       test('needs at least one slot', () {
