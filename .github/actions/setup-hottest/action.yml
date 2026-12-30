@@ -1,0 +1,38 @@
+name: Set up hottest
+description: >-
+  Installs the hottest test runner on a Linux runner and restores its compiled
+  code and test timings. hottest gives a test that took long before more time
+  before stopping it, so save the cache on main after running the tests.
+
+inputs:
+  package:
+    description: The package whose tests run
+    required: true
+
+outputs:
+  cache-key:
+    value: ${{ steps.restore.outputs.cache-primary-key }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install hottest
+      shell: bash
+      env:
+        HOTTEST_VERSION: '0.4.0'
+        HOTTEST_SHA256: a384a1906f64c0546e4f9a883e8ddf10c006291e3447f9b99e2fdea27ad42d21
+      run: |
+        mkdir -p "$RUNNER_TEMP/hottest"
+        curl -fsSL --retry 3 -o "$RUNNER_TEMP/hottest/hottest" \
+          "https://github.com/passsy/hottest/releases/download/v$HOTTEST_VERSION/hottest-linux-x64"
+        echo "$HOTTEST_SHA256  $RUNNER_TEMP/hottest/hottest" | sha256sum -c -
+        chmod +x "$RUNNER_TEMP/hottest/hottest"
+        echo "$RUNNER_TEMP/hottest" >> "$GITHUB_PATH"
+    - name: Restore the hottest cache
+      id: restore
+      uses: actions/cache/restore@v5
+      with:
+        path: ~/.cache/hottest
+        # A cache can't be overwritten, so every run saves its own.
+        key: hottest-${{ runner.os }}-${{ inputs.package }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: hottest-${{ runner.os }}-${{ inputs.package }}-

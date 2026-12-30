@@ -1,4 +1,4 @@
-@Tags(['integration', 'integration_ios'])
+@Tags(['integration', 'integration_ios', 'swift'])
 library;
 
 import 'dart:io';

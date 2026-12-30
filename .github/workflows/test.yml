@@ -105,10 +105,20 @@ jobs:
           channel: stable
           cache: true
       - uses: bluefireteam/melos-action@v3
+      - uses: ./.github/actions/setup-hottest
+        id: hottest
+        with:
+          package: home_widget_generator
       - name: Test
         run: melos run test:coverage:dart --no-select
         env:
           MELOS_PACKAGES: home_widget_generator
+      - name: Save the hottest cache
+        if: always() && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v5
+        with:
+          key: ${{ steps.hottest.outputs.cache-key }}
+          path: ~/.cache/hottest
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v5
         with:
@@ -116,6 +126,7 @@ jobs:
           files: packages/home_widget_generator/coverage/lcov.info
           flags: home_widget_generator
           disable_search: true
+          network_prefix: packages/home_widget_generator/
 
   test-home-widget-cli:
     name: home_widget_cli
@@ -135,10 +146,20 @@ jobs:
           channel: stable
           cache: true
       - uses: bluefireteam/melos-action@v3
+      - uses: ./.github/actions/setup-hottest
+        id: hottest
+        with:
+          package: home_widget_cli
       - name: Test
         run: melos run test:coverage:dart --no-select
         env:
           MELOS_PACKAGES: home_widget_cli
+      - name: Save the hottest cache
+        if: always() && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v5
+        with:
+          key: ${{ steps.hottest.outputs.cache-key }}
+          path: ~/.cache/hottest
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v5
         with:
@@ -146,9 +167,10 @@ jobs:
           files: packages/home_widget_cli/coverage/lcov.info
           flags: home_widget_cli
           disable_search: true
+          network_prefix: packages/home_widget_cli/
 
   test-home-widget-cli-integration-ios:
-    name: home_widget_cli (iOS integration)
+    name: home_widget_cli (iOS integration, ${{ matrix.name }})
     needs: changes
     if: >-
       github.event_name == 'workflow_dispatch' ||
@@ -158,6 +180,14 @@ jobs:
       needs.changes.outputs.shared == 'true'
     runs-on: macos-15
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: app builds
+            args: -x swift
+          - name: Swift checks
+            args: -t swift
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -169,6 +199,7 @@ jobs:
         run: melos run test:cli:integration:ios --no-select
         env:
           MELOS_PACKAGES: home_widget_cli
+          TEST_ARGS: ${{ matrix.args }}
 
   test-home-widget-cli-integration-android:
     name: home_widget_cli (Android integration, ${{ matrix.shard }})
@@ -185,7 +216,7 @@ jobs:
       fail-fast: false
       matrix:
         # The tests are split evenly over however many entries this has.
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
       - name: Set up JDK 21
