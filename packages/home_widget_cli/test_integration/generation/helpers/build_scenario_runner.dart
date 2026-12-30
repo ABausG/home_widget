@@ -228,13 +228,44 @@ Future<void> runIosBuildScenario(BuildScenario scenario) async {
       '${File(_swiftFilePath(project, scenario)).readAsStringSync()}',
     );
   }
+  expect(
+    embedsExtension(project, scenario),
+    isTrue,
+    reason: 'The app should embed the extension',
+  );
 }
 
-Future<ProcessResult> buildIosApp(TestFlutterProject project) => Process.run(
-      'flutter',
-      ['build', 'ios', '--no-codesign'],
-      workingDirectory: project.root.path,
+Directory _plugInsOf(TestFlutterProject project) => Directory(
+      p.join(
+        project.root.path,
+        'build',
+        'ios',
+        'iphoneos',
+        'Runner.app',
+        'PlugIns',
+      ),
     );
+
+/// Whether the app [buildIosApp] built has the widget extension of [scenario].
+bool embedsExtension(TestFlutterProject project, BuildScenario scenario) =>
+    Directory(
+      p.join(
+        _plugInsOf(project).path,
+        '${scenario.className}HomeWidget.appex',
+      ),
+    ).existsSync();
+
+Future<ProcessResult> buildIosApp(TestFlutterProject project) {
+  // The project may still hold the extensions of an earlier test.
+  final plugIns = _plugInsOf(project);
+  if (plugIns.existsSync()) plugIns.deleteSync(recursive: true);
+
+  return Process.run(
+    'flutter',
+    ['build', 'ios', '--no-codesign'],
+    workingDirectory: project.root.path,
+  );
+}
 
 String _swiftFilePath(TestFlutterProject project, BuildScenario scenario) =>
     p.join(

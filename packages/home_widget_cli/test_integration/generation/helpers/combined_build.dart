@@ -73,12 +73,12 @@ abstract base class CombinedBuild {
     return failure;
   }
 
-  /// Builds [group] and, when that fails, the parts of it that [split] returns,
-  /// and so on.
+  /// Builds [group] and, when no scenario of it does, the parts of it that
+  /// [split] returns, and so on.
   Future<String?> _build(List<BuildScenario> group) async {
     final (:failure, :built) = await build(group);
     _built.addAll(built);
-    if (failure != null) {
+    if (failure != null && built.isEmpty) {
       for (final part in split(group)) {
         await _build(part);
       }

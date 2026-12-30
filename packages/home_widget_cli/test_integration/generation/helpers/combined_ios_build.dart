@@ -83,19 +83,6 @@ final class CombinedIosBuild extends CombinedBuild {
     List<BuildScenario> group,
   ) async {
     final project = await TestFlutterProject.reuse(includeAndroid: false);
-    final plugIns = Directory(
-      p.join(
-        project.root.path,
-        'build',
-        'ios',
-        'iphoneos',
-        'Runner.app',
-        'PlugIns',
-      ),
-    );
-    // The project may still hold the extensions of an earlier test.
-    if (plugIns.existsSync()) plugIns.deleteSync(recursive: true);
-
     final Map<BuildScenario, String> sources;
     try {
       if (group.contains(scaffoldedScenario)) await scaffoldScenario(project);
@@ -120,15 +107,19 @@ final class CombinedIosBuild extends CombinedBuild {
         built: const <String, String>{},
       );
     }
+    final built = {
+      for (final MapEntry(key: scenario, value: source) in sources.entries)
+        if (embedsExtension(project, scenario)) scenario.className: source,
+    };
+    final missing = [
+      for (final scenario in group)
+        if (!built.containsKey(scenario.className)) scenario.className,
+    ];
     return (
-      failure: null,
-      built: {
-        for (final MapEntry(key: scenario, value: source) in sources.entries)
-          if (Directory(
-            p.join(plugIns.path, '${scenario.className}HomeWidget.appex'),
-          ).existsSync())
-            scenario.className: source,
-      },
+      failure: missing.isEmpty
+          ? null
+          : 'The app does not embed the extensions of ${missing.join(', ')}',
+      built: built,
     );
   }
 }
