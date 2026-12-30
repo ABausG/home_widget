@@ -349,10 +349,7 @@ void main() {
   test(
     'the generated codec round-trips and rejects what a widget cannot draw',
     () async {
-      final project = await TestFlutterProject.create(
-        includeAndroid: false,
-        includeIos: false,
-      );
+      final project = await TestFlutterProject.createDartOnly();
       final helper = DartHelperGenerator(
         WidgetSpec(
           data: HomeWidget(name: 'Brand'),
@@ -380,7 +377,14 @@ void main() {
 
       final result = await Process.run(
         'flutter',
-        ['--suppress-analytics', 'test', 'test/codec_test.dart'],
+        [
+          '--no-version-check',
+          '--suppress-analytics',
+          'test',
+          '--no-pub',
+          '--no-test-assets',
+          'test/codec_test.dart',
+        ],
         workingDirectory: project.root.path,
         runInShell: true,
       );

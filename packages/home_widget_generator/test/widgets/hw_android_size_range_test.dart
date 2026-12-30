@@ -1,56 +1,21 @@
-import 'dart:io';
-import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
-import 'package:analyzer/dart/analysis/results.dart';
-import 'package:analyzer/file_system/physical_file_system.dart';
 import 'package:home_widget_generator/home_widget_generator.dart';
 import 'package:home_widget_generator/src/parser/widget_tree_parser.dart';
 import 'package:test/test.dart';
-import 'package:path/path.dart' as p;
+
+import '../helpers/resolve_source.dart';
 
 const _strip = HWText(HWString.fixed('strip'));
 const _other = HWText(HWString.fixed('other'));
 
 /// Resolves [annotation] through the parser the generator uses, so decoding is
 /// exercised on a real analyzer constant.
-Future<HWWidget> parseWidget(String annotation) async {
-  final file = File(
-    p.join(
-      Directory.current.path,
-      'test',
-      '.tmp_android_range_${DateTime.now().microsecondsSinceEpoch}.dart',
-    ),
-  );
-  await file.writeAsString('''
-import 'package:home_widget_generator/home_widget_generator.dart';
+Future<HWWidget> parseWidget(String annotation) async => WidgetTreeParser(
+      await resolveHomeWidgetAnnotation('$annotation\nclass Fixture {}'),
+    ).parse();
 
-$annotation
-class Fixture {}
-''');
+Future<void> main() async {
+  await linkLibraries();
 
-  try {
-    final collection = AnalysisContextCollection(
-      includedPaths: [file.path],
-      resourceProvider: PhysicalResourceProvider.INSTANCE,
-    );
-    final context = collection.contextFor(file.path);
-    final result = await context.currentSession.getResolvedUnit(file.path);
-
-    if (result is! ResolvedUnitResult) {
-      throw StateError('Failed to resolve');
-    }
-
-    final element = result.unit.declaredFragment!.element.classes.first;
-    final metadata = element.metadata.annotations.firstWhere(
-      (m) => m.element?.enclosingElement?.name == 'HomeWidget',
-    );
-
-    return WidgetTreeParser(metadata).parse();
-  } finally {
-    if (await file.exists()) await file.delete();
-  }
-}
-
-void main() {
   group('HWAndroidSizeRange', () {
     group('model', () {
       test('needs at least one bound', () {

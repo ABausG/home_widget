@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
-import 'package:analyzer/file_system/physical_file_system.dart';
 import 'package:home_widget_cli/src/generators/dart_helper_generator.dart';
 import 'package:home_widget_cli/src/models/widget_spec.dart';
 import 'package:home_widget_cli/src/parser/schema_parser.dart';
@@ -9,19 +8,19 @@ import 'package:home_widget_generator/home_widget_generator.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../helpers/reuse_analysis_results.dart';
 import '../helpers/test_flutter_project.dart';
 
-void main() {
+Future<void> main() async {
+  await linkLibraries();
+
   group('parseSchemaFile', () {
     late TestFlutterProject project;
     late AnalysisContextCollection collection;
 
     setUpAll(() async {
-      project = await TestFlutterProject.create();
-      collection = AnalysisContextCollection(
-        includedPaths: [project.root.path],
-        resourceProvider: PhysicalResourceProvider.INSTANCE,
-      );
+      project = await TestFlutterProject.createDartOnly();
+      collection = analysisContextsOf(project.root.path);
     });
 
     Future<WidgetSpec?> parseSourceInTempFile(String source) async {

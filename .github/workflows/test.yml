@@ -45,6 +45,8 @@ jobs:
               - 'packages/home_widget_generator/**'
             shared:
               - '.github/workflows/test.yml'
+              - '.github/actions/**'
+              - '.github/scripts/test-with-hottest.sh'
               - 'codecov.yml'
               - 'pubspec.yaml'
 
@@ -57,6 +59,7 @@ jobs:
       needs.changes.outputs.home_widget == 'true' ||
       needs.changes.outputs.shared == 'true'
     runs-on: macos-15
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: packages/home_widget
@@ -66,7 +69,8 @@ jobs:
         with:
           channel: stable
           cache: true
-      - uses: bluefireteam/melos-action@v3
+      # Resolves the packages of the workspace, too. No job here needs melos, which
+      # takes 5 to 15 seconds to bootstrap and start.
       - name: Test
         run: flutter test --coverage
       - name: Archive Golden Failures
@@ -77,6 +81,9 @@ jobs:
           retention-days: 2
           path: |
             **/test/**/failures/**/*.*
+      # Codecov needs paths from the root of the repository.
+      - name: Fix coverage paths
+        run: sed -i.bak 's|^SF:|SF:packages/home_widget/|' coverage/lcov.info
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v5
         with:
@@ -84,7 +91,6 @@ jobs:
           files: packages/home_widget/coverage/lcov.info
           flags: home_widget
           disable_search: true
-          network_prefix: packages/home_widget/
 
   test-home-widget-generator:
     name: home_widget_generator
@@ -95,17 +101,29 @@ jobs:
       needs.changes.outputs.home_widget_generator == 'true' ||
       needs.changes.outputs.shared == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-      - uses: bluefireteam/melos-action@v3
+      - run: dart pub get
+      - uses: ./.github/actions/setup-hottest
+        id: hottest
+        with:
+          package: home_widget_generator
       - name: Test
-        run: melos run test:coverage:dart --no-select
-        env:
-          MELOS_PACKAGES: home_widget_generator
+        run: ../../.github/scripts/test-with-hottest.sh
+        working-directory: packages/home_widget_generator
+      - name: Save the hottest cache
+        if: always() && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v5
+        with:
+          key: ${{ steps.hottest.outputs.cache-key }}
+          path: ${{ steps.hottest.outputs.cache-path }}
+      - name: Fix coverage paths
+        run: sed -i.bak 's|^SF:|SF:packages/home_widget_generator/|' packages/home_widget_generator/coverage/lcov.info
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v5
         with:
@@ -124,17 +142,29 @@ jobs:
       needs.changes.outputs.home_widget_generator == 'true' ||
       needs.changes.outputs.shared == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-      - uses: bluefireteam/melos-action@v3
+      - run: dart pub get
+      - uses: ./.github/actions/setup-hottest
+        id: hottest
+        with:
+          package: home_widget_cli
       - name: Test
-        run: melos run test:coverage:dart --no-select
-        env:
-          MELOS_PACKAGES: home_widget_cli
+        run: ../../.github/scripts/test-with-hottest.sh
+        working-directory: packages/home_widget_cli
+      - name: Save the hottest cache
+        if: always() && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v5
+        with:
+          key: ${{ steps.hottest.outputs.cache-key }}
+          path: ${{ steps.hottest.outputs.cache-path }}
+      - name: Fix coverage paths
+        run: sed -i.bak 's|^SF:|SF:packages/home_widget_cli/|' packages/home_widget_cli/coverage/lcov.info
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v5
         with:
@@ -144,7 +174,7 @@ jobs:
           disable_search: true
 
   test-home-widget-cli-integration-ios:
-    name: home_widget_cli (iOS integration)
+    name: home_widget_cli (iOS integration, ${{ matrix.name }})
     needs: changes
     if: >-
       github.event_name == 'workflow_dispatch' ||
@@ -153,18 +183,26 @@ jobs:
       needs.changes.outputs.home_widget_generator == 'true' ||
       needs.changes.outputs.shared == 'true'
     runs-on: macos-15
-    timeout-minutes: 90
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: app builds
+            args: -x swift
+          # These suites do not take turns in one project directory.
+          - name: Swift checks
+            args: -t swift -j 3
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-      - uses: bluefireteam/melos-action@v3
+      - run: dart pub get
       - name: Test
-        run: melos run test:cli:integration:ios --no-select
-        env:
-          MELOS_PACKAGES: home_widget_cli
+        run: dart test test_integration -t integration_ios ${{ matrix.args }}
+        working-directory: packages/home_widget_cli
 
   test-home-widget-cli-integration-android:
     name: home_widget_cli (Android integration)
@@ -176,7 +214,7 @@ jobs:
       needs.changes.outputs.home_widget_generator == 'true' ||
       needs.changes.outputs.shared == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Set up JDK 21
@@ -188,11 +226,23 @@ jobs:
         with:
           channel: stable
           cache: true
-      - uses: bluefireteam/melos-action@v3
+      # With flutter, as the next step reads the version file it writes.
+      - run: flutter pub get
+      - uses: ./.github/actions/restore-android-build-cache
+        id: android-cache
       - name: Test
-        run: melos run test:cli:integration:android --no-select
-        env:
-          MELOS_PACKAGES: home_widget_cli
+        # Everything but iOS, so that a test missing its tag runs here.
+        run: dart test test_integration -x integration_ios
+        working-directory: packages/home_widget_cli
+      # Once per Flutter version, see the action restoring it.
+      - name: Save the Android build cache
+        if: >-
+          github.ref == 'refs/heads/main' &&
+          steps.android-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          key: ${{ steps.android-cache.outputs.key }}
+          path: ${{ steps.android-cache.outputs.path }}
 
   test-success:
     name: Test Success

@@ -2,11 +2,11 @@ import 'dart:io';
 
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
 import 'package:analyzer/dart/analysis/results.dart';
-import 'package:analyzer/file_system/physical_file_system.dart';
 import 'package:home_widget_cli/src/parser/schema_parser.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../helpers/reuse_analysis_results.dart';
 import '../helpers/test_flutter_project.dart';
 import 'scenarios/android_scenarios.dart';
 import 'scenarios/appearance_scenarios.dart';
@@ -22,12 +22,21 @@ const _classesOf = {
 
 /// Parses the schema of every build scenario, so one that no longer compiles
 /// fails here rather than only in the slow integration builds.
-void main() {
+Future<void> main() async {
+  await linkLibraries();
+
   late TestFlutterProject project;
+  late File schema;
+  late AnalysisContextCollection collection;
 
   setUpAll(() async {
-    project = await TestFlutterProject.create();
+    project = await TestFlutterProject.createDartOnly();
+    schema = File(p.join(project.root.path, 'lib', 'schema.dart'))
+      ..writeAsStringSync('');
+    collection = analysisContextsOf(schema.path);
   });
+
+  tearDownAll(() => collection.dispose());
 
   for (final scenario in [
     ...androidBuildScenarios,
@@ -37,33 +46,30 @@ void main() {
     ...gradientBuildScenarios,
   ]) {
     test('the schema of "${scenario.description}" parses', () async {
+      final context = collection.contextFor(schema.path);
       for (final MapEntry(key: path, value: content)
           in scenario.files.entries) {
         if (path == 'lib/main.dart' || !path.endsWith('.dart')) continue;
         final extra = File(p.join(project.root.path, p.joinAll(p.split(path))))
           ..writeAsStringSync(content);
-        addTearDown(extra.deleteSync);
+        context.changeFile(extra.path);
+        addTearDown(() {
+          extra.deleteSync();
+          context.changeFile(extra.path);
+        });
       }
-      final file = File(
-        p.join(project.root.path, 'lib', '${scenario.className}.dart'),
-      )..writeAsStringSync(scenario.widgetSource);
-      addTearDown(file.deleteSync);
-      final collection = AnalysisContextCollection(
-        includedPaths: [file.path],
-        resourceProvider: PhysicalResourceProvider.INSTANCE,
-      );
-      addTearDown(collection.dispose);
+      schema.writeAsStringSync(scenario.widgetSource);
+      context.changeFile(schema.path);
+      await context.applyPendingFileChanges();
 
-      final specs = await parseSchemaFile(file.path, collection: collection);
+      final specs = await parseSchemaFile(schema.path, collection: collection);
 
       expect(
         specs.map((spec) => spec.className),
         _classesOf[scenario.className] ?? [scenario.className],
       );
-      final unit = await collection
-          .contextFor(file.path)
-          .currentSession
-          .getResolvedUnit(file.path) as ResolvedUnitResult;
+      final unit = await context.currentSession.getResolvedUnit(schema.path)
+          as ResolvedUnitResult;
       expect(
         unit.diagnostics.map((diagnostic) => diagnostic.toString()),
         isEmpty,

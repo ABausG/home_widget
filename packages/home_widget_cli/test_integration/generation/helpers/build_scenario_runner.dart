@@ -5,47 +5,75 @@ import 'package:home_widget_cli/src/util/naming.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
-import '../../helpers/font_fixture.dart';
-import '../../helpers/run_cli_in_project.dart';
-import '../../helpers/test_flutter_project.dart';
-import '../scenarios/build_scenario.dart';
+import '../../../test/generation/scenarios/build_scenario.dart';
+import '../../../test/helpers/font_fixture.dart';
+import '../../../test/helpers/run_cli_in_project.dart';
+import '../../../test/helpers/test_flutter_project.dart';
+import 'check_in_parallel.dart';
 
-/// Generates the widget code for [scenario] inside a fresh Android-only
-/// Flutter project, then runs `flutter build apk` to ensure the generated
-/// Kotlin compiles cleanly.
+/// Generates the widget code for [scenario] inside an Android-only Flutter
+/// project, then runs `flutter build apk` to ensure the generated Kotlin
+/// compiles cleanly.
 Future<void> runAndroidBuildScenario(BuildScenario scenario) async {
-  final project = await TestFlutterProject.create(includeIos: false);
-  await _generate(project, scenario);
+  final project = await TestFlutterProject.reuse(includeIos: false);
+  await generateScenario(project, scenario);
+  final files = androidFilesOf(project);
+  expectAndroidArtifacts(files, scenario);
 
-  final kotlinFilePath = p.join(
-    project.root.path,
-    'android',
-    'app',
-    'src',
-    'main',
-    'kotlin',
-    'com',
-    'example',
-    'cli_test',
-    '${scenario.className}HomeWidget.kt',
-  );
-  expect(
-    File(kotlinFilePath).existsSync(),
-    isTrue,
-    reason: 'CLI should have generated the HomeWidget Kotlin classes',
+  final buildResult = await Process.run(
+    'flutter',
+    ['build', 'apk'],
+    workingDirectory: project.root.path,
   );
 
-  final appManifest = File(
-    p.join(
-      project.root.path,
-      'android',
+  if (buildResult.exitCode != 0) {
+    fail(
+      'Flutter build failed:\n${buildResult.stdout}\n${buildResult.stderr}\n'
+      'Kotlin generated:\n${files[_kotlinFilePath(scenario)]}',
+    );
+  }
+
+  if (scenario.expectsScheduledUpdateWiring) {
+    expectReceiverInMergedManifest(project.root, variant: 'release');
+  }
+}
+
+/// The files of the Android project in [project] by their path, but for the one
+/// with the paths of this machine.
+Map<String, String> androidFilesOf(TestFlutterProject project) {
+  final android = Directory(p.join(project.root.path, 'android'));
+  return {
+    for (final entity in android.listSync(recursive: true))
+      if (entity is File && p.basename(entity.path) != 'local.properties')
+        p.relative(entity.path, from: android.path):
+            latin1.decode(entity.readAsBytesSync()),
+  };
+}
+
+final androidManifestPath = p.join('app', 'src', 'main', 'AndroidManifest.xml');
+
+String _kotlinFilePath(BuildScenario scenario) => p.join(
       'app',
       'src',
       'main',
-      'AndroidManifest.xml',
-    ),
+      'kotlin',
+      'com',
+      'example',
+      'cli_test',
+      '${scenario.className}HomeWidget.kt',
+    );
+
+/// Checks the Kotlin the CLI generated for [scenario] and how it wired it into
+/// the manifest of the app, given the [androidFilesOf] its project.
+void expectAndroidArtifacts(Map<String, String> files, BuildScenario scenario) {
+  final generatedKotlin = files[_kotlinFilePath(scenario)];
+  expect(
+    generatedKotlin,
+    isNotNull,
+    reason: 'CLI should have generated the HomeWidget Kotlin classes',
   );
-  final appManifestSource = appManifest.readAsStringSync();
+  final kotlinSource = generatedKotlin!;
+  final appManifestSource = files[androidManifestPath]!;
 
   if (scenario.expectsScheduledUpdateWiring) {
     expect(
@@ -72,7 +100,6 @@ Future<void> runAndroidBuildScenario(BuildScenario scenario) async {
   }
 
   const launchAction = 'es.antonborri.home_widget.action.LAUNCH';
-  final kotlinSource = File(kotlinFilePath).readAsStringSync();
   final expectedUrl = scenario.expectedAndroidWidgetUrl;
   if (expectedUrl != null) {
     expect(
@@ -140,31 +167,17 @@ Future<void> runAndroidBuildScenario(BuildScenario scenario) async {
       reason: 'Specs without a button must not gain the background receiver',
     );
   }
-
-  final buildResult = await Process.run(
-    'flutter',
-    ['build', 'apk'],
-    workingDirectory: project.root.path,
-  );
-
-  if (buildResult.exitCode != 0) {
-    fail(
-      'Flutter build failed:\n${buildResult.stdout}\n${buildResult.stderr}\n'
-      'Kotlin generated:\n${File(kotlinFilePath).readAsStringSync()}',
-    );
-  }
-
-  if (scenario.expectsScheduledUpdateWiring) {
-    _expectReceiverInMergedManifest(project.root);
-  }
 }
 
-/// Asserts the scheduling receiver survived AGP's manifest merge.
+/// Asserts the scheduling receiver survived AGP's manifest merge of [variant].
 ///
 /// Flutter redirects the Gradle build directory to `<project>/build/app`, and
 /// the exact intermediates layout below it depends on the Android Gradle Plugin
 /// version, so the merged manifests are discovered rather than hard-coded.
-void _expectReceiverInMergedManifest(Directory projectRoot) {
+void expectReceiverInMergedManifest(
+  Directory projectRoot, {
+  required String variant,
+}) {
   final searchRoots = [
     Directory(p.join(projectRoot.path, 'build', 'app', 'intermediates')),
     Directory(
@@ -178,7 +191,8 @@ void _expectReceiverInMergedManifest(Directory projectRoot) {
           .listSync(recursive: true, followLinks: false)
           .whereType<File>()
           .where((f) => p.basename(f.path) == 'AndroidManifest.xml')
-          .where((f) => f.path.contains('merged_manifest')),
+          .where((f) => f.path.contains('merged_manifest'))
+          .where((f) => p.split(f.path).contains(variant)),
   ];
 
   expect(
@@ -198,19 +212,73 @@ void _expectReceiverInMergedManifest(Directory projectRoot) {
   );
 }
 
-/// Generates the widget code for [scenario] inside a fresh iOS-only Flutter
-/// project, then runs `flutter build ios --no-codesign` to ensure the
-/// generated Swift compiles cleanly.
+/// Generates the widget code for [scenario] inside an iOS-only Flutter project,
+/// then runs `flutter build ios --no-codesign` to ensure the generated Swift
+/// compiles cleanly.
 Future<void> runIosBuildScenario(BuildScenario scenario) async {
-  final project = await TestFlutterProject.create(includeAndroid: false);
-  await _generate(project, scenario);
+  final project = await TestFlutterProject.reuse(includeAndroid: false);
+  await generateScenario(project, scenario);
+  expectIosArtifacts(project, scenario);
 
-  final swiftFilePath = p.join(
-    project.root.path,
-    'ios',
-    '${scenario.className}HomeWidget',
-    'Widget.swift',
+  final buildResult = await buildIosApp(project);
+  if (buildResult.exitCode != 0) {
+    fail(
+      'Flutter build failed:\n${buildResult.stdout}\n${buildResult.stderr}\n'
+      'Swift generated:\n'
+      '${File(_swiftFilePath(project, scenario)).readAsStringSync()}',
+    );
+  }
+  expect(
+    embedsExtension(project, scenario),
+    isTrue,
+    reason: 'The app should embed the extension',
   );
+}
+
+Directory _plugInsOf(TestFlutterProject project) => Directory(
+      p.join(
+        project.root.path,
+        'build',
+        'ios',
+        'iphoneos',
+        'Runner.app',
+        'PlugIns',
+      ),
+    );
+
+/// Whether the app [buildIosApp] built has the widget extension of [scenario].
+bool embedsExtension(TestFlutterProject project, BuildScenario scenario) =>
+    Directory(
+      p.join(
+        _plugInsOf(project).path,
+        '${scenario.className}HomeWidget.appex',
+      ),
+    ).existsSync();
+
+Future<ProcessResult> buildIosApp(TestFlutterProject project) {
+  // The project may still hold the extensions of an earlier test.
+  final plugIns = _plugInsOf(project);
+  if (plugIns.existsSync()) plugIns.deleteSync(recursive: true);
+
+  return Process.run(
+    'flutter',
+    ['build', 'ios', '--no-codesign'],
+    workingDirectory: project.root.path,
+  );
+}
+
+String _swiftFilePath(TestFlutterProject project, BuildScenario scenario) =>
+    p.join(
+      project.root.path,
+      'ios',
+      '${scenario.className}HomeWidget',
+      'Widget.swift',
+    );
+
+/// Checks the Swift the CLI generated for [scenario] and how it wired it into
+/// the app.
+void expectIosArtifacts(TestFlutterProject project, BuildScenario scenario) {
+  final swiftFilePath = _swiftFilePath(project, scenario);
   expect(
     File(swiftFilePath).existsSync(),
     isTrue,
@@ -269,19 +337,6 @@ Future<void> runIosBuildScenario(BuildScenario scenario) async {
     expect(intentFile.existsSync(), isFalse);
     expect(appDelegate, isNot(contains('setPluginRegistrantCallback')));
   }
-
-  final buildResult = await Process.run(
-    'flutter',
-    ['build', 'ios', '--no-codesign'],
-    workingDirectory: project.root.path,
-  );
-
-  if (buildResult.exitCode != 0) {
-    fail(
-      'Flutter build failed:\n${buildResult.stdout}\n${buildResult.stderr}\n'
-      'Swift generated:\n${File(swiftFilePath).readAsStringSync()}',
-    );
-  }
 }
 
 /// Generates the widget code for [scenario] inside a fresh iOS-only Flutter
@@ -289,8 +344,11 @@ Future<void> runIosBuildScenario(BuildScenario scenario) async {
 /// Xcode build compiles of it, in seconds rather than the minutes of
 /// [runIosBuildScenario].
 Future<void> typecheckIosScenario(BuildScenario scenario) async {
-  final project = await TestFlutterProject.create(includeAndroid: false);
-  await _generate(project, scenario);
+  final project = await oneAtATime(() async {
+    final project = await TestFlutterProject.create(includeAndroid: false);
+    await generateScenario(project, scenario);
+    return project;
+  });
 
   final extensionDir = Directory(
     p.join(project.root.path, 'ios', '${scenario.className}HomeWidget'),
@@ -357,7 +415,23 @@ public enum HomeWidgetBackgroundWorker {
 }
 ''';
 
-Future<void> _generate(
+/// Writes [scenario] into [project] and runs `home_widget generate` on it.
+Future<void> generateScenario(
+  TestFlutterProject project,
+  BuildScenario scenario,
+) async {
+  await writeScenarioFiles(project, scenario);
+
+  final widgetDir = Directory(p.join(project.root.path, 'home_widget'));
+  widgetDir.createSync(recursive: true);
+  final widgetFile = File(p.join(widgetDir.path, 'widget.dart'));
+  await widgetFile.writeAsString(scenario.widgetSource);
+
+  await runGenerate(project, input: widgetFile.path);
+}
+
+/// Writes the assets, fonts and [BuildScenario.files] of [scenario].
+Future<void> writeScenarioFiles(
   TestFlutterProject project,
   BuildScenario scenario,
 ) async {
@@ -369,16 +443,16 @@ Future<void> _generate(
     await file.parent.create(recursive: true);
     await file.writeAsString(content);
   }
+}
 
-  final widgetDir = Directory(p.join(project.root.path, 'home_widget'));
-  widgetDir.createSync(recursive: true);
-  final widgetFile = File(p.join(widgetDir.path, 'widget.dart'));
-  await widgetFile.writeAsString(scenario.widgetSource);
-
+Future<void> runGenerate(
+  TestFlutterProject project, {
+  required String input,
+}) async {
   final dartOut = p.join('lib', 'src', 'home_widget');
   final cliResult = await runCliWithProjectRoot(
     project.root,
-    ['generate', '--input', widgetFile.path, '--dart-out', dartOut],
+    ['generate', '--input', input, '--dart-out', dartOut],
   );
 
   if (cliResult != 0) {

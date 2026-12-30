@@ -34,13 +34,6 @@ jobs:
         with:
           channel: stable
           cache: true
-      - name: Free Disk Space (Ubuntu)
-        uses: AdityaGarg8/remove-unwanted-software@v5
-        with:
-          remove-dotnet: true
-          remove-haskell: true
-          remove-codeql: true
-          remove-docker-images: true
       - uses: bluefireteam/melos-action@v3
       - name: Enable KVM
         run: |
@@ -52,6 +45,7 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
+      - uses: ./.github/actions/restore-android-build-cache
       - name: Run Android Integration Tests
         uses: reactivecircus/android-emulator-runner@v2
         with:

@@ -31,7 +31,8 @@ ignorePaths:
         "**/*.intentdefinition",
         "**/ios/Flutter/**",
         "**/*.iml",
-        "**/test/**"
+        "**/test/**",
+        "**/test_integration/**"
     ]
 dictionaries:
   - names

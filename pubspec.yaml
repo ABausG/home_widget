@@ -26,7 +26,8 @@ melos:
   scripts:
     analyze:
       description: Analyze all packages with dart analyze
-      run: melos exec -- dart analyze
+      # Once for the workspace, so that all packages share the analysis of Flutter.
+      run: dart analyze
     format:all:
       description: Format Dart, Kotlin, and Swift Files
       steps:
@@ -56,7 +57,9 @@ melos:
         ignore: home_widget
     build:ios:examples:
       description: Build iOS examples
-      exec: flutter build ios --release --no-codesign
+      run: flutter build ios --release --no-codesign
+      exec:
+        concurrency: 1
       packageFilters:
         dirExists: ios
         ignore: home_widget
@@ -73,30 +76,34 @@ melos:
         dirExists: test
     test:dart:
       description: Run Dart-only unit tests (excludes integration)
-      exec: dart test -x integration
+      exec: dart test
       packageFilters:
         flutter: false
         dirExists: test
     test:coverage:dart:
-      description: Run Dart-only unit tests with coverage (excludes integration)
-      exec: |
-        dart test --coverage=coverage -x integration &&
-        dart run coverage:format_coverage --lcov --in=coverage --out=coverage/lcov.info --report-on=lib --base-directory=$MELOS_ROOT_PATH --package=. --check-ignore
+      description: Run Dart-only unit tests with coverage (needs hottest 0.4.0 or newer)
+      exec: $MELOS_ROOT_PATH/.github/scripts/test-with-hottest.sh
       packageFilters:
         flutter: false
         dirExists: test
+    test:cli:fast:
+      description: Run CLI unit tests with hottest (needs `dart pub global activate hottest`)
+      exec: hottest test
+      packageFilters:
+        scope: home_widget_cli
     test:cli:integration:
       description: Run all CLI integration tests
-      exec: dart test -t integration
+      exec: dart test test_integration
       packageFilters:
         scope: home_widget_cli
     test:cli:integration:android:
       description: Run CLI Android integration tests
-      exec: dart test -t integration_android
+      # Everything but iOS, so that a test missing its tag runs here.
+      exec: dart test test_integration -x integration_ios
       packageFilters:
         scope: home_widget_cli
     test:cli:integration:ios:
       description: Run CLI iOS integration tests
-      exec: dart test -t integration_ios
+      exec: dart test test_integration -t integration_ios
       packageFilters:
         scope: home_widget_cli

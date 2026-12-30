@@ -1,14 +1,17 @@
-@Tags(['integration', 'integration_ios'])
+@Tags(['integration', 'integration_ios', 'swift'])
+@Timeout(Duration(minutes: 10))
 library;
 
 import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../../test/generation/scenarios/appearance_scenarios.dart';
+import '../../test/generation/scenarios/gradient_scenarios.dart';
+import '../../test/generation/scenarios/platform_split_scenarios.dart';
+import '../../test/helpers/reuse_analysis_results.dart';
 import 'helpers/build_scenario_runner.dart';
-import 'scenarios/appearance_scenarios.dart';
-import 'scenarios/gradient_scenarios.dart';
-import 'scenarios/platform_split_scenarios.dart';
+import 'helpers/check_in_parallel.dart';
 
 String? _unavailable() {
   try {
@@ -22,16 +25,18 @@ String? _unavailable() {
 
 void main() {
   final skip = _unavailable();
+  reuseAnalysisResults();
 
-  for (final scenario in [
+  final scenarios = [
     ...appearanceBuildScenarios,
     ...platformSplitBuildScenarios,
     ...gradientBuildScenarios,
-  ]) {
+  ];
+  final typecheck = checkInParallel(scenarios, typecheckIosScenario);
+  for (final scenario in scenarios) {
     test(
       'type-checks the generated Swift: ${scenario.description}',
-      () => typecheckIosScenario(scenario),
-      timeout: const Timeout(Duration(minutes: 5)),
+      () => typecheck(scenario),
       skip: skip,
     );
   }
