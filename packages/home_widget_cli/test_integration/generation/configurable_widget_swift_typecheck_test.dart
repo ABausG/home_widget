@@ -11,10 +11,10 @@ import 'package:home_widget_generator/home_widget_generator.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
-import '../helpers/configurable_features_fixture.dart';
-import '../helpers/configurable_widget_fixture.dart';
-import '../helpers/mock_logger.dart';
-import '../helpers/xcode_project.dart';
+import '../../test/helpers/configurable_features_fixture.dart';
+import '../../test/helpers/configurable_widget_fixture.dart';
+import '../../test/helpers/mock_logger.dart';
+import '../../test/helpers/xcode_project.dart';
 
 /// What the generated interaction intent uses of the `home_widget` plugin,
 /// which the type-check has no module of.

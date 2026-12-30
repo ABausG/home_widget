@@ -1,0 +1,40 @@
+name: Restore Android build cache
+description: >-
+  Restores what the first Android build on a runner otherwise downloads and
+  prepares for minutes: Gradle, its packages and the NDK of the Flutter version.
+  The Tests workflow saves it, on main only: a copy per pull request would fill
+  the cache quota. Needs Flutter set up and the packages bootstrapped.
+
+outputs:
+  key:
+    value: ${{ steps.locate.outputs.key }}
+  path:
+    value: ${{ steps.locate.outputs.path }}
+  cache-hit:
+    value: ${{ steps.restore.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Locate the Android build cache
+      id: locate
+      shell: bash
+      run: |
+        flutter=$(jq -r .frameworkVersion "$FLUTTER_ROOT/bin/cache/flutter.version.json" || true)
+        ndk=$(sed -nE 's/.*ndkVersion: String = "([^"]+)".*/\1/p' \
+          "$FLUTTER_ROOT/packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt" || true)
+        {
+          echo "key=android-build-$RUNNER_OS-${flutter:-unknown}"
+          echo 'path<<EOF'
+          echo "$ANDROID_HOME/ndk/${ndk:-unknown}"
+          echo '~/.gradle/caches'
+          echo '~/.gradle/wrapper/dists/*/*/*'
+          echo '!~/.gradle/wrapper/dists/*/*/*.zip'
+          echo EOF
+        } >> "$GITHUB_OUTPUT"
+    - name: Restore the Android build cache
+      id: restore
+      uses: actions/cache/restore@v5
+      with:
+        key: ${{ steps.locate.outputs.key }}
+        path: ${{ steps.locate.outputs.path }}

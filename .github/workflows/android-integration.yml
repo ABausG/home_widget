@@ -52,6 +52,7 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
+      - uses: ./.github/actions/restore-android-build-cache
       - name: Run Android Integration Tests
         uses: reactivecircus/android-emulator-runner@v2
         with:

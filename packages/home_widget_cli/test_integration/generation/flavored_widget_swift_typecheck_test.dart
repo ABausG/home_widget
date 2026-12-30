@@ -9,7 +9,7 @@ import 'package:home_widget_generator/home_widget_generator.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
-import '../helpers/xcode_project.dart';
+import '../../test/helpers/xcode_project.dart';
 
 /// The compilation conditions a flavored build can be compiled with.
 ///

@@ -34,16 +34,20 @@ jobs:
           channel: stable
           cache: true
       - uses: bluefireteam/melos-action@v3
+      # Two groups, as an account runs only five macOS jobs at once and the other
+      # workflows of a pull request need three.
       - name: Discover iOS examples
         id: set-matrix
         run: |
-          examples=$(melos list --dir-exists="ios" --ignore="home_widget" --json | jq -r '.[].name' | jq -R -s -c 'split("\n") | map(select(. != ""))')
-          echo "matrix={\"example\":$examples}" >> $GITHUB_OUTPUT
+          matrix=$(melos list --dir-exists="ios" --ignore="home_widget" --json |
+            jq -ce '[.[].name] as $all | {examples: [range(2) as $group | [range($group; $all | length; 2) | $all[.]] | join(",") | select(. != "")]}')
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   build-examples:
     name: Build iOS Examples
     needs: discover-examples
     runs-on: macos-15
+    timeout-minutes: 30
     strategy:
       matrix: ${{ fromJson(needs.discover-examples.outputs.matrix) }}
       fail-fast: false
@@ -57,8 +61,7 @@ jobs:
           channel: stable
           cache: true
       - uses: bluefireteam/melos-action@v3
-      - name: Build iOS Example
+      - name: Build iOS Examples
         env:
-          MELOS_PACKAGES: ${{ matrix.example }}
+          MELOS_PACKAGES: ${{ matrix.examples }}
         run: melos run build:ios:examples --no-select
-

@@ -9,6 +9,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
+import '../helpers/expect_ios_scaffold.dart';
 import '../helpers/fake_progress.dart';
 import '../helpers/mock_logger.dart';
 import '../helpers/package_root.dart';
@@ -98,27 +99,6 @@ void main() {
     // AndroidManifest wiring (best-effort).
     expect(manifestText, contains('${widgetClassName}Receiver'));
     expect(manifestText, contains('@xml/example_home_widget'));
-  }
-
-  void expectIosScaffold({
-    required Directory projectRoot,
-    required String widgetClassName,
-  }) {
-    final iosExtensionDir =
-        Directory(p.join(projectRoot.path, 'ios', widgetClassName));
-    expect(iosExtensionDir.existsSync(), isTrue);
-    expect(
-      File(p.join(iosExtensionDir.path, 'Widget.swift')).existsSync(),
-      isTrue,
-    );
-    expect(
-      File(p.join(iosExtensionDir.path, 'WidgetBundle.swift')).existsSync(),
-      isTrue,
-    );
-    expect(
-      File(p.join(iosExtensionDir.path, 'Info.plist')).existsSync(),
-      isTrue,
-    );
   }
 
   test(
@@ -831,50 +811,4 @@ void main() {
       timeout: const Timeout(Duration(minutes: 5)),
     );
   });
-
-  test(
-    'create --ios produces a buildable iOS app (includes Widget Extension target)',
-    () async {
-      final project = await TestFlutterProject.create(includeAndroid: false);
-      final code = await runCliWithProjectRoot(
-        project.root,
-        ['create', '--ios', 'Example'],
-      );
-      expect(code, 0);
-
-      final widgetClassName = 'ExampleHomeWidget';
-      expectIosScaffold(
-        projectRoot: project.root,
-        widgetClassName: widgetClassName,
-      );
-
-      final pbxproj = File(
-        p.join(
-          project.root.path,
-          'ios',
-          'Runner.xcodeproj',
-          'project.pbxproj',
-        ),
-      );
-      expect(pbxproj.existsSync(), isTrue);
-      final pbxText = await pbxproj.readAsString();
-      expect(pbxText, contains('name = $widgetClassName;'));
-      expect(pbxText, contains('$widgetClassName.appex'));
-
-      final build = await Process.run(
-        'flutter',
-        ['build', 'ios', '--no-codesign'],
-        workingDirectory: project.root.path,
-        runInShell: true,
-      );
-      expect(
-        build.exitCode,
-        0,
-        reason:
-            'flutter build ios failed.\nSTDOUT:\n${build.stdout}\n\nSTDERR:\n${build.stderr}',
-      );
-    },
-    timeout: const Timeout(Duration(minutes: 25)),
-    tags: ['integration', 'integration_ios'],
-  );
 }

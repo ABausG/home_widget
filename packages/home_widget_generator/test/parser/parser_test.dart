@@ -1,13 +1,10 @@
-import 'dart:io';
-import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
-import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/dart/constant/value.dart';
-import 'package:analyzer/file_system/physical_file_system.dart';
 import 'package:home_widget_generator/home_widget_generator.dart';
 import 'package:home_widget_generator/src/parser/widget_tree_parser.dart';
 import 'package:home_widget_generator/src/parser/widget_value_decoder.dart';
 import 'package:test/test.dart';
-import 'package:path/path.dart' as p;
+
+import '../helpers/resolve_source.dart';
 
 void main() {
   group('WidgetTreeParser', () {
@@ -19,85 +16,17 @@ void main() {
       // Teardown
     });
 
-    // Helper to resolve code
-    Future<HWWidget> parseCode(String code) async {
-      // We need to write a pubspec or something?
-      // Actually, simplest is to write file to `test/src/parser/temp.dart` (inside project)
-      // so it picks up the project's package config!
-      // But we need to be careful with concurrency.
-
-      final file = File(
-        p.join(
-          Directory.current.path,
-          'test',
-          'temp_${DateTime.now().millisecondsSinceEpoch}.dart',
-        ),
-      );
-      await file.writeAsString('''
-import 'package:home_widget_generator/home_widget_generator.dart';
-
-$code
-''');
-
-      try {
-        final collection = AnalysisContextCollection(
-          includedPaths: [file.path],
-          resourceProvider: PhysicalResourceProvider.INSTANCE,
-        );
-        final context = collection.contextFor(file.path);
-        final result = await context.currentSession.getResolvedUnit(file.path);
-
-        if (result is! ResolvedUnitResult) {
-          throw StateError('Failed to resolve');
-        }
-
-        final element = result.unit.declaredFragment!.element.classes.first;
-        final annotation = element.metadata.annotations.firstWhere(
-          (m) => m.element?.enclosingElement?.name == 'HomeWidget',
-        );
-
-        return WidgetTreeParser(annotation).parse();
-      } finally {
-        if (await file.exists()) await file.delete();
-      }
-    }
+    Future<HWWidget> parseCode(String code) async =>
+        WidgetTreeParser(await resolveHomeWidgetAnnotation(code)).parse();
 
     Future<GeneratorError> expectParseError(String code) async {
-      final file = File(
-        p.join(
-          Directory.current.path,
-          'test',
-          'temp_err_${DateTime.now().millisecondsSinceEpoch}.dart',
-        ),
-      );
-      await file.writeAsString('''
-import 'package:home_widget_generator/home_widget_generator.dart';
-
-$code
-''');
+      final annotation = await resolveHomeWidgetAnnotation(code);
       try {
-        final collection = AnalysisContextCollection(
-          includedPaths: [file.path],
-          resourceProvider: PhysicalResourceProvider.INSTANCE,
-        );
-        final context = collection.contextFor(file.path);
-        final result = await context.currentSession.getResolvedUnit(file.path);
-        if (result is! ResolvedUnitResult) {
-          throw StateError('Failed to resolve');
-        }
-        final element = result.unit.declaredFragment!.element.classes.first;
-        final annotation = element.metadata.annotations.firstWhere(
-          (m) => m.element?.enclosingElement?.name == 'HomeWidget',
-        );
-        try {
-          WidgetTreeParser(annotation).parse();
-        } on GeneratorError catch (e) {
-          return e;
-        }
-        throw StateError('Expected GeneratorError');
-      } finally {
-        if (await file.exists()) await file.delete();
+        WidgetTreeParser(annotation).parse();
+      } on GeneratorError catch (e) {
+        return e;
       }
+      throw StateError('Expected GeneratorError');
     }
 
     test('parses HWColumn with children', () async {
@@ -2093,14 +2022,7 @@ class NoWidget {}
     });
 
     test('throws for analyzer null object (isNull) same as null', () async {
-      final file = File(
-        p.join(
-          Directory.current.path,
-          'test',
-          'temp_wvd_isnull_${DateTime.now().millisecondsSinceEpoch}.dart',
-        ),
-      );
-      await file.writeAsString('''
+      final result = await resolveSource('''
 import 'package:home_widget_generator/home_widget_generator.dart';
 
 const aNull = null;
@@ -2110,83 +2032,50 @@ const aNull = null;
 )
 class C {}
 ''');
-      try {
-        final collection = AnalysisContextCollection(
-          includedPaths: [file.path],
-          resourceProvider: PhysicalResourceProvider.INSTANCE,
-        );
-        final context = collection.contextFor(file.path);
-        final result = await context.currentSession.getResolvedUnit(file.path);
-        if (result is! ResolvedUnitResult) {
-          throw StateError('Failed to resolve');
+      final lib = result.unit.declaredFragment!.element;
+      DartObject? nullObj;
+      for (final v in lib.topLevelVariables) {
+        if (v.name == 'aNull') {
+          nullObj = v.computeConstantValue();
+          break;
         }
-        final lib = result.unit.declaredFragment!.element;
-        DartObject? nullObj;
-        for (final v in lib.topLevelVariables) {
-          if (v.name == 'aNull') {
-            nullObj = v.computeConstantValue();
-            break;
-          }
-        }
-        expect(nullObj, isNotNull);
-        expect(nullObj!.isNull, isTrue);
-        expect(
-          () => WidgetValueDecoder(nullObj).decode(),
-          throwsA(
-            isA<GeneratorError>().having(
-              (e) => e.message,
-              'message',
-              'Widget object is null',
-            ),
-          ),
-        );
-      } finally {
-        if (await file.exists()) await file.delete();
       }
+      expect(nullObj, isNotNull);
+      expect(nullObj!.isNull, isTrue);
+      expect(
+        () => WidgetValueDecoder(nullObj).decode(),
+        throwsA(
+          isA<GeneratorError>().having(
+            (e) => e.message,
+            'message',
+            'Widget object is null',
+          ),
+        ),
+      );
     });
 
     test('decodeEnum falls back to the declaration index', () async {
-      final file = File(
-        p.join(
-          Directory.current.path,
-          'test',
-          'temp_wvd_enum_${DateTime.now().millisecondsSinceEpoch}.dart',
-        ),
-      );
-      await file.writeAsString('''
+      final result = await resolveSource('''
 import 'package:home_widget_generator/home_widget_generator.dart';
 
 const align = HWTextAlign.center;
 ''');
-      try {
-        final collection = AnalysisContextCollection(
-          includedPaths: [file.path],
-          resourceProvider: PhysicalResourceProvider.INSTANCE,
-        );
-        final context = collection.contextFor(file.path);
-        final result = await context.currentSession.getResolvedUnit(file.path);
-        if (result is! ResolvedUnitResult) {
-          throw StateError('Failed to resolve');
-        }
-        final align = result.unit.declaredFragment!.element.topLevelVariables
-            .firstWhere((v) => v.name == 'align')
-            .computeConstantValue()!;
+      final align = result.unit.declaredFragment!.element.topLevelVariables
+          .firstWhere((v) => v.name == 'align')
+          .computeConstantValue()!;
 
-        expect(
-          WidgetValueDecoder.decodeEnum(align, HWTextAlign.values),
-          HWTextAlign.center,
-        );
-        expect(
-          WidgetValueDecoder.decodeEnum(align, HWFontWeight.values),
-          HWFontWeight.values[HWTextAlign.center.index],
-        );
-        expect(
-          WidgetValueDecoder.decodeEnum(align, [HWTextAlign.start]),
-          isNull,
-        );
-      } finally {
-        if (await file.exists()) await file.delete();
-      }
+      expect(
+        WidgetValueDecoder.decodeEnum(align, HWTextAlign.values),
+        HWTextAlign.center,
+      );
+      expect(
+        WidgetValueDecoder.decodeEnum(align, HWFontWeight.values),
+        HWFontWeight.values[HWTextAlign.center.index],
+      );
+      expect(
+        WidgetValueDecoder.decodeEnum(align, [HWTextAlign.start]),
+        isNull,
+      );
     });
 
     group('format decoders reject objects of another format type', () {
@@ -2196,14 +2085,7 @@ const align = HWTextAlign.center;
       late DartObject timeZone;
 
       setUpAll(() async {
-        final file = File(
-          p.join(
-            Directory.current.path,
-            'test',
-            'temp_wvd_formats_${DateTime.now().millisecondsSinceEpoch}.dart',
-          ),
-        );
-        await file.writeAsString('''
+        final result = await resolveSource('''
 import 'package:home_widget_generator/home_widget_generator.dart';
 
 const numberFormat = HWNumberFormat.decimal();
@@ -2211,29 +2093,15 @@ const dateFormat = HWDateFormat.yMd;
 const currency = HWCurrency.code('EUR');
 const timeZone = HWTimeZone.local;
 ''');
-        try {
-          final collection = AnalysisContextCollection(
-            includedPaths: [file.path],
-            resourceProvider: PhysicalResourceProvider.INSTANCE,
-          );
-          final context = collection.contextFor(file.path);
-          final result =
-              await context.currentSession.getResolvedUnit(file.path);
-          if (result is! ResolvedUnitResult) {
-            throw StateError('Failed to resolve');
-          }
-          final constants = {
-            for (final v
-                in result.unit.declaredFragment!.element.topLevelVariables)
-              v.name: v.computeConstantValue()!,
-          };
-          numberFormat = constants['numberFormat']!;
-          dateFormat = constants['dateFormat']!;
-          currency = constants['currency']!;
-          timeZone = constants['timeZone']!;
-        } finally {
-          if (await file.exists()) await file.delete();
-        }
+        final constants = {
+          for (final v
+              in result.unit.declaredFragment!.element.topLevelVariables)
+            v.name: v.computeConstantValue()!,
+        };
+        numberFormat = constants['numberFormat']!;
+        dateFormat = constants['dateFormat']!;
+        currency = constants['currency']!;
+        timeZone = constants['timeZone']!;
       });
 
       Matcher throwsGeneratorError(String message) => throwsA(

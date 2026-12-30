@@ -5,17 +5,17 @@ import 'package:home_widget_cli/src/util/naming.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
-import '../../helpers/font_fixture.dart';
-import '../../helpers/run_cli_in_project.dart';
-import '../../helpers/test_flutter_project.dart';
-import '../scenarios/build_scenario.dart';
+import '../../../test/generation/scenarios/build_scenario.dart';
+import '../../../test/helpers/font_fixture.dart';
+import '../../../test/helpers/run_cli_in_project.dart';
+import '../../../test/helpers/test_flutter_project.dart';
 
-/// Generates the widget code for [scenario] inside a fresh Android-only
-/// Flutter project, then runs `flutter build apk` to ensure the generated
-/// Kotlin compiles cleanly.
+/// Generates the widget code for [scenario] inside an Android-only Flutter
+/// project, then runs `flutter build apk` to ensure the generated Kotlin
+/// compiles cleanly.
 Future<void> runAndroidBuildScenario(BuildScenario scenario) async {
-  final project = await TestFlutterProject.create(includeIos: false);
-  await _generate(project, scenario);
+  final project = await TestFlutterProject.reuse(includeIos: false);
+  await generateScenario(project, scenario);
 
   final kotlinFilePath = p.join(
     project.root.path,
@@ -198,19 +198,42 @@ void _expectReceiverInMergedManifest(Directory projectRoot) {
   );
 }
 
-/// Generates the widget code for [scenario] inside a fresh iOS-only Flutter
-/// project, then runs `flutter build ios --no-codesign` to ensure the
-/// generated Swift compiles cleanly.
+/// Generates the widget code for [scenario] inside an iOS-only Flutter project,
+/// then runs `flutter build ios --no-codesign` to ensure the generated Swift
+/// compiles cleanly.
 Future<void> runIosBuildScenario(BuildScenario scenario) async {
-  final project = await TestFlutterProject.create(includeAndroid: false);
-  await _generate(project, scenario);
+  final project = await TestFlutterProject.reuse(includeAndroid: false);
+  await generateScenario(project, scenario);
+  expectIosArtifacts(project, scenario);
 
-  final swiftFilePath = p.join(
-    project.root.path,
-    'ios',
-    '${scenario.className}HomeWidget',
-    'Widget.swift',
-  );
+  final buildResult = await buildIosApp(project);
+  if (buildResult.exitCode != 0) {
+    fail(
+      'Flutter build failed:\n${buildResult.stdout}\n${buildResult.stderr}\n'
+      'Swift generated:\n'
+      '${File(_swiftFilePath(project, scenario)).readAsStringSync()}',
+    );
+  }
+}
+
+Future<ProcessResult> buildIosApp(TestFlutterProject project) => Process.run(
+      'flutter',
+      ['build', 'ios', '--no-codesign'],
+      workingDirectory: project.root.path,
+    );
+
+String _swiftFilePath(TestFlutterProject project, BuildScenario scenario) =>
+    p.join(
+      project.root.path,
+      'ios',
+      '${scenario.className}HomeWidget',
+      'Widget.swift',
+    );
+
+/// Checks the Swift the CLI generated for [scenario] and how it wired it into
+/// the app.
+void expectIosArtifacts(TestFlutterProject project, BuildScenario scenario) {
+  final swiftFilePath = _swiftFilePath(project, scenario);
   expect(
     File(swiftFilePath).existsSync(),
     isTrue,
@@ -269,19 +292,6 @@ Future<void> runIosBuildScenario(BuildScenario scenario) async {
     expect(intentFile.existsSync(), isFalse);
     expect(appDelegate, isNot(contains('setPluginRegistrantCallback')));
   }
-
-  final buildResult = await Process.run(
-    'flutter',
-    ['build', 'ios', '--no-codesign'],
-    workingDirectory: project.root.path,
-  );
-
-  if (buildResult.exitCode != 0) {
-    fail(
-      'Flutter build failed:\n${buildResult.stdout}\n${buildResult.stderr}\n'
-      'Swift generated:\n${File(swiftFilePath).readAsStringSync()}',
-    );
-  }
 }
 
 /// Generates the widget code for [scenario] inside a fresh iOS-only Flutter
@@ -290,7 +300,7 @@ Future<void> runIosBuildScenario(BuildScenario scenario) async {
 /// [runIosBuildScenario].
 Future<void> typecheckIosScenario(BuildScenario scenario) async {
   final project = await TestFlutterProject.create(includeAndroid: false);
-  await _generate(project, scenario);
+  await generateScenario(project, scenario);
 
   final extensionDir = Directory(
     p.join(project.root.path, 'ios', '${scenario.className}HomeWidget'),
@@ -357,7 +367,23 @@ public enum HomeWidgetBackgroundWorker {
 }
 ''';
 
-Future<void> _generate(
+/// Writes [scenario] into [project] and runs `home_widget generate` on it.
+Future<void> generateScenario(
+  TestFlutterProject project,
+  BuildScenario scenario,
+) async {
+  await writeScenarioFiles(project, scenario);
+
+  final widgetDir = Directory(p.join(project.root.path, 'home_widget'));
+  widgetDir.createSync(recursive: true);
+  final widgetFile = File(p.join(widgetDir.path, 'widget.dart'));
+  await widgetFile.writeAsString(scenario.widgetSource);
+
+  await runGenerate(project, input: widgetFile.path);
+}
+
+/// Writes the assets, fonts and [BuildScenario.files] of [scenario].
+Future<void> writeScenarioFiles(
   TestFlutterProject project,
   BuildScenario scenario,
 ) async {
@@ -369,16 +395,16 @@ Future<void> _generate(
     await file.parent.create(recursive: true);
     await file.writeAsString(content);
   }
+}
 
-  final widgetDir = Directory(p.join(project.root.path, 'home_widget'));
-  widgetDir.createSync(recursive: true);
-  final widgetFile = File(p.join(widgetDir.path, 'widget.dart'));
-  await widgetFile.writeAsString(scenario.widgetSource);
-
+Future<void> runGenerate(
+  TestFlutterProject project, {
+  required String input,
+}) async {
   final dartOut = p.join('lib', 'src', 'home_widget');
   final cliResult = await runCliWithProjectRoot(
     project.root,
-    ['generate', '--input', widgetFile.path, '--dart-out', dartOut],
+    ['generate', '--input', input, '--dart-out', dartOut],
   );
 
   if (cliResult != 0) {

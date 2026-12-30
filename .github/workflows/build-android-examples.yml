@@ -12,6 +12,7 @@ on:
       - 'examples/**'
       - 'packages/home_widget/example/**'
       - '.github/workflows/build-android-examples.yml'
+      - '.github/actions/restore-android-build-cache/**'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -66,6 +67,7 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
+      - uses: ./.github/actions/restore-android-build-cache
       - name: Build Android Example
         env:
           MELOS_PACKAGES: ${{ matrix.example }}

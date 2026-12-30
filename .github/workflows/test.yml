@@ -45,6 +45,7 @@ jobs:
               - 'packages/home_widget_generator/**'
             shared:
               - '.github/workflows/test.yml'
+              - '.github/actions/**'
               - 'codecov.yml'
               - 'pubspec.yaml'
 
@@ -57,6 +58,7 @@ jobs:
       needs.changes.outputs.home_widget == 'true' ||
       needs.changes.outputs.shared == 'true'
     runs-on: macos-15
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: packages/home_widget
@@ -95,6 +97,7 @@ jobs:
       needs.changes.outputs.home_widget_generator == 'true' ||
       needs.changes.outputs.shared == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -124,6 +127,7 @@ jobs:
       needs.changes.outputs.home_widget_generator == 'true' ||
       needs.changes.outputs.shared == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -153,7 +157,7 @@ jobs:
       needs.changes.outputs.home_widget_generator == 'true' ||
       needs.changes.outputs.shared == 'true'
     runs-on: macos-15
-    timeout-minutes: 90
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -167,7 +171,7 @@ jobs:
           MELOS_PACKAGES: home_widget_cli
 
   test-home-widget-cli-integration-android:
-    name: home_widget_cli (Android integration)
+    name: home_widget_cli (Android integration, ${{ matrix.shard }})
     needs: changes
     if: >-
       github.event_name == 'workflow_dispatch' ||
@@ -176,7 +180,12 @@ jobs:
       needs.changes.outputs.home_widget_generator == 'true' ||
       needs.changes.outputs.shared == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # The tests are split evenly over however many entries this has.
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - name: Set up JDK 21
@@ -189,10 +198,23 @@ jobs:
           channel: stable
           cache: true
       - uses: bluefireteam/melos-action@v3
+      - uses: ./.github/actions/restore-android-build-cache
+        id: android-cache
       - name: Test
         run: melos run test:cli:integration:android --no-select
         env:
           MELOS_PACKAGES: home_widget_cli
+          TEST_ARGS: --total-shards=${{ strategy.job-total }} --shard-index=${{ strategy.job-index }}
+      # Once per Flutter version, see the action restoring it.
+      - name: Save the Android build cache
+        if: >-
+          github.ref == 'refs/heads/main' &&
+          strategy.job-index == 0 &&
+          steps.android-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          key: ${{ steps.android-cache.outputs.key }}
+          path: ${{ steps.android-cache.outputs.path }}
 
   test-success:
     name: Test Success

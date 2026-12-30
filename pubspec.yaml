@@ -56,7 +56,9 @@ melos:
         ignore: home_widget
     build:ios:examples:
       description: Build iOS examples
-      exec: flutter build ios --release --no-codesign
+      run: flutter build ios --release --no-codesign
+      exec:
+        concurrency: 1
       packageFilters:
         dirExists: ios
         ignore: home_widget
@@ -73,30 +75,40 @@ melos:
         dirExists: test
     test:dart:
       description: Run Dart-only unit tests (excludes integration)
-      exec: dart test -x integration
+      exec: dart test
       packageFilters:
         flutter: false
         dirExists: test
     test:coverage:dart:
       description: Run Dart-only unit tests with coverage (excludes integration)
+      # Not `dart test --coverage`: it opens a VM service connection per test
+      # file, and when one fails the run hangs. It also dumps the coverage of
+      # every dependency, which format_coverage takes minutes to read and drop.
       exec: |
-        dart test --coverage=coverage -x integration &&
-        dart run coverage:format_coverage --lcov --in=coverage --out=coverage/lcov.info --report-on=lib --base-directory=$MELOS_ROOT_PATH --package=. --check-ignore
+        dart run coverage:test_with_coverage &&
+        dart run coverage:format_coverage --lcov --in=coverage/coverage.json --out=coverage/lcov.info --report-on=lib --base-directory=$MELOS_ROOT_PATH --package=. --check-ignore
       packageFilters:
         flutter: false
         dirExists: test
+    test:cli:fast:
+      description: Run CLI unit tests with hottest (local only, needs `dart pub global activate hottest`)
+      exec: hottest test
+      packageFilters:
+        scope: home_widget_cli
     test:cli:integration:
       description: Run all CLI integration tests
-      exec: dart test -t integration
+      exec: dart test test_integration
       packageFilters:
         scope: home_widget_cli
     test:cli:integration:android:
       description: Run CLI Android integration tests
-      exec: dart test -t integration_android
+      # Everything but iOS, so that a test missing its tag runs here.
+      # TEST_ARGS: extra arguments, CI passes the shard.
+      exec: dart test test_integration -x integration_ios $TEST_ARGS
       packageFilters:
         scope: home_widget_cli
     test:cli:integration:ios:
       description: Run CLI iOS integration tests
-      exec: dart test -t integration_ios
+      exec: dart test test_integration -t integration_ios
       packageFilters:
         scope: home_widget_cli

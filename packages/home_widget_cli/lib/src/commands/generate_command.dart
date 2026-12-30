@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
+import 'package:analyzer/file_system/file_system.dart' show ResourceProvider;
 import 'package:analyzer/file_system/physical_file_system.dart';
 import 'package:args/command_runner.dart';
 import 'package:path/path.dart' as p;
@@ -20,6 +21,15 @@ import '../validation/font_validator.dart';
 import '../validation/home_widget_version.dart';
 import '../validation/native_asset_validator.dart';
 import '../validation/widget_data_validator.dart';
+
+/// Creates the contexts schemas are analyzed in, instead of
+/// [AnalysisContextCollection.new].
+///
+/// Only set in tests, to reuse earlier analysis results.
+AnalysisContextCollection Function({
+  required List<String> includedPaths,
+  ResourceProvider? resourceProvider,
+})? createAnalysisContexts;
 
 /// Command that generates native widget code from annotated Dart schemas.
 class GenerateCommand extends Command<int> {
@@ -70,7 +80,8 @@ class GenerateCommand extends Command<int> {
     final rootPath = inputEntity is Directory
         ? inputEntity.path
         : p.dirname(inputEntity.path);
-    final collection = AnalysisContextCollection(
+    final collection =
+        (createAnalysisContexts ?? AnalysisContextCollection.new)(
       includedPaths: [rootPath],
       resourceProvider: PhysicalResourceProvider.INSTANCE,
     );

@@ -10,9 +10,9 @@ import 'package:home_widget_generator/home_widget_generator.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
-import '../helpers/font_fixture.dart';
-import '../helpers/mock_logger.dart';
-import '../helpers/xcode_project.dart';
+import '../../test/helpers/font_fixture.dart';
+import '../../test/helpers/mock_logger.dart';
+import '../../test/helpers/xcode_project.dart';
 
 /// Whether the preview reads the widget's own stored data, which decides
 /// whether the generated preview branch passes live defaults or `nil` — and,

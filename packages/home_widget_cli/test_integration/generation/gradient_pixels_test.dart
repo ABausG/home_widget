@@ -11,7 +11,7 @@ import 'package:home_widget_generator/home_widget_generator_cli.dart'
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
-import '../helpers/stored_gradient.dart';
+import '../../test/helpers/stored_gradient.dart';
 
 const _blueToOrange = [HWColor.fixed(0xFF2196F3), HWColor.fixed(0xFFFF9800)];
 const _blackToWhite = [HWColor.fixed(0xFF000000), HWColor.fixed(0xFFFFFFFF)];

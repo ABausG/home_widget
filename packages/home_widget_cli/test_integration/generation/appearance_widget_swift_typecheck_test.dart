@@ -5,10 +5,11 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../../test/generation/scenarios/appearance_scenarios.dart';
+import '../../test/generation/scenarios/gradient_scenarios.dart';
+import '../../test/generation/scenarios/platform_split_scenarios.dart';
+import '../../test/helpers/reuse_analysis_results.dart';
 import 'helpers/build_scenario_runner.dart';
-import 'scenarios/appearance_scenarios.dart';
-import 'scenarios/gradient_scenarios.dart';
-import 'scenarios/platform_split_scenarios.dart';
 
 String? _unavailable() {
   try {
@@ -22,6 +23,7 @@ String? _unavailable() {
 
 void main() {
   final skip = _unavailable();
+  reuseAnalysisResults();
 
   for (final scenario in [
     ...appearanceBuildScenarios,
