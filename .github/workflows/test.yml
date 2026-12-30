@@ -79,6 +79,9 @@ jobs:
           retention-days: 2
           path: |
             **/test/**/failures/**/*.*
+      # Codecov needs paths from the root of the repository.
+      - name: Fix coverage paths
+        run: sed -i.bak 's|^SF:|SF:packages/home_widget/|' coverage/lcov.info
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v5
         with:
@@ -86,7 +89,6 @@ jobs:
           files: packages/home_widget/coverage/lcov.info
           flags: home_widget
           disable_search: true
-          network_prefix: packages/home_widget/
 
   test-home-widget-generator:
     name: home_widget_generator
@@ -119,6 +121,8 @@ jobs:
         with:
           key: ${{ steps.hottest.outputs.cache-key }}
           path: ~/.cache/hottest
+      - name: Fix coverage paths
+        run: sed -i.bak 's|^SF:|SF:packages/home_widget_generator/|' packages/home_widget_generator/coverage/lcov.info
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v5
         with:
@@ -126,7 +130,6 @@ jobs:
           files: packages/home_widget_generator/coverage/lcov.info
           flags: home_widget_generator
           disable_search: true
-          network_prefix: packages/home_widget_generator/
 
   test-home-widget-cli:
     name: home_widget_cli
@@ -160,6 +163,8 @@ jobs:
         with:
           key: ${{ steps.hottest.outputs.cache-key }}
           path: ~/.cache/hottest
+      - name: Fix coverage paths
+        run: sed -i.bak 's|^SF:|SF:packages/home_widget_cli/|' packages/home_widget_cli/coverage/lcov.info
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v5
         with:
@@ -167,7 +172,6 @@ jobs:
           files: packages/home_widget_cli/coverage/lcov.info
           flags: home_widget_cli
           disable_search: true
-          network_prefix: packages/home_widget_cli/
 
   test-home-widget-cli-integration-ios:
     name: home_widget_cli (iOS integration, ${{ matrix.name }})
